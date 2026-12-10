@@ -72,7 +72,7 @@ One of 15 private items added to real nodes of Relate's own repository graph, so
 
 ### postings
 
-Edgewise's own keyword index over a region, which reproduces Relate's `english` analyzer and BM25 scores bit for bit.
+Edgewise's own keyword index over a region, which reproduces Relate's `english` analyzer and BM25 scores bit for bit. Relate 1.6.0 keeps posting lists itself, with the same ranks, so Edgewise now searches with Relate's and keeps its own behind `EDGEWISE_TEXT=postings`.
 
 ### private item
 

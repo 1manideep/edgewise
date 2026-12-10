@@ -19,8 +19,9 @@ holds the region's members only, copied through the join (``region_rows``) and t
 depends on more than the node it scores (how rare each word is, how long documents run on average, which
 nodes fill a window before a filter), and there every one of those counts members only.
 
-Verified against relate-db 1.5.0 (see ``docs/spike/search_check.py``, ``docs/spike/region_check.py`` and
-``docs/specs/regions-and-protocol-v2.md`` sections 7 and 13).
+First verified against relate-db 1.5.0 (see ``docs/spike/search_check.py``, ``docs/spike/region_check.py``
+and ``docs/specs/regions-and-protocol-v2.md`` sections 7 and 13). They run on relate-db 1.6.0, the version
+``pyproject.toml`` pins; ``docs/relate.md`` (section "Edgewise on Relate 1.6.0") has every check of the move.
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, datetime, time
 from typing import Any
 
+from . import phrase_gate
 from .schema import IDENT, fulltext_index, vector_index, vector_property
 from .scope import CompiledScope, Direction
 
@@ -96,9 +98,20 @@ def _split_unspaced(word: str) -> list[str]:
     return out
 
 
-def keyword_query(terms: Iterable[str]) -> str:
-    """Quote each term so it is literal (``"and"`` is the word, not the operator)."""
-    return " ".join(f'"{t}"' for t in terms)
+def keyword_query(terms: Iterable[str], analyzer: str = "english", limit: object = None) -> str:
+    """Quote each term so it is literal (``"and"`` is the word, not the operator).
+
+    Every full-text query Edgewise sends is built here, so this is where the phrase gate stands
+    (``phrase_gate``): a term that ``analyzer`` (the store's, ``english`` unless the caller knows another)
+    reads as several tokens raises ``relate.ProgrammingError`` with Relate 1.5.0's message, as 1.5.0 did,
+    where Relate 1.6.0 would search it as a phrase. A caller that knows the search's ``limit`` passes it:
+    at limit 0, Relate 1.5.0 returned no rows and refused no such word, and both versions return no rows
+    (``scripts/check_phrase_gate.py``), so the gate stands aside. A query Relate's parser refuses is
+    returned as it is, for Relate to refuse."""
+    words = list(terms)
+    if not (type(limit) is int and limit == 0):
+        phrase_gate.refuse(words, analyzer)
+    return " ".join(f'"{t}"' for t in words)
 
 
 # The region join -----------------------------------------------------------------------------------
@@ -150,8 +163,9 @@ def fulltext_search(scope: CompiledScope, label: str, prop: str) -> str:
 def vector_search(scope: CompiledScope, label: str, prop: str | None) -> str:
     """Nearest neighbours of ``$v`` in one vector index the scope allows, on the region index.
 
-    Params: ``$v``, ``$k``. Relate scans every vector of the index (no approximate graph), and reports
-    cosine similarity as ``(1 + cos) / 2``, so scores are exact and in [0, 1].
+    Params: ``$v``, ``$k``. Every vector index turns quantization off (``store.vector_index_ddl``), so
+    Relate scores every vector of the index exactly, and reports cosine similarity as ``(1 + cos) / 2``,
+    in [0, 1].
     """
     label = _ident(label, scope.labels, "label")
     return (
@@ -190,8 +204,8 @@ def hybrid_search(
     Within a kind, a node keeps its best score over the kind's sources; each kind is ranked by that
     score, ties by id; rank ``i`` (from 0) adds ``1 / ($c + i + 1)``. That is the walker's Python fusion
     step for step, and the scores agree to the last digit: a node gets at most one term per kind, and
-    the sum of two floats does not depend on their order. Needs no preview feature. Params: ``$v``,
-    ``$q``, ``$k``, ``$c``. Rows: ``id``, ``score``, best first, ties by id.
+    the sum of two floats does not depend on their order. Params: ``$v``, ``$q``, ``$k``, ``$c``. Rows:
+    ``id``, ``score``, best first, ties by id.
     """
     arms = [
         f"MATCH (n:{label}) SEARCH n IN ({_meaning_source(scope, label, prop)}) "
@@ -210,31 +224,6 @@ def hybrid_search(
         "WITH kind, collect(id) AS ids UNWIND range(0, size(ids) - 1) AS i "
         "WITH ids[i] AS id, 1.0 / ($c + i + 1) AS part "
         "WITH id, sum(part) AS score RETURN id, score ORDER BY score DESC, id"
-    )
-
-
-def combine_search(scope: CompiledScope, label: str, meaning: str | None, keyword: str) -> str:
-    """The same fusion by Relate's own ``COMBINE ... USING WRRF``, on the region index, for one meaning
-    source and one keyword source of one label: the only shape where it is exact, because ``COMBINE``
-    ranks each index on its own and so cannot first keep a node's best score over several indexes of
-    one kind.
-
-    It is exact on the region index only. On the store, each ``COMBINE`` source takes its top k over the
-    whole label and an outer join drops outsiders only after fusing (spec section 14), so members would
-    be ranked among nodes the agent cannot see. The region index holds members only, so every source's
-    window is members, and it creates them in id order, so Relate's tie-break (internal id) is Edgewise's
-    (id).
-
-    Needs the ``hybrid-search`` preview, which no store Edgewise builds turns on (Relate is hiding it,
-    and a hidden name in a store's own ``relate.yaml`` fails the open): only ``RELATE_PREVIEW`` or a
-    typed opt-in at open admits it, and the region index then opts in too. Params: ``$v``, ``$q``,
-    ``$k``, ``$c``. Rows: ``id``, ``score``, best first, ties by id.
-    """
-    label = _ident(label, scope.labels, "label")
-    sources = f"{_meaning_source(scope, label, meaning)}, {_keyword_source(scope, label, keyword)}"
-    return (
-        f"MATCH (n:{label}) SEARCH n IN (COMBINE ({sources}) USING WRRF WITH CONSTANT $c) "
-        f"SCORE AS score RETURN n._id AS id, score ORDER BY score DESC, id"
     )
 
 
@@ -430,6 +419,111 @@ def chain(scope: CompiledScope, label: str, rel: str, back: bool, links: int) ->
     )
 
 
+# The longest ``path_native`` search: Relate 1.6.0 refused an ``ALL SHORTEST`` bound of 998 on world v2
+# (``TraversalDepthExceeded``) and took 500. A longer search runs level by level.
+NATIVE_MAX_HOPS = 64
+# The most store ids ``path_native`` tests ``$own`` against. Relate 1.6.0 indexes an ``IN`` list up to
+# 65,536 elements and scans it linearly past that (``idlist.py``), and a membership test in a path pattern
+# cannot be split in pieces: a region with more nodes a path may stand on runs level by level.
+NATIVE_MAX_MEMBERS = 65_536
+
+
+def path_members(scope: CompiledScope) -> str:
+    """Every member of the region with the store's own id, read once per open for ``path_native``.
+    Params: ``$rid``. Rows: ``id``; ``i``, the store's own id, which holds while the store stays open;
+    and ``ok``, true when the member has a label of the scope, the test ``path_level`` makes of every
+    node a step lands on, written the same way."""
+    labels = sorted(_ident(label, scope.labels, "label") for label in scope.labels)
+    test = " OR ".join(f"n:{label}" for label in labels) or "false"
+    return f"MATCH (:{REGION_LABEL} {{id: $rid}})-[:SEES]->(n) RETURN n._id AS id, id(n) AS i, ({test}) AS ok"
+
+
+def path_native(
+    scope: CompiledScope, from_label: str, to_label: str, types: Sequence[str], bound: int
+) -> str:
+    """The walker's whole ``path`` search as one statement: Relate 1.6.0's ``ALL SHORTEST`` from ``$a``
+    to ``$b`` in 1 to ``bound`` steps, each step a link of ``types`` walked either way whose two ends are
+    both in ``$own``. Params: ``$rid``, ``$a``, ``$b``, ``$own`` (store ids, from ``path_members``) and
+    ``$cap``, the most rows to return. Rows: ``nodes``, the path's node ids, and ``edges``, its links as
+    ``[from id, type, to id]``; one row per shortest path, none when there is none within ``bound``.
+
+    It is the level search (``path_level``) only when every type of ``types`` may be followed both ways:
+    a relationship predicate on an undirected step does not know which way the step is walked, so a
+    one-way type cannot be written here, and the walker runs the levels for it. The two ends are matched
+    by their labels' ``_id`` index and joined to the region, as a level's frontier is. Every other node of
+    a path is an end of one of its links, so it is in ``$own``: the walker passes the members a step may
+    land on (a label of the scope, nothing it avoids) and the start, the region join read once per open.
+    The ``WHERE`` sits inside a parenthesised group: on a quantified relationship, Relate 1.6.0 reads
+    ``r`` as a list and refuses ``startNode(r)``.
+    """
+    a = _ident(from_label, scope.labels, "label")
+    b = _ident(to_label, scope.labels, "label")
+    names = [_ident(rel, scope.all_types, "relationship type") for rel in types]
+    if not names:
+        raise QueryError("a path search needs a relationship type")
+    step = f"()-[r:{'|'.join(names)} WHERE id(startNode(r)) IN $own AND id(endNode(r)) IN $own]-()"
+    return _all_shortest(
+        f"{region_match()}MATCH (a:{a} {{_id: $a}}) WHERE {in_region('a')} "
+        f"MATCH (b:{b} {{_id: $b}}) WHERE {in_region('b')} ",
+        step,
+        bound,
+    )
+
+
+def shortest_native(
+    start_label: str,
+    to_label: str,
+    types: Sequence[str],
+    labels: Sequence[str] | None,
+    bound: int,
+    *,
+    avoid: bool,
+) -> str:
+    """The owner's shortest path search (``region._shortest``) as one statement: Relate 1.6.0's
+    ``ALL SHORTEST`` from each start node of ``start_label`` to ``$b`` in 1 to ``bound`` steps, each step
+    a link of ``types`` walked either way onto a node ``y`` of ``labels`` (any label when None) and, with
+    ``avoid``, not in ``$avoid``. Params: ``$starts`` (node ids), ``$b``, ``$avoid`` with ``avoid``, and
+    ``$cap``. Rows as ``path_native``'s: one per shortest path from each start node, so a start farther
+    away adds longer paths, which the pick drops.
+
+    It is the level search (``shortest_level`` with no region) when the search may follow every type
+    of ``types`` both ways. The step names the node it lands on, ``y``, and tests it in its own pattern,
+    as a level tests the node it reaches; the start node is tested by nothing but its ``_id``, as the
+    levels' first frontier is. A shortest path never passes through another start node: the part after
+    it would be a shorter path. The tests sit in the node pattern, where Relate 1.6.0 applies them as it
+    expands: the same tests in a ``WHERE`` on the group took 66 ms a search where these take 4 on world
+    v2's crew region. Every label and type must be an identifier, as ``shortest_level`` checks, and
+    ``labels`` must name one at least.
+    """
+    for name in (*types, *(labels or ()), start_label, to_label):
+        if not IDENT.fullmatch(name):
+            raise QueryError(f"{name!r} is not a label or relationship type")
+    if not types:
+        raise QueryError("a path search needs a relationship type")
+    if labels is not None and not labels:
+        raise QueryError("a path search that names its labels needs one at least")
+    land = f"y:{'|'.join(labels)}" if labels is not None else "y"
+    if avoid:
+        land += " WHERE NOT y._id IN $avoid"
+    return _all_shortest(
+        f"UNWIND $starts AS s MATCH (a:{start_label} {{_id: s}}) MATCH (b:{to_label} {{_id: $b}}) ",
+        f"()-[r:{'|'.join(types)}]-({land})",
+        bound,
+    )
+
+
+def _all_shortest(head: str, step: str, bound: int) -> str:
+    """``head``, which matches the ends ``a`` and ``b``, then every shortest path from a to b of 1 to
+    ``bound`` repeats of ``step``, as node ids and links, at most ``$cap`` rows."""
+    if isinstance(bound, bool) or not isinstance(bound, int) or not 1 <= bound <= NATIVE_MAX_HOPS:
+        raise QueryError(f"bound must be a whole number from 1 to {NATIVE_MAX_HOPS}")
+    return (
+        f"{head}MATCH p = ALL SHORTEST (a) ({step}){{1,{bound}}} (b) "
+        "RETURN [n IN nodes(p) | n._id] AS nodes, "
+        "[r IN relationships(p) | [startNode(r)._id, type(r), endNode(r)._id]] AS edges LIMIT $cap"
+    )
+
+
 def edge_exists(scope: CompiledScope, rel: str, from_label: str, to_label: str) -> str:
     """Whether one relationship still exists between two members. Params: ``$rid``, ``$a``, ``$b``."""
     rel = _ident(rel, scope.all_types, "relationship type")
@@ -505,9 +599,10 @@ def title_line(scope: CompiledScope, label: str, props: Mapping[str, Any], fallb
 
 __all__ = [
     "MAX_TERMS",
+    "NATIVE_MAX_HOPS",
+    "NATIVE_MAX_MEMBERS",
     "REGION_LABEL",
     "QueryError",
-    "combine_search",
     "edge_exists",
     "exact_keys",
     "fetch_props",
@@ -523,10 +618,13 @@ __all__ = [
     "node_fields",
     "node_title",
     "path_level",
+    "path_members",
+    "path_native",
     "project",
     "region_match",
     "region_rows",
     "shortest_level",
+    "shortest_native",
     "title_line",
     "vector_search",
 ]

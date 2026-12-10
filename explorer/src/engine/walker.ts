@@ -669,8 +669,8 @@ export class Walker {
   }
 
   private keyword(label: string, prop: string, terms: string[], depth: number): Row[] {
-    const cypher = query.fulltextSearch(this.scope, label, prop);
-    const search = (words: string[], k: number): Row[] => this.index.run([label], cypher, { q: query.keywordQuery(words), k });
+    // query.fulltextSearch's rows, as Relate 1.5.0 answers them (region-index.ts)
+    const search = (words: string[], k: number): Row[] => this.index.keyword(label, prop, words, k);
     try {
       return search(terms, depth);
     } catch (e) {

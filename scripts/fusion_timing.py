@@ -1,13 +1,11 @@
-"""Time hybrid fusion three ways: Relate's COMBINE, one plain Cypher statement, and Python.
+"""Time hybrid fusion two ways: one plain Cypher statement, and Python.
 
 Builds the demo world and world v2 with hashed vectors in a temporary folder (no model download), opens
 a walker under each committed scope and under a region with a start (one project, its tickets and their
 decisions), and times the fusion step of ``find`` alone for the same plans
-(the query is embedded once per plan, outside the clock). COMBINE runs only where it is exact, one
-meaning and one keyword source on one label, so its rows compare it with the other two on those plans
-only. Every timed result is checked against Python's before it counts. No store turns the
-hybrid-search preview on (see edgewise.store.STORE_CONFIG), so this script opts in for its own process
-with ``RELATE_PREVIEW``, as anyone who wants the COMBINE path must.
+(the query is embedded once per plan, outside the clock). Every timed result is checked against
+Python's before it counts. Keyword arms run on the engine ``EDGEWISE_TEXT`` names (Relate's own
+full-text index by default; ``EDGEWISE_TEXT=postings`` times Edgewise's postings).
 
     python scripts/fusion_timing.py --repeat 20
 
@@ -17,7 +15,6 @@ Prints p50 and p95 in milliseconds per world, scope, plan shape and path.
 from __future__ import annotations
 
 import argparse
-import os
 import re
 import statistics
 import tempfile
@@ -35,7 +32,7 @@ from edgewise.walker import MIN_DEPTH, SearchPlan
 ROOT = Path(__file__).resolve().parents[1]
 SCOPES = ("no-people", "open", "project-only")
 DIMS = 64
-PATHS = ("combine", "cypher", "python")
+PATHS = ("cypher", "python")
 ONE_PROJECT = """id = "one-project"
 labels = ["Project", "Ticket", "Decision"]
 
@@ -106,9 +103,9 @@ def run(name: str, path: Path, ws: Workspace, schema: Schema, tmp: Path, args: a
                 if not plan.meaning and not plan.keyword:
                     continue
                 want = ew._fuse(plan, MIN_DEPTH, "python")
-                exact = ew._combine_cypher(plan) is not None
-                shape = "one label, 1+1" if exact else "other shapes"
-                for how in PATHS if exact else PATHS[1:]:
+                searched = {label for label, _ in plan.meaning} | {label for label, _ in plan.keyword}
+                shape = "one label" if len(searched) == 1 else "several labels"
+                for how in PATHS:
                     times[ew.scope.id, shape, how] += clock(ew, plan, how, args.repeat, want)
     for (scope, shape, how), ms in sorted(times.items(), key=lambda kv: (*kv[0][:2], PATHS.index(kv[0][2]))):
         p50 = statistics.median(ms)
@@ -121,7 +118,6 @@ def main() -> None:
     parser.add_argument("--queries", type=int, default=12, help="fields drawn from each world")
     parser.add_argument("--repeat", type=int, default=20, help="timed runs of each plan and path")
     args = parser.parse_args()
-    os.environ["RELATE_PREVIEW"] = "hybrid-search"  # COMBINE is opt-in at open; no store carries it
     with tempfile.TemporaryDirectory() as tmp_name:
         tmp = Path(tmp_name)
         demo, demo_schema = build_workspace(7), hashed("edgewise.schema.toml")

@@ -2023,15 +2023,14 @@ CALL (r, u, t) {
   WITH x ORDER BY x.ts DESC
   RETURN count(x) AS used, collect(x.ts) AS newest
 }
-CALL (r, u, t) {
-  OPTIONAL MATCH (x:Entry)
-  WHERE x.decision = 'RESULT' AND x.tool = t.name AND x.grant IN r.tokens AND x.reason = 'OVER_BUDGET'
-    AND x.ts > $now - coalesce(u.per_ms, 86400000)
-    AND (x.error STARTS WITH $calls_said + t.name + $calls_said_after
-         OR x.error STARTS WITH $hours_said + t.name + $hours_said_after)
-  RETURN count(x) AS refused
-}
-WITH c, r, u, t, used, newest, refused,
+WITH c, r, u, t, used, newest,
+     COUNT {
+       (x:Entry)
+       WHERE x.decision = 'RESULT' AND x.tool = t.name AND x.grant IN r.tokens AND x.reason = 'OVER_BUDGET'
+         AND x.ts > $now - coalesce(u.per_ms, 86400000)
+         AND (x.error STARTS WITH $calls_said + t.name + $calls_said_after
+              OR x.error STARTS WITH $hours_said + t.name + $hours_said_after)
+     } AS refused,
      toInteger(substring(u.hours, 0, 2)) * 60 + toInteger(substring(u.hours, 3, 2)) AS opens,
      toInteger(substring(u.hours, 6, 2)) * 60 + toInteger(substring(u.hours, 9, 2)) AS closes
 RETURN c.name AS crew, r.name AS role, t.name AS tool, u.max_calls AS max_calls, u.per AS per,
@@ -2057,13 +2056,12 @@ CALL (tokens, per_ms) {
   WHERE x.decision = 'RESULT' AND x.grant IN tokens AND x.reason <> 'OVER_BUDGET' AND x.ts > $now - per_ms
   RETURN count(x) AS calls, coalesce(sum(x.chars), 0) AS chars
 }
-CALL (tokens, per_ms) {
-  OPTIONAL MATCH (x:Entry)
-  WHERE x.decision = 'RESULT' AND x.grant IN tokens AND x.reason = 'OVER_BUDGET' AND x.ts > $now - per_ms
-    AND x.error STARTS WITH $model_said
-  RETURN count(x) AS refused
-}
-RETURN c.name AS crew, pool, model.name AS model, roles, calls, max_calls, chars, max_chars, per, refused
+RETURN c.name AS crew, pool, model.name AS model, roles, calls, max_calls, chars, max_chars, per,
+       COUNT {
+         (x:Entry)
+         WHERE x.decision = 'RESULT' AND x.grant IN tokens AND x.reason = 'OVER_BUDGET'
+           AND x.ts > $now - per_ms AND x.error STARTS WITH $model_said
+       } AS refused
 ORDER BY crew, pool"""
 
 # The org chart idea's own question: which roles share a tool that some role has used up. Usage is joined
@@ -2071,13 +2069,13 @@ ORDER BY crew, pool"""
 SHARED_OVER_BUDGET = """\
 MATCH (c:Crew)<-[:IN_CREW]-(r:Role)-[u:MAY_USE_TOOL]->(t:Tool)
 WHERE c.name IN $crews AND u.max_calls IS NOT NULL
-CALL (r, u, t) {
-  OPTIONAL MATCH (x:Entry)
-  WHERE x.decision = 'RESULT' AND x.tool = t.name AND x.grant IN r.tokens AND x.reason <> 'OVER_BUDGET'
-    AND x.ts > $now - u.per_ms
-  RETURN count(x) AS used
-}
-WITH c, r, u, t, used WHERE used >= u.max_calls
+WITH c, r, u, t,
+     COUNT {
+       (x:Entry)
+       WHERE x.decision = 'RESULT' AND x.tool = t.name AND x.grant IN r.tokens AND x.reason <> 'OVER_BUDGET'
+         AND x.ts > $now - u.per_ms
+     } AS used
+WHERE used >= u.max_calls
 OPTIONAL MATCH (other:Role)-[:MAY_USE_TOOL]->(t) WHERE other <> r AND other.crew IN $crews
 WITH c, r, u, t, used, other ORDER BY other.crew, other.name
 RETURN c.name AS crew, r.name AS role, t.name AS tool, used, u.max_calls AS max_calls, u.per AS per,

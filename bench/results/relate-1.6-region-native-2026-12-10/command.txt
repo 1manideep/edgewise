@@ -1,0 +1,1 @@
+python scripts/measure_region_native.py --rounds 5 --step-timeout 60.0 --out bench/results/relate-1.6-region-native-2026-12-10

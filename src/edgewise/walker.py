@@ -22,8 +22,10 @@ and visible values alone. So everything a tool returns is a function of the regi
 call: changing, adding or deleting anything outside it changes no byte an agent reads
 (``tests/test_region_rank.py``).
 
-A keyword arm the region index's postings cannot answer is searched by Relate's full scan of the arm, the
-same rows, at that scan's cost; the call's receipt then names each such arm under ``keyword_fallback``
+Keyword arms run on Relate's own full-text index, or on Edgewise's own postings with
+``EDGEWISE_TEXT=postings`` (``region_index.text_engine``; any other value is refused at open). Both give
+the same rows. Under the postings, an arm they cannot answer is searched by Relate's full scan of the arm,
+the same rows, at that scan's cost; the call's receipt then names each such arm under ``keyword_fallback``
 (label, property, reason, and how many members carry the reason; never text, never an id), so an
 operator sees every search that paid it (``RegionIndex.fallbacks``).
 
@@ -72,6 +74,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import os
 import re
 import secrets
 import time
@@ -96,7 +99,7 @@ from .embed import Embedder, EmbedderUnavailable, embedder_for
 from .grants import DENIED, Gate, Grant, Home, load_agent
 from .idlist import run_chunked
 from .region import Region, RegionError, fences_for, open_region
-from .region_index import HYBRID_SEARCH, Lineage, Mask, RegionIndex
+from .region_index import Lineage, Mask, RegionIndex, text_engine
 from .render import (
     count,
     dead_line,
@@ -135,11 +138,10 @@ if TYPE_CHECKING:
 
 RRF_K = 60
 MIN_DEPTH = 20
-# How find fuses keyword and meaning search. "auto" fuses inside Relate: by one plain Cypher statement,
-# or by Relate's own COMBINE where that is exact and the open admits the hybrid-search preview (only
-# RELATE_PREVIEW does; no store turns it on, see store.STORE_CONFIG). Python fuses only when Relate
-# cannot run the statement. The others force one way, for the parity tests and the timing script.
-FUSIONS = ("auto", "combine", "cypher", "python")
+# How find fuses keyword and meaning search. "auto" fuses inside Relate, by one plain Cypher statement
+# (``query.hybrid_search``); Python fuses only when Relate cannot run the statement. The others force one
+# way, for the parity tests and the timing script.
+FUSIONS = ("auto", "cypher", "python")
 MAX_EXACT_WORDS = 40
 # A word that may be a key: letters and digits joined by - . / : or _, with a digit or a joiner in it
 # (ABC-12, D-07, design/ORB, a1b2c3d). Plain words are left to keyword and meaning search.
@@ -172,6 +174,17 @@ PROPOSE_TEXT = "node, field and value must be text."
 PROPOSE_TWO_ITEMS = "A proposal names two different items."
 AS_OF_BAD = "as_of must be a date (2026-11-03) or an instant (2026-11-03T09:00:00Z)."
 LENS_LABEL = b"edgewise lens name v1"  # the use of a store secret that digests a lens name for receipts
+# How ``path`` searches (``_path_route``). "native": Relate's own ``ALL SHORTEST`` in one statement
+# (``query.path_native``) whenever it gives the levels' path exactly, the levels otherwise. "levels": the
+# level-by-level search (``shortest.py``, ``query.path_level``) for every call. ``EDGEWISE_PATH`` picks one
+# at open (``shortest.engine``, which the owner's questions read too); unset or empty is "native", and any
+# other value refuses the open.
+PATH_ENV = shortest.ENGINE_ENV
+PATH_ENGINES = shortest.ENGINES
+# The most shortest paths ``path_native`` may return. With more, the call runs the levels instead, so the
+# path picked is still the one whose ids sort first. The 211 calls measured on world v2 returned at most
+# 66 (bench/results/relate-1.6-path-native-2026-12-10/summary.md).
+PATH_ROWS = 256
 
 
 class EdgewiseError(Exception):
@@ -404,7 +417,7 @@ class Edgewise:
         self._sessions: dict[str, Session] = {}
         self._open: dict[str, str] = {}  # client -> the id of its open question
         self.fusion = "auto"
-        self.fused_by: str | None = None  # how the last find fused: "combine", "cypher" or "python"
+        self.fused_by: str | None = None  # how the last find fused: "cypher" or "python"
         self._guard_drops = 0
         self.follow_sync = bool(follow_sync)
         self._settings = settings if settings is not None else _load_settings(gate.home)
@@ -414,6 +427,16 @@ class Edgewise:
         self._call_life: _CallLife | None = None
         self._receipt_extra: dict[str, Any] = {}  # fields a tool adds to its own receipt (propose)
         self._why_calls = 0
+        # How ``path`` searches, and how the last ``path`` searched: "native" or "levels", and why it took
+        # the levels where the engine was "native". Internal: no output or receipt carries them.
+        self.path_engine = _path_engine(os.environ.get(PATH_ENV, ""))
+        self.path_by: str | None = None
+        self.path_fallback: str | None = None
+        self._path_ids: tuple[Store, dict[str, tuple[Any, bool]]] | None = None
+        self._path_own: (
+            tuple[dict[str, tuple[Any, bool]], frozenset[str], frozenset[str], list[Any], frozenset[str]]
+            | None
+        ) = None
         # The lifecycle: the package (imported only when lifecycle is not off), the region's source, and
         # the view in force, None when it is empty.
         self._life: ModuleType | None = None
@@ -524,7 +547,10 @@ class Edgewise:
         self._embedder_in = embedder  # a reopen keeps it
         self._base: frozenset[str] = members
         self._fenced: frozenset[str] = fenced
-        self._combine_on = HYBRID_SEARCH in store.preview_features()
+        try:
+            self._text_engine = text_engine()
+        except ValueError as e:
+            raise EdgewiseUnavailable(str(e), "settings") from None
         self._set_hidden(self._withdrawn & members)
 
     def _set_hidden(self, withdrawn: frozenset[str]) -> None:
@@ -554,7 +580,7 @@ class Edgewise:
             self._region_rows,
             analyzer=self.store.schema.store.analyzer,
             dimensions=int(self.store.meta.embedding_dimensions),
-            preview=self._combine_on,
+            text=self._text_engine,
             mask=mask,
             index_dir=self.gate.home.root / "index",
             lineage=Lineage(self.store.meta.store_id, self.scope.region_id, mask.view if mask else "plain"),
@@ -1327,41 +1353,19 @@ class Edgewise:
         self, plan: SearchPlan, depth: int, how: str, index: RegionIndex
     ) -> list[tuple[str, float]] | None:
         """Fusion as one statement inside Relate, or None when Python must do it: a keyword term that
-        Relate's parser rejects fails the statement (Python then keeps the terms that parse), and a row
-        outside the region means the two checks disagree (Python's path drops it and records why)."""
-        combine = self._combine_cypher(plan)
-        if how == "combine" and combine is None:
-            raise EdgewiseError("COMBINE cannot fuse this search exactly.")
+        Relate's parser rejects, or that the phrase gate refuses, fails the statement (Python then keeps
+        the terms that parse), and a row outside the region means the two checks disagree (Python's path
+        drops it and records why)."""
         try:
-            if combine is not None and how != "cypher":
-                fused_by = "combine"
-                params: dict[str, Any] = {"k": depth, "c": RRF_K, "q": query.keyword_query(plan.terms)}
-                if plan.meaning:
-                    params["v"] = plan.vector
-                rows = index.run(_labels_of(plan), combine, params)
-            else:
-                # query.hybrid_search's statement; its keyword arms come from the index's postings
-                # (region_index.RegionIndex.hybrid), the fusion is still one statement in Relate.
-                fused_by = "cypher"
-                rows = index.hybrid(plan.meaning, plan.keyword, plan.vector, plan.terms, depth, RRF_K)
+            # query.hybrid_search's statement (region_index.RegionIndex.hybrid); under the postings its
+            # keyword arms enter as rows, and the fusion is still one statement in Relate.
+            rows = index.hybrid(plan.meaning, plan.keyword, plan.vector, plan.terms, depth, RRF_K)
         except relate.ProgrammingError:
             return None
         if any(str(row["id"]) not in self.members for row in rows):
             return None
-        self.fused_by = fused_by
+        self.fused_by = "cypher"
         return [(str(row["id"]), float(row["score"])) for row in rows]
-
-    def _combine_cypher(self, plan: SearchPlan) -> str | None:
-        """Relate's ``COMBINE ... USING WRRF`` statement for the plan, when it is exactly the fusion: the
-        open admits the hybrid-search preview (RELATE_PREVIEW; no store turns it on), and the plan has
-        one meaning and one keyword source on one label. The region index holds members only and in id
-        order, so no source needs a filter and Relate's tie-break is Edgewise's."""
-        if not self._combine_on or len(plan.meaning) != 1 or len(plan.keyword) != 1:
-            return None
-        (label, meaning), (keyword_label, keyword) = plan.meaning[0], plan.keyword[0]
-        if label != keyword_label:
-            return None
-        return query.combine_search(self.scope, label, meaning, keyword)
 
     def _fuse_in_python(
         self, plan: SearchPlan, depth: int, index: RegionIndex | None = None
@@ -1403,13 +1407,14 @@ class Edgewise:
         assert on is not None
 
         def search(words: list[str], k: int) -> list[dict[str, Any]]:
-            return on.keyword(label, prop, words, k)  # query.fulltext_search's rows, from the postings
+            return on.keyword(label, prop, words, k)  # query.fulltext_search's rows
 
         try:
             return search(terms, depth)
         except relate.ProgrammingError:
-            # A term Relate's query parser still rejects (an unusual script, say). Keep the terms
-            # that parse on their own rather than failing the whole search.
+            # A term Relate's query parser rejects, or one the analyzer reads as several tokens (an
+            # unusual script, say), which the phrase gate refuses as Relate 1.5.0 did. Keep the terms that
+            # parse on their own rather than failing the whole search.
             usable = []
             for term in terms:
                 try:
@@ -1656,16 +1661,8 @@ class Edgewise:
                 message=NO_HOPS,
             )
 
-        expand = shortest.expander(
-            self._q,
-            self.store.schema.label_of,
-            [t for t in self.scope.types("out") if t in wanted],
-            [t for t in self.scope.types("in") if t in wanted],
-            self.scope.labels,
-            partial(query.path_level, self.scope),
-        )
         self._rec.stage("engine")
-        route = shortest.shortest(expand, [from_id], to_id, bound, self._path_avoid(from_id, to_id))
+        route = self._path_route(from_id, to_id, wanted, bound)
         if route is None or not self._path_ok(route.nodes, route.edges):
             spent = self._record(s, "path", [], [], mark, False)
             note = " The hop budget limited the search." if bound < max_hops else ""
@@ -1700,6 +1697,103 @@ class Edgewise:
         s.chars_used += chars
         spent = self._record(s, "path", nodes, edges, mark, False)
         return PathResult(session_id=s.id, path=found, budget=s.budget, spent=spent)
+
+    def _path_route(self, from_id: str, to_id: str, wanted: set[str], bound: int) -> shortest.Route | None:
+        """The path ``path`` returns, before its second check: the shortest of at most ``bound`` steps, of
+        a type of ``wanted`` in a direction the scope allows, landing on members of the scope's labels and
+        never on a node ``_path_avoid`` names; of several, the one whose node ids, then links, sort first.
+
+        Both engines give that path. The levels (``shortest.py``, ``query.path_level``) give it for every
+        call. The native engine (``_path_native``) is asked only when it gives the same: every type the
+        call may follow is allowed both ways (a one-way type cannot be written as its predicate), and the
+        bound is one Relate searches (``query.NATIVE_MAX_HOPS``). When a path may stand on more nodes than
+        ``query.NATIVE_MAX_MEMBERS``, or the statement returns more than ``PATH_ROWS`` paths or a path the
+        checks here refuse, the call runs the levels instead."""
+        out = [t for t in self.scope.types("out") if t in wanted]
+        into = [t for t in self.scope.types("in") if t in wanted]
+        avoid = self._path_avoid(from_id, to_id)
+        engine = self.path_engine
+        if engine not in PATH_ENGINES:
+            raise EdgewiseUnavailable(_path_engine_bad(engine), "settings")
+        fallback: str | None = None
+        if engine == "native":
+            if not out or set(out) != set(into):
+                fallback = "one-way" if out or into else "no types"
+            elif bound > query.NATIVE_MAX_HOPS:
+                fallback = "hops"
+            else:
+                found = self._path_native(from_id, to_id, out, bound, avoid)
+                if not isinstance(found, str):
+                    self.path_by, self.path_fallback = "native", None
+                    return found
+                fallback = found
+        self.path_by, self.path_fallback = "levels", fallback
+        expand = shortest.expander(
+            self._q,
+            self.store.schema.label_of,
+            out,
+            into,
+            self.scope.labels,
+            partial(query.path_level, self.scope),
+        )
+        return shortest.shortest(expand, [from_id], to_id, bound, avoid)
+
+    def _path_native(
+        self, from_id: str, to_id: str, types: list[str], bound: int, avoid: frozenset[str]
+    ) -> shortest.Route | str | None:
+        """Relate's ``ALL SHORTEST`` (``query.path_native``) over ``types`` walked either way, every node in
+        ``_path_steps``: the levels' path, or None as they would give, or why the levels must answer
+        ("members": more of those nodes than ``query.NATIVE_MAX_MEMBERS``; "rows": more than
+        ``PATH_ROWS`` paths; "guard": a path the checks here refuse, counted as the second check's drop,
+        since the statement should never return one).
+
+        Every row is checked before one is picked: it runs from ``from_id`` to ``to_id`` in 1 to ``bound``
+        links, each of a type of ``types`` between the two nodes it joins, and every node is one the
+        statement was given (``shortest.paths``). The pick is ``shortest.first``: the shortest, then the
+        node ids, then the links that sort first, as ``shortest.shortest`` picks."""
+        own, names = self._path_steps(from_id, avoid)
+        if len(own) > query.NATIVE_MAX_MEMBERS:
+            return "members"
+        label_of = self.store.schema.label_of
+        a, b = label_of(from_id), label_of(to_id)
+        if a is None or b is None:
+            return None
+        cypher = query.path_native(self.scope, a, b, types, bound)
+        rows = self._q(cypher, {"a": from_id, "b": to_id, "own": own, "cap": PATH_ROWS + 1})
+        if len(rows) > PATH_ROWS:
+            return "rows"
+        start = {from_id} & names
+        paths = shortest.paths(rows, start, to_id, set(types), bound, names.__contains__)
+        if paths is None:
+            self._guard_drops += 1
+            return "guard"
+        return shortest.first(paths)
+
+    def _path_steps(self, from_id: str, avoid: frozenset[str]) -> tuple[list[Any], frozenset[str]]:
+        """The nodes a native path may stand on, as the store's own ids for ``$own`` and as node ids: the
+        members of a label of the scope that ``avoid`` does not name, and the start.
+
+        They are the nodes the levels may stand on. A level lands only on a member (the region join) of a
+        label of the scope (tested in the store, as ``query.path_members`` tests it here) that the search
+        does not avoid, and starts from the start, whose label no level tests; the target is landed on.
+        The members are the region join read once per open (``query.path_members``) and kept to the member
+        set loaded at open, so a store id is never one of another open, and the set is never wider."""
+        held = self._path_ids
+        if held is None or held[0] is not self.store:
+            rows = self._q(query.path_members(self.scope), {})
+            held = self._path_ids = (self.store, {str(r["id"]): (r["i"], bool(r["ok"])) for r in rows})
+        ids = held[1]
+        members = self.members
+        cached = self._path_own
+        # Kept by the very objects it was built from, held here, so none of them can be another's later.
+        if cached is None or cached[0] is not ids or cached[1] is not members or cached[2] is not avoid:
+            names = frozenset(n for n, (_, ok) in ids.items() if ok and n in members and n not in avoid)
+            own = [ids[n][0] for n in sorted(names)]
+            cached = self._path_own = (ids, members, avoid, own, names)
+        own, names = cached[3], cached[4]
+        if from_id not in names and from_id in ids and from_id in members and from_id not in avoid:
+            own, names = [*own, ids[from_id][0]], names | {from_id}
+        return own, names
 
     def _path_ok(self, nodes: list[str], edges: list[tuple[str, str, str]]) -> bool:
         """Check every step of a path against the scope and the region again, independently of the
@@ -2347,6 +2441,18 @@ class Edgewise:
         return views
 
 
+def _path_engine(value: str) -> str:
+    """The ``path`` engine ``EDGEWISE_PATH`` names: "native" when it is unset or empty."""
+    try:
+        return shortest.engine(value)
+    except ValueError as exc:
+        raise EdgewiseUnavailable(str(exc), "settings") from None
+
+
+def _path_engine_bad(value: object) -> str:
+    return shortest.engine_bad(value)
+
+
 def _load_settings(home: Home) -> Settings:
     from . import settings as config
 
@@ -2375,10 +2481,6 @@ def _jsonable_list(items: Sequence[str] | None) -> Any:
 
 def _edge(here: str, e: EdgeView) -> tuple[str, str, str]:
     return (here, e.type, e.node.id) if e.direction == "out" else (e.node.id, e.type, here)
-
-
-def _labels_of(plan: SearchPlan) -> set[str]:
-    return {label for label, _ in plan.meaning} | {label for label, _ in plan.keyword}
 
 
 def _keep_best(best: dict[str, float], rows: Iterable[dict[str, Any]]) -> None:

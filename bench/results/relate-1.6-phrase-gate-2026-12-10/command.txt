@@ -1,0 +1,5 @@
+# From the root of the Edgewise checkout, in the Relate 1.6.0 Python. The script starts the Relate 1.5.0
+# part itself, in a subprocess of /home/mani/work/edgewise/.venv/bin/python (relate-db 1.5.0, run with -I,
+# so it imports no Edgewise code). It opens no store: every index is in memory. ~/bin/heavy waits for a
+# free slot on the shared machine. The script exits 1 on any difference.
+PYTHONPATH=src ~/bin/heavy /home/mani/work/lanes/RELATE16-venv16/bin/python scripts/check_phrase_gate.py --out bench/results/relate-1.6-phrase-gate-2026-12-10

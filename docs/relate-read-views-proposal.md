@@ -157,7 +157,7 @@ Pin that a hidden label warns like a never-seen one, and that a hidden procedure
 
 ## 5. Prior art
 
-We maintain Edgewise, a read layer for agents on relate-db 1.5.0. It approximates a view outside the engine: a region node linked to each member in the same `.rl`, a join in each fixed query template, and a second id check in the host. Two things could not be done there. BM25 statistics count every node in the index, so search needed an in-memory copy of the members. And the host had to forbid arbitrary Cypher, because one statement without the join reads everything. We can share the test harness.
+We maintain Edgewise, a read layer for agents on relate-db 1.6.0. It approximates a view outside the engine: a region node linked to each member in the same `.rl`, a join in each fixed query template, and a second id check in the host. Two things could not be done there. BM25 statistics count every node in the index, so search needed an in-memory copy of the members. And the host had to forbid arbitrary Cypher, because one statement without the join reads everything. We can share the test harness.
 
 ## 6. Open questions
 

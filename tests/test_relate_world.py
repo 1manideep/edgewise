@@ -461,7 +461,7 @@ def test_the_leak_command_writes_the_readme_block(built: b.Built, tmp_path: Path
     assert " reached 0 of the " in block.read_text()
     body = json.loads(report.read_text())
     assert body["run"]["budget"] == {"max_words": 0, "max_seeds": 0, "max_pairs": 0}
-    assert body["run"]["relate"] == "1.5.0"
+    assert body["run"]["relate"] == "1.6.0"
     assert body["totals"]["planted_forbidden_reached"] == 0
 
     wrong = json.loads(facts.read_text())

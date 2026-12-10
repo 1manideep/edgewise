@@ -55,7 +55,8 @@ call goes through the gate.
 Every output on this page is real: from a run of the example on Dec 9 (its scratch folder shortened to `$WORK`), from commands
 run on the home it left behind, or, for the live framework checks, AutoGen and budgets per tool and per
 model, from the same crew imported in a scratch folder of its own (also shortened to `$WORK`). Every
-command prints the Cypher it ran, on the ledger or on the store, exactly as Relate 1.5.0 ran it: its
+command prints the Cypher it ran, on the ledger or on the store, exactly as Relate ran it (1.5.0 when this page was recorded; the budget statements, which now count
+with `COUNT {}`, were printed again on 1.6.0): its
 parameters are written in as literals, so a statement on the ledger can be pasted into `edgewise ledger
 query` as it is. A test runs every printed statement again
 (`test_every_printed_statement_runs_as_printed`).
@@ -905,15 +906,14 @@ Cypher (ledger):
     WITH x ORDER BY x.ts DESC
     RETURN count(x) AS used, collect(x.ts) AS newest
   }
-  CALL (r, u, t) {
-    OPTIONAL MATCH (x:Entry)
-    WHERE x.decision = 'RESULT' AND x.tool = t.name AND x.grant IN r.tokens AND x.reason = 'OVER_BUDGET'
-      AND x.ts > 1796861097339 - coalesce(u.per_ms, 86400000)
-      AND (x.error STARTS WITH 'This role\'s budget for ' + t.name + ' is '
-           OR x.error STARTS WITH 'This role may call ' + t.name + ' only between ')
-    RETURN count(x) AS refused
-  }
-  WITH c, r, u, t, used, newest, refused,
+  WITH c, r, u, t, used, newest,
+       COUNT {
+         (x:Entry)
+         WHERE x.decision = 'RESULT' AND x.tool = t.name AND x.grant IN r.tokens AND x.reason = 'OVER_BUDGET'
+           AND x.ts > 1796861097339 - coalesce(u.per_ms, 86400000)
+           AND (x.error STARTS WITH 'This role\'s budget for ' + t.name + ' is '
+                OR x.error STARTS WITH 'This role may call ' + t.name + ' only between ')
+       } AS refused,
        toInteger(substring(u.hours, 0, 2)) * 60 + toInteger(substring(u.hours, 3, 2)) AS opens,
        toInteger(substring(u.hours, 6, 2)) * 60 + toInteger(substring(u.hours, 9, 2)) AS closes
   RETURN c.name AS crew, r.name AS role, t.name AS tool, u.max_calls AS max_calls, u.per AS per,
@@ -939,25 +939,24 @@ Cypher (ledger):
     WHERE x.decision = 'RESULT' AND x.grant IN tokens AND x.reason <> 'OVER_BUDGET' AND x.ts > 1796861097339 - per_ms
     RETURN count(x) AS calls, coalesce(sum(x.chars), 0) AS chars
   }
-  CALL (tokens, per_ms) {
-    OPTIONAL MATCH (x:Entry)
-    WHERE x.decision = 'RESULT' AND x.grant IN tokens AND x.reason = 'OVER_BUDGET' AND x.ts > 1796861097339 - per_ms
-      AND x.error STARTS WITH 'This role\'s budget for its model '
-    RETURN count(x) AS refused
-  }
-  RETURN c.name AS crew, pool, model.name AS model, roles, calls, max_calls, chars, max_chars, per, refused
+  RETURN c.name AS crew, pool, model.name AS model, roles, calls, max_calls, chars, max_chars, per,
+         COUNT {
+           (x:Entry)
+           WHERE x.decision = 'RESULT' AND x.grant IN tokens AND x.reason = 'OVER_BUDGET'
+             AND x.ts > 1796861097339 - per_ms AND x.error STARTS WITH 'This role\'s budget for its model '
+         } AS refused
   ORDER BY crew, pool
 
 Cypher (ledger):
   MATCH (c:Crew)<-[:IN_CREW]-(r:Role)-[u:MAY_USE_TOOL]->(t:Tool)
   WHERE c.name IN ['product-crew'] AND u.max_calls IS NOT NULL
-  CALL (r, u, t) {
-    OPTIONAL MATCH (x:Entry)
-    WHERE x.decision = 'RESULT' AND x.tool = t.name AND x.grant IN r.tokens AND x.reason <> 'OVER_BUDGET'
-      AND x.ts > 1796861097339 - u.per_ms
-    RETURN count(x) AS used
-  }
-  WITH c, r, u, t, used WHERE used >= u.max_calls
+  WITH c, r, u, t,
+       COUNT {
+         (x:Entry)
+         WHERE x.decision = 'RESULT' AND x.tool = t.name AND x.grant IN r.tokens AND x.reason <> 'OVER_BUDGET'
+           AND x.ts > 1796861097339 - u.per_ms
+       } AS used
+  WHERE used >= u.max_calls
   OPTIONAL MATCH (other:Role)-[:MAY_USE_TOOL]->(t) WHERE other <> r AND other.crew IN ['product-crew']
   WITH c, r, u, t, used, other ORDER BY other.crew, other.name
   RETURN c.name AS crew, r.name AS role, t.name AS tool, used, u.max_calls AS max_calls, u.per AS per,

@@ -2951,14 +2951,15 @@ const DEMO = {
 };
 
 // The demo's data, for Try it yourself: the Relate file the demo runs on, one asset of the repository's
-// demo-data-v2 release on GitHub, and never copied into this site. Its size and SHA-256 are the release's
-// own; items and links are world v2's. ok stays false here: build.sh sets it only when a HEAD request to
-// url, following its redirects, answers 200 with this size, so the page never offers a download that fails.
+// demo-data-v2-relate16 release on GitHub (built by Relate 1.6.0), and never copied into this site. Its size
+// and SHA-256 are the release's own; items and links are world v2's. ok stays false here: build.sh sets it
+// only when a HEAD request to url, following its redirects, answers 200 with this size, so the page never
+// offers a download that fails.
 const DEMO_FILE = {
-  url: 'https://github.com/1manideep/edgewise/releases/download/demo-data-v2/demo-v2.rl',
+  url: 'https://github.com/1manideep/edgewise/releases/download/demo-data-v2-relate16/demo-v2.rl',
   name: 'demo-v2.rl',
-  bytes: 119414784,
-  sha256: '0d7087f4cc5e50c58f0ef45bbd4b62df787a23250a0a400969d75dd2defb65ca',
+  bytes: 11309056,
+  sha256: 'd4b598d8c67e9bc03bac0cbe8e6838d22b89179544e18b1f5022458321605f27',
   items: 3949,
   links: 14618,
   ok: /* __DEMO_FILE_OK__ */ false,
@@ -6075,13 +6076,15 @@ function tryLines(lines, label) {
 function tryCard() {
   const f = DEMO_FILE, ok = f.ok, graph = `an invented company’s work graph, ${fmt(f.items)} items and ${fmt(f.links)} links`;
   // why the file is bigger per item than the million-item file in How it works (206 MB, before vectors):
-  // docs/specs/bench-v2.md (a 384-dimension vector for every text) and docs/setup.md (47 MB after relate clone)
-  const holds = `Besides the graph, the file holds a 384-dimension vector for every text, the indexes and every region, and it is not compacted: <code>relate clone</code> makes it about 47 MB. The million-item file in How it works is 206 MB before vectors.`;
+  // docs/specs/bench-v2.md (a 384-dimension vector for every text). A build's size, 30 MB, or 11 MB after
+  // relate clone: README.md, Where the data lives (Relate 1.6.0's build of world v2)
+  const holds = 'Besides the graph, the file holds a 384-dimension vector for every text, the indexes and every region.';
+  const million = 'The million-item file in How it works is 206 MB before vectors.';
   const data = `<div class="try-col">
         <h3 class="try-h">The data</h3>
         ${tryFile(f)}
-        <p class="try-note">${holds}</p>
-        <p class="try-note">Open it read only with Relate 1.5.0:</p>
+        <p class="try-note">${holds} Relate 1.6.0 built it and compacted it with <code>relate clone</code>. ${million}</p>
+        <p class="try-note">Open it read only with Relate 1.6.0 (1.5.0 cannot read it):</p>
         ${tryLines([`relate serve -d ${f.name} --read-only`], 'Open it in Relate')}
         <p class="try-note">To check the download, <code>shasum -a 256 ${esc(f.name)}</code> prints the SHA-256 above.</p>
       </div>`;

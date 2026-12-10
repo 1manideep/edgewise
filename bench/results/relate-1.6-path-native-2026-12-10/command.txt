@@ -1,0 +1,1 @@
+python scripts/measure_path_native.py --pairs 200 --seed 20261202 --rounds 3 --out bench/results/relate-1.6-path-native-2026-12-10

@@ -197,7 +197,7 @@ _OLD: dict[str, Any] = {
     "BATCH": BATCH,
     "fulltext_index_ddl": fulltext_index_ddl,
     "vector_index_ddl": vector_index_ddl,
-    "HYBRID_SEARCH": region_index.HYBRID_SEARCH,
+    "HYBRID_SEARCH": None,  # the pinned text names it; every OldRegionIndex here has preview=False
     "Mask": Mask,
     "Rows": Any,
 }
@@ -386,7 +386,7 @@ def _pair(
     def source(label: str) -> list[dict[str, Any]]:
         return [{"id": r["id"], "props": dict(r["props"])} for r in rows[label]]
 
-    new = RegionIndex(SC, source, analyzer=analyzer, dimensions=DIMS, preview=False, mask=mask)
+    new = RegionIndex(SC, source, analyzer=analyzer, dimensions=DIMS, text="postings", mask=mask)
     old = OldRegionIndex(SC, source, analyzer=analyzer, dimensions=DIMS, preview=False, mask=mask)
     return new, Reference(old, SC)
 
@@ -867,7 +867,7 @@ def as_reference(ew: Edgewise) -> Edgewise:
             idx._rows,
             analyzer=idx._analyzer,
             dimensions=idx._dimensions,
-            preview=idx._preview,
+            preview=False,
             mask=idx._mask,
         )
         return Reference(old, idx._scope)
@@ -994,7 +994,10 @@ def test_find_under_the_lifecycle_is_the_reference_find(
     assert out[0] == out[1]
 
 
-def test_a_find_sends_relate_no_full_text_statement(store_path: Path, tmp_path: Path) -> None:
+def test_a_find_sends_relate_no_full_text_statement(
+    store_path: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("EDGEWISE_TEXT", "postings")
     seen: list[str] = []
     execute = relate.Cursor.execute
 
@@ -1167,9 +1170,9 @@ def test_close_forgets_every_label_and_a_later_search_builds_afresh() -> None:
         ref.close()
 
 
-def test_an_index_with_the_hybrid_search_preview_keeps_every_arm_in_relate() -> None:
-    """With the preview (``COMBINE`` reads both kinds in one statement), no postings are built, and every
-    keyword arm and fused search returns the reference's rows, under the preview too."""
+def test_an_index_on_relates_own_text_keeps_every_arm_in_relate() -> None:
+    """With ``text="relate"`` (Relate's own full-text index reads every keyword arm), no postings are
+    built, and every keyword arm and fused search returns the reference's rows."""
     rows = {
         "Ticket": [
             {"id": f"Ticket:{i}", "props": {"title": t, "key": f"A-{i}", "body": t}}
@@ -1183,8 +1186,8 @@ def test_an_index_with_the_hybrid_search_preview_keeps_every_arm_in_relate() -> 
     def source(label: str) -> list[dict[str, Any]]:
         return [{"id": r["id"], "props": dict(r["props"])} for r in rows[label]]
 
-    new = RegionIndex(SC, source, analyzer="english", dimensions=DIMS, preview=True)
-    ref = Reference(OldRegionIndex(SC, source, analyzer="english", dimensions=DIMS, preview=True), SC)
+    new = RegionIndex(SC, source, analyzer="english", dimensions=DIMS, text="relate")
+    ref = Reference(OldRegionIndex(SC, source, analyzer="english", dimensions=DIMS, preview=False), SC)
     try:
         vector = [float(i % 5) for i in range(DIMS)]
         for terms in (["export"], ["runs", "export"], ["\u4e2d"]):
@@ -1289,11 +1292,12 @@ def test_the_voiced_sound_marks_after_any_character_score_as_relate() -> None:
 
 
 def test_the_fallback_path_counts_each_drop_of_the_second_check_once(
-    store_path: Path, tmp_path: Path
+    store_path: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A row the second check drops is counted once in the call's receipt, whether the arm reads the
     postings or falls back to Relate's scan (which once scanned the label a second time, counting twice),
     and the receipt names every arm that fell back."""
+    monkeypatch.setenv("EDGEWISE_TEXT", "postings")
     home = Home(tmp_path / "home")
     grant = grant_for_store(
         home,
@@ -1339,6 +1343,7 @@ def test_find_on_every_dev_question_from_saved_postings_is_the_reference_find(
     from edgewise.bench.v2 import load_questions
 
     monkeypatch.delenv(postings_store.ENV_DIR, raising=False)
+    monkeypatch.setenv("EDGEWISE_TEXT", "postings")
     _, questions = load_questions(ROOT / "bench" / "v2" / "questions-dev.toml")
     assert len(questions) == 30
     for name in ("crew", "open"):

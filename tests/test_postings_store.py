@@ -88,9 +88,10 @@ ROOT = Path(__file__).resolve().parents[1]
 @pytest.fixture(autouse=True)
 def _no_env(monkeypatch: pytest.MonkeyPatch) -> None:
     """Every test names its own folder: the environment never sends a save elsewhere, least of all into a
-    real home."""
+    real home. Every walker here runs the postings engine (``EDGEWISE_TEXT=postings``), the one that saves."""
     monkeypatch.delenv(postings_store.ENV_DIR, raising=False)
     monkeypatch.delenv(postings_store.ENV_MAX_MB, raising=False)
+    monkeypatch.setenv("EDGEWISE_TEXT", "postings")
 
 
 def _index(rows: dict[str, list[dict[str, Any]]], mask: Mask | None, folder: Path | None) -> RegionIndex:
@@ -98,7 +99,7 @@ def _index(rows: dict[str, list[dict[str, Any]]], mask: Mask | None, folder: Pat
         return [{"id": r["id"], "props": dict(r["props"])} for r in rows[label]]
 
     return RegionIndex(
-        SC, source, analyzer="english", dimensions=DIMS, preview=False, mask=mask, index_dir=folder
+        SC, source, analyzer="english", dimensions=DIMS, text="postings", mask=mask, index_dir=folder
     )
 
 
@@ -477,7 +478,7 @@ def _fresh_rows(
         ew._region_rows,
         analyzer="english",
         dimensions=idx._dimensions,
-        preview=False,
+        text="postings",
         mask=idx._mask,
     )
     try:
@@ -972,15 +973,15 @@ def test_off_saves_nothing_and_a_callers_off_wins(tmp_path: Path, monkeypatch: p
     assert not (tmp_path / "given").exists()
 
 
-def test_another_analyzer_or_the_preview_never_saves(tmp_path: Path) -> None:
+def test_another_analyzer_or_relates_own_text_never_saves(tmp_path: Path) -> None:
     docs = [{"id": "Doc:1", "props": {"title": "export runs", "body": None}}]
-    for analyzer, preview in (("standard", False), ("english", True)):
+    for analyzer, text in (("standard", "postings"), ("english", "relate")):
         idx = RegionIndex(
             SC,
             lambda label: [{"id": r["id"], "props": dict(r["props"])} for r in {"Doc": docs}.get(label, [])],
             analyzer=analyzer,
             dimensions=DIMS,
-            preview=preview,
+            text=text,
             index_dir=tmp_path,
         )
         try:

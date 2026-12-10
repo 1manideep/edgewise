@@ -13,12 +13,8 @@ Indexes are per property so a scope that hides a property also hides it from ran
 and vector scores only ever come from properties the agent may see.
 
 Every store carries a ``relate.yaml`` inside its ``.rl`` file (``STORE_CONFIG``, new in Relate 1.5.0)
-that names no preview feature. Relate's main branch has since hidden the ``hybrid-search`` preview
-(ADR-0756), and a hidden name in a store's own ``preview:`` list fails closed, so a store that turned
-it on would not open in the next release. ``find`` fuses with one plain Cypher statement, which needs no
-preview; ``RELATE_PREVIEW=hybrid-search`` at open still admits ``SEARCH ... COMBINE`` for the walker's
-``combine`` path. Nodes of a label are created in id order, so Relate's internal node order agrees with
-Edgewise's: Relate breaks score ties by internal id, Edgewise by id.
+that names no preview feature. Nodes of a label are created in id order, so Relate's internal node order
+agrees with Edgewise's: Relate breaks score ties by internal id, Edgewise by id.
 
 Commits: Relate refuses any single commit whose write-ahead record passes 256 MB, and vectors make a
 commit much bigger than their raw bytes (see ``COMMIT_BUDGET``). ``add_nodes``, ``add_copies`` and
@@ -96,7 +92,7 @@ FENCES = "FENCES"
 FACT_PROPS = ("seq", "source", "actor", "subject", "field", "op", "value", "at", "origin", "digest")
 SHORTCUT_PREFIX = "~shortcut:"
 MAX_FENCE_ID = 256
-# No preview names: a name Relate later hides fails the open closed (ADR-0756), so a store never opts in.
+# No preview names: a name Relate later drops fails the open closed, so a store never opts in.
 STORE_CONFIG = "version: 1\n"
 INCOMPLETE = "incomplete"  # the meta node's property while a multi-commit write is unfinished
 # Relate refuses an open when the file is replaced while it is being opened (a sync swap is an atomic
@@ -117,12 +113,17 @@ def fulltext_index_ddl(label: str, prop: str, analyzer: str) -> str:
 
 
 def vector_index_ddl(label: str, source: str | None, dimensions: int) -> str:
-    """The statement that makes one vector index (cosine), shared with the region index the same way."""
+    """The statement that makes one vector index (cosine), shared with the region index the same way.
+
+    Quantization is off, so a search scores every vector exactly. Relate 1.6.0 quantizes by default and
+    answers from a binary companion (relate#1285): on seeded random vectors its top 10 was exact in 17 of
+    40 lists, and 4 of the golden transcript's 72 ``find`` calls changed. With the option off it was exact
+    in 40 of 40 (bench/results/relate-1.6-upgrade-2026-12-09). Relate 1.5.0 accepts the option too."""
     return (
         f"CREATE VECTOR INDEX {vector_index(label, source)} IF NOT EXISTS "
         f"FOR (n:{label}) ON n.{vector_property(source)} "
         f"OPTIONS {{indexConfig: {{`vector.dimensions`: {dimensions}, "
-        f"`vector.similarity_function`: 'cosine'}}}}"
+        f"`vector.similarity_function`: 'cosine', `vector.quantization.enabled`: false}}}}"
     )
 
 
@@ -414,15 +415,6 @@ class Store:
 
     def index_names(self) -> set[str]:
         return {str(r["name"]) for r in self.run("SHOW INDEXES YIELD name RETURN name")}
-
-    def preview_features(self) -> frozenset[str]:
-        """The Relate preview features this open admits: the store's relate.yaml, ``RELATE_PREVIEW`` and
-        the typed opt-in together, as Relate itself reports them."""
-        rows = self.run(
-            "SHOW SETTINGS YIELD name, value WHERE name STARTS WITH 'relate.preview.' RETURN name, value"
-        )
-        prefix = len("relate.preview.")
-        return frozenset(str(r["name"])[prefix:] for r in rows if str(r["value"]).lower() == "true")
 
     # Writing (importers only) ---------------------------------------------------------------------
 

@@ -151,6 +151,17 @@ SAFE = {
         "region.py",
         "$excluded",
     ): "NOT IN inside a path pattern, so it cannot be split; the size of an exclude rule's reach",
+    ("region.py", "$starts"): "a native walk's start nodes: at most NATIVE_MAX_STARTS (1) store ids",
+    (
+        "region.py",
+        "$blocked",
+    ): "NOT IN inside a path pattern, so it cannot be split; at most NATIVE_MAX_MEMBERS (65,536) store ids, "
+    "past that the region walk runs the levels",
+    (
+        "region.py",
+        "$roots",
+    ): "a level walk's start nodes: _reach_statement runs the levels when they and the nodes to leave out "
+    "pass NATIVE_MAX_MEMBERS (65,536) store ids, and the walk tests no seen list past that size",
     ("tiles.py", "$ids"): "a tile holds at most ITEMS_PER_TILE (256) items",
     ("tiles_build.py", "$ids"): "chunked: READ_BATCH pieces of 5,000",
     ("crew.py", "$crews"): "chunked: _in_pieces cuts the crew names with idlist.chunks",
@@ -175,6 +186,16 @@ SAFE = {
     ("query.py", "$types"): "the scope's relationship types (region_links), a handful",
     ("query.py", "$labels"): "schema labels, a handful",
     ("query.py", "$f"): "template only: shortest.expander runs it through run_chunked",
+    (
+        "query.py",
+        "$own",
+    ): "IN inside a path pattern, so it cannot be split; at most NATIVE_MAX_MEMBERS (65,536) store ids, "
+    "past that the walker runs the levels",
+    (
+        "query.py",
+        "$avoid",
+    ): "NOT IN inside a path pattern, so it cannot be split; at most NATIVE_MAX_MEMBERS (65,536) node ids, "
+    "past that region._shortest runs the levels",
     ("bench/arms.py", "$ids"): "baseline arm: search hits and one node's neighbours, tens of ids",
     ("relate_world/timing.py", "$ids"): "the few ids a timed walk chose",
 }

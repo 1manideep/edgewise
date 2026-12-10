@@ -142,6 +142,7 @@ Kinds: neutral (does not change who sees what), narrows, **widens** (some values
 | `model_cache` | `(~/.cache/edgewise/fastembed)` | a folder path | neutral | Where the embedding model is cached. |
 | `index.dir` | `(<home>/index)` | a folder path, or off | neutral | Where saved keyword postings go, for every home of the process; off saves none. Set by $EDGEWISE_INDEX_DIR only; unset, each home keeps its own in <home>/index. A fence, a lifted fence, a withdrawn note, a lifecycle mark, a rules apply, a region refresh or a sync swap deletes at once every saved file whose rows held an item it hides; a file a running search still maps is deleted when it lets go, and is never handed out again. |
 | `index.max_mb` | `4096` | a whole number from 0 to 1,048,576 | neutral | The cap on one folder's saved keyword postings, in MB (4 GB); the least recently used go first. Set by $EDGEWISE_INDEX_MAX_MB only. |
+| `text` | `relate` | relate, postings | neutral | Which engine reads keyword search: Relate's own full-text index, or Edgewise's postings. Set by $EDGEWISE_TEXT only; both give the same rows. With `postings`, saved postings are read and written as `index.dir` says; with `relate`, none are. Any other value stops the walker at open. |
 | `bench.model` | `claude-sonnet-5-5` | a model id | neutral | The model the bench runs use. |
 | `serve.host` | `127.0.0.1` | a host name or address | neutral | Address `edgewise serve --http` binds. |
 | `serve.port` | `7480` | a whole number from 0 to 65,535 | neutral | Port `edgewise serve --http` binds. |
@@ -195,6 +196,10 @@ Kinds: neutral (does not change who sees what), narrows, **widens** (some values
 `badges.words.*` are the five words the brief uses for the badges (the wording is Mani's pick, section 19
 of the spec). The bench runner forces `memory.enabled = off`, and the run's date into `lifecycle.as_of`
 (`settings.bench_forced(as_of)`).
+
+`$EDGEWISE_PATH` picks how `path` searches. It is read when a walker opens and is not a setting: unset or `native`, Relate's own `ALL SHORTEST` wherever it gives the same path, and Edgewise's level-by-level search elsewhere; `levels`, the level-by-level search for every call. Any other value refuses the open ([docs/relate.md](relate.md#shortest-paths-inside-the-region)).
+
+`$EDGEWISE_REGION` picks how a region is walked. It is read on each walk and is not a setting: unset or `native`, inside Relate in one statement (`ALL SHORTEST` where it gives the same members, otherwise a `reduce` over the levels), and Edgewise's level-by-level search past the caps or when a row fails a check; `levels`, the level-by-level search for every walk. Any other value refuses every region ([docs/relate.md](relate.md#regions-walked-by-relate-where-it-is-exact)).
 
 ## In code
 

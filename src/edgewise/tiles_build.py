@@ -60,6 +60,7 @@ import relate
 
 from . import connect, postings_store, query, region_index, tiles
 from . import region as regions
+from . import relate_cli as _relate_cli
 from .connect import Params
 from .schema import Schema, vector_property
 from .store import embed_text, vector_index_ddl
@@ -673,11 +674,11 @@ def write_tile(
 
 
 def relate_cli() -> str | None:
-    """The ``relate`` command line tool, if this machine has one (``EDGEWISE_RELATE`` names it)."""
-    named = os.environ.get("EDGEWISE_RELATE")
-    if named:
-        return named if Path(named).is_file() else None
-    return shutil.which("relate")
+    """The ``relate`` command line tool of the library's own version, if this machine has one
+    (``EDGEWISE_RELATE`` names it; see ``relate_cli``): a tile is never written by another Relate than
+    the one that opens it."""
+    found = _relate_cli.relate_cli()
+    return None if found is None else str(found)
 
 
 def compact(cli: str, raw: Path, out: Path, home: Path) -> None:
@@ -902,10 +903,11 @@ def build(
 
     ``index_dir`` is the folder of saved keyword postings the region's walkers read (``postings_store``:
     ``<home>/index`` for a walker of that home; ``EDGEWISE_INDEX_DIR`` wins over it, and ``off`` in either
-    place saves nothing). With one, the members' search texts are spooled as they stream past, and after
-    the swap each keyword arm of the region is built and saved there (``region_index.Ahead``), so a
-    walker's first search maps it: ``index`` in the report says what was saved, ``seconds["index"]`` what it
-    cost. A failure there is reported, never fatal: the new tile set is already in place."""
+    place saves nothing). With one, and when walkers read postings (``EDGEWISE_TEXT=postings``), the
+    members' search texts are spooled as they stream past, and after the swap each keyword arm of the
+    region is built and saved there (``region_index.Ahead``), so a walker's first search maps it: ``index``
+    in the report says what was saved, ``seconds["index"]`` what it cost. A failure there is reported,
+    never fatal: the new tile set is already in place."""
     say = log or (lambda _msg: None)
     p = params or Params()
     scope = source.scope
@@ -1179,9 +1181,13 @@ def build(
 def _ahead(
     scope: CompiledScope, source: Source, root: Path, index_dir: str | Path | None
 ) -> region_index.Ahead | None:
-    """The hook that saves the region's keyword postings for its walkers, or None when saving is off
-    (``postings_store.resolve``) or the store's analyzer is not ``english`` (the only one with postings).
-    Its spool is a private folder beside the tile sets, deleted when the build ends."""
+    """The hook that saves the region's keyword postings for its walkers, or None when they would not read
+    them: the keyword engine is Relate's own (``region_index.text_engine``, the default; raises ValueError
+    for an engine it does not know), saving is off (``postings_store.resolve``) or the store's analyzer is
+    not ``english`` (the only one with postings). Its spool is a private folder beside the tile sets,
+    deleted when the build ends."""
+    if region_index.text_engine() != "postings":
+        return None
     folder = postings_store.resolve(index_dir)
     if folder is None or scope.schema.store.analyzer != "english":
         return None

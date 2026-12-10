@@ -1,4 +1,4 @@
-// Relate in the page: the WebAssembly build (@relate/relate-wasm 1.5.0, the same version as the
+// Relate in the page: the WebAssembly build (@relate/relate-wasm 1.6.0, the same version as the
 // relate-db the Python engine pins), and the loader that turns the exported bundle back into a store.
 //
 // A browser cannot open a .rl file, so `loadBundle` replays what Store.create and the importers do:
@@ -17,6 +17,8 @@ export interface Db {
   run(cypher: string, params?: Record<string, unknown>): Row[];
   /** A new, empty in-memory database on the same engine, for a walker's region index. */
   fresh(): Db;
+  /** Free the database. Nothing may run on it afterwards. */
+  close(): void;
 }
 
 export class RelateError extends Error {
@@ -48,6 +50,10 @@ export class RelateWasm implements Db {
     // The handle's own class: the module is initialised already, and the page imports no second copy.
     const Fresh = this.handle.constructor as new () => RelateDb;
     return new RelateWasm(new Fresh());
+  }
+
+  close(): void {
+    this.handle.free();
   }
 }
 

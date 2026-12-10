@@ -72,7 +72,7 @@ from tests.test_property import (
 )
 
 EXAMPLES = int(os.environ.get("EDGEWISE_RANK_EXAMPLES", "200"))
-WAYS = ("cypher", "combine", "python")  # how find fuses: plain Cypher, COMBINE (preview on), Python
+WAYS = ("cypher", "python")  # how find fuses: one plain Cypher statement, or Python
 
 Op = tuple[Any, ...]
 
@@ -188,12 +188,8 @@ def _counted_ids() -> Iterator[None]:
 
 @contextmanager
 def _fusing(way: str) -> Iterator[str]:
-    """The environment for one way of fusing: COMBINE needs the preview at open; the others run without."""
-    env = {k: v for k, v in os.environ.items() if k != "RELATE_PREVIEW"}
-    if way == "combine":
-        env["RELATE_PREVIEW"] = "hybrid-search"
-    with mock.patch.dict(os.environ, env, clear=True):
-        yield "python" if way == "python" else "auto"
+    """The walker's fusion setting for one way of fusing: ``auto`` fuses in Cypher where it can."""
+    yield "python" if way == "python" else "auto"
 
 
 def _transcript(
@@ -515,7 +511,7 @@ def test_hidden_data_never_changes_a_result(
     (nodes, edges), scope_text = world
     tmp = tmp_path_factory.mktemp("rank")
     path = _small_world(tmp / "world.rl", nodes, edges)
-    # A find over everything, so the script gets somewhere; one over decisions alone, which COMBINE fuses.
+    # A find over everything, so the script gets somewhere; one over decisions alone.
     ops = [("find", " ".join(VOCAB), None, 6), ("find", "export queue token", ["Decision"], 3), *ops]
     done = _check(path, scope_text, ops, seed=seed, changes=changes, vocab=VOCAB, way=way, tmp=tmp / "case")
     if done is None:
@@ -603,7 +599,7 @@ def _random_ops(
         return None if rng.random() < 0.6 else rng.sample(names, rng.randint(1, 3))
 
     ops: list[Op] = [("find", " ".join(rng.sample(vocab, 6)), None, 10)]
-    if "Decision" in labels:  # COMBINE fuses one label with one meaning and one keyword source
+    if "Decision" in labels:  # one label with one meaning and one keyword source
         ops.append(("find", text(), ["Decision"], rng.randint(1, 10)))
     for _ in range(n):
         roll = rng.random()
@@ -671,7 +667,7 @@ def _exercised(done: list[dict[str, Any]], cases: int) -> None:
     exposed = [d for d in done if d["exposed"]]
     assert len(done) >= cases * 2 // 3, len(done)
     assert set(kept) == {"add", "delete", "rewrite", "member", "link"}, kept
-    assert {"cypher", "combine", "python"} <= set(fused), fused
+    assert {"cypher", "python"} <= set(fused), fused
     assert all(d["answered"] >= 3 for d in done)
     assert len(exposed) >= len(done) // 2, (len(exposed), len(done))
     assert sum(d["scores moved"] for d in exposed) >= len(exposed) // 2

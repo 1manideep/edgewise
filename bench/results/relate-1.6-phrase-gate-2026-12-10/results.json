@@ -1,0 +1,586 @@
+{
+ "relate": {
+  "reference": "1.5.0",
+  "gated": "1.6.0",
+  "this_process": "1.6.0"
+ },
+ "analyzers": [
+  "english",
+  "standard"
+ ],
+ "limit": 10,
+ "documents": 266,
+ "read": {
+  "pieces": 133,
+  "context_chars": 61,
+  "context_words": 28,
+  "swept_characters": 3496,
+  "odd_term_lists": 52,
+  "phrase_queries": 141,
+  "dev_questions": 30,
+  "dev_query_words": 365
+ },
+ "queries_per_analyzer": 7627,
+ "totals": {
+  "1.5.0 accepted": 9633,
+  "1.5.0 refused": 5621,
+  "1.5.0 refused as a phrase": 5599,
+  "gate refused as a phrase": 5599,
+  "gated 1.6.0 accepted": 9633,
+  "gated 1.6.0 refused": 5621,
+  "identical": 15254,
+  "queries": 15254,
+  "rows identical": 1370
+ },
+ "by_analyzer": {
+  "english": {
+   "pieces": {
+    "1.5.0 accepted": 168,
+    "1.5.0 refused": 11,
+    "1.5.0 refused as a phrase": 11,
+    "gate refused as a phrase": 11,
+    "gated 1.6.0 accepted": 168,
+    "gated 1.6.0 refused": 11,
+    "identical": 179,
+    "queries": 179,
+    "rows identical": 368
+   },
+   "contexts": {
+    "1.5.0 accepted": 86,
+    "1.5.0 refused": 1,
+    "1.5.0 refused as a phrase": 0,
+    "gate refused as a phrase": 0,
+    "gated 1.6.0 accepted": 86,
+    "gated 1.6.0 refused": 1,
+    "identical": 87,
+    "queries": 87,
+    "rows identical": 71
+   },
+   "sweep": {
+    "1.5.0 accepted": 4337,
+    "1.5.0 refused": 2655,
+    "1.5.0 refused as a phrase": 2653,
+    "gate refused as a phrase": 2653,
+    "gated 1.6.0 accepted": 4337,
+    "gated 1.6.0 refused": 2655,
+    "identical": 6992,
+    "queries": 6992,
+    "rows identical": 85
+   },
+   "odd": {
+    "1.5.0 accepted": 20,
+    "1.5.0 refused": 31,
+    "1.5.0 refused as a phrase": 23,
+    "gate refused as a phrase": 23,
+    "gated 1.6.0 accepted": 20,
+    "gated 1.6.0 refused": 31,
+    "identical": 51,
+    "queries": 51,
+    "rows identical": 43
+   },
+   "phrases": {
+    "1.5.0 accepted": 43,
+    "1.5.0 refused": 90,
+    "1.5.0 refused as a phrase": 90,
+    "gate refused as a phrase": 90,
+    "gated 1.6.0 accepted": 43,
+    "gated 1.6.0 refused": 90,
+    "identical": 133,
+    "queries": 133,
+    "rows identical": 101
+   },
+   "dev": {
+    "1.5.0 accepted": 185,
+    "1.5.0 refused as a phrase": 0,
+    "gate refused as a phrase": 0,
+    "gated 1.6.0 accepted": 185,
+    "identical": 185,
+    "queries": 185,
+    "rows identical": 38
+   }
+  },
+  "standard": {
+   "pieces": {
+    "1.5.0 accepted": 165,
+    "1.5.0 refused": 14,
+    "1.5.0 refused as a phrase": 14,
+    "gate refused as a phrase": 14,
+    "gated 1.6.0 accepted": 165,
+    "gated 1.6.0 refused": 14,
+    "identical": 179,
+    "queries": 179,
+    "rows identical": 303
+   },
+   "contexts": {
+    "1.5.0 accepted": 86,
+    "1.5.0 refused": 1,
+    "1.5.0 refused as a phrase": 0,
+    "gate refused as a phrase": 0,
+    "gated 1.6.0 accepted": 86,
+    "gated 1.6.0 refused": 1,
+    "identical": 87,
+    "queries": 87,
+    "rows identical": 65
+   },
+   "sweep": {
+    "1.5.0 accepted": 4337,
+    "1.5.0 refused": 2655,
+    "1.5.0 refused as a phrase": 2653,
+    "gate refused as a phrase": 2653,
+    "gated 1.6.0 accepted": 4337,
+    "gated 1.6.0 refused": 2655,
+    "identical": 6992,
+    "queries": 6992,
+    "rows identical": 89
+   },
+   "odd": {
+    "1.5.0 accepted": 17,
+    "1.5.0 refused": 34,
+    "1.5.0 refused as a phrase": 26,
+    "gate refused as a phrase": 26,
+    "gated 1.6.0 accepted": 17,
+    "gated 1.6.0 refused": 34,
+    "identical": 51,
+    "queries": 51,
+    "rows identical": 44
+   },
+   "phrases": {
+    "1.5.0 accepted": 4,
+    "1.5.0 refused": 129,
+    "1.5.0 refused as a phrase": 129,
+    "gate refused as a phrase": 129,
+    "gated 1.6.0 accepted": 4,
+    "gated 1.6.0 refused": 129,
+    "identical": 133,
+    "queries": 133,
+    "rows identical": 10
+   },
+   "dev": {
+    "1.5.0 accepted": 185,
+    "1.5.0 refused as a phrase": 0,
+    "gate refused as a phrase": 0,
+    "gated 1.6.0 accepted": 185,
+    "identical": 185,
+    "queries": 185,
+    "rows identical": 153
+   }
+  }
+ },
+ "differences": 0,
+ "difference_list": [],
+ "limits": {
+  "limits": [
+   "0",
+   "-1",
+   "2147483647",
+   "2147483648",
+   "9223372036854775808",
+   "1.5",
+   "'3'",
+   "None"
+  ],
+  "term_lists": [
+   [
+    "ab"
+   ],
+   [
+    "ab:cd"
+   ],
+   [
+    "中文"
+   ],
+   [
+    ""
+   ],
+   [
+    "中文",
+    ""
+   ]
+  ],
+  "checked": 80,
+  "differences": 0,
+  "difference_list": [],
+  "outcomes_1.6.0": {
+   "english": [
+    [
+     [],
+     [],
+     [],
+     [],
+     []
+    ],
+    [
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     }
+    ],
+    [
+     [
+      [
+       "Ticket:00001",
+       "0x1.98f2e4f550006p+0"
+      ],
+      [
+       "Ticket:00242",
+       "0x1.98f2e4f550006p+0"
+      ],
+      [
+       "Ticket:00000",
+       "0x1.2788cd7db5d97p+0"
+      ],
+      [
+       "Ticket:00002",
+       "0x1.2788cd7db5d97p+0"
+      ],
+      [
+       "Ticket:00003",
+       "0x1.2788cd7db5d97p+0"
+      ],
+      [
+       "Ticket:00004",
+       "0x1.2788cd7db5d97p+0"
+      ]
+     ],
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: Invalid fulltext query term 'ab\\:cd': a literal term the analyzer reads as several is a phrase, which is not supported"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: Invalid fulltext query term '中文': a literal term the analyzer reads as several is a phrase, which is not supported"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: Invalid fulltext query term '\"\"': an empty `\"\"` phrase is no term"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: Invalid fulltext query term '\"中文\" \"\"': an empty `\"\"` phrase is no term"
+     }
+    ],
+    [
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     }
+    ],
+    [
+     {
+      "error": "DataError",
+      "message": "integer parameter is out of range for a 64-bit Relate integer"
+     },
+     {
+      "error": "DataError",
+      "message": "integer parameter is out of range for a 64-bit Relate integer"
+     },
+     {
+      "error": "DataError",
+      "message": "integer parameter is out of range for a 64-bit Relate integer"
+     },
+     {
+      "error": "DataError",
+      "message": "integer parameter is out of range for a 64-bit Relate integer"
+     },
+     {
+      "error": "DataError",
+      "message": "integer parameter is out of range for a 64-bit Relate integer"
+     }
+    ],
+    [
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     }
+    ],
+    [
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     }
+    ],
+    [
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     }
+    ]
+   ],
+   "standard": [
+    [
+     [],
+     [],
+     [],
+     [],
+     []
+    ],
+    [
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     }
+    ],
+    [
+     [
+      [
+       "Ticket:00001",
+       "0x1.a3b9accda1e1bp+0"
+      ],
+      [
+       "Ticket:00242",
+       "0x1.a3b9accda1e1bp+0"
+      ],
+      [
+       "Ticket:00000",
+       "0x1.306607089157bp+0"
+      ],
+      [
+       "Ticket:00002",
+       "0x1.306607089157bp+0"
+      ],
+      [
+       "Ticket:00003",
+       "0x1.306607089157bp+0"
+      ],
+      [
+       "Ticket:00004",
+       "0x1.306607089157bp+0"
+      ]
+     ],
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: Invalid fulltext query term 'ab\\:cd': a literal term the analyzer reads as several is a phrase, which is not supported"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: Invalid fulltext query term '中文': a literal term the analyzer reads as several is a phrase, which is not supported"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: Invalid fulltext query term '\"\"': an empty `\"\"` phrase is no term"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: Invalid fulltext query term '\"中文\" \"\"': an empty `\"\"` phrase is no term"
+     }
+    ],
+    [
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     }
+    ],
+    [
+     {
+      "error": "DataError",
+      "message": "integer parameter is out of range for a 64-bit Relate integer"
+     },
+     {
+      "error": "DataError",
+      "message": "integer parameter is out of range for a 64-bit Relate integer"
+     },
+     {
+      "error": "DataError",
+      "message": "integer parameter is out of range for a 64-bit Relate integer"
+     },
+     {
+      "error": "DataError",
+      "message": "integer parameter is out of range for a 64-bit Relate integer"
+     },
+     {
+      "error": "DataError",
+      "message": "integer parameter is out of range for a 64-bit Relate integer"
+     }
+    ],
+    [
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     }
+    ],
+    [
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     }
+    ],
+    [
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     },
+     {
+      "error": "ProgrammingError",
+      "message": "syntax error: NumberOutOfRange: SEARCH LIMIT must be an INTEGER NOT NULL"
+     }
+    ]
+   ]
+  }
+ },
+ "model_checks": {
+  "quoted_words": 7405,
+  "model_vouched": 5838,
+  "probe_disagreements": 0
+ },
+ "seconds": {
+  "1.5.0_subprocess": 6.4,
+  "gated_1.6.0": 163.2,
+  "all": 170.5
+ }
+}

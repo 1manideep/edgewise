@@ -4,9 +4,9 @@ A search score depends on more than the node it scores. Relate ranks keyword mat
 statistics cover the whole index: how many documents it holds, how many contain each word, and how long
 they run on average. A search on the store, even one joined to the region before its window, so scores
 members with counts that include every hidden node of the label, and rewriting only hidden text reorders
-what an agent gets back (``tests/test_region_rank.py`` has the run). ``COMBINE`` adds a second channel:
-each source takes its top k over the whole label before an outer join can filter (spec section 14).
-Neither can be closed by one statement on the store, because the statistics belong to the index.
+what an agent gets back (``tests/test_region_rank.py`` has the run). A fused search adds a second
+channel: each source takes its top k over the whole label before an outer join can filter (spec section
+14). Neither can be closed by one statement on the store, because the statistics belong to the index.
 
 So the walker never searches the store. The first time it searches a label, it copies that label's
 members into an in-memory Relate database, through the region join (``query.region_rows``) and the
@@ -16,13 +16,18 @@ vectors ``CompiledScope.vector_sources`` allows. It creates them in id order, so
 (``store.fulltext_index_ddl``, ``store.vector_index_ddl``), so where a region holds a label whole every
 score is the store's to the last digit. Every search statement then runs here.
 
-Except the keyword arms' own scans. Relate 1.5's full-text ``SEARCH`` analyzes every document of an
-index again on every query, so a find cost the region's whole text, whatever its words. The index answers
-each keyword arm from postings of its own instead (``Postings``), built once per label from the same rows
-in the same order, and scored as Relate scores them, to the last bit; Relate keeps the vectors and still
-runs the fusion statement, with the keyword arms' rows as a parameter (``RegionIndex.hybrid``). The section
-"Keyword search from postings" below gives the rules, where an arm goes back to Relate (always recorded,
-``RegionIndex.fallbacks``), and the limits of the proof.
+Keyword arms run on Relate's own full-text index by default (``text="relate"``). Relate 1.6.0 keeps
+posting lists for it and keeps them between statements (relate#1286, relate#1304), and on world v2's 30
+DEV questions its rows equal Edgewise's postings in all 720 keyword searches
+(``bench/results/relate-1.6-fulltext-2026-12-09``). Edgewise's own postings (``Postings``) stay whole
+behind ``EDGEWISE_TEXT=postings`` (``text="postings"``): Relate 1.5's full-text ``SEARCH`` analyzed every
+document of an index again on every query, so the index answered each keyword arm from postings built
+once per label from the same rows in the same order, scored as Relate scores them, to the last bit;
+Relate keeps the vectors and still runs the fusion statement, with the keyword arms' rows as a parameter
+(``RegionIndex.hybrid``). The section "Keyword search from postings" below gives the rules, where an arm
+goes back to Relate (always recorded, ``RegionIndex.fallbacks``), and the limits of the proof. Either way,
+a quoted word the analyzer reads as several tokens is refused as Relate 1.5.0 refused it
+(``phrase_gate``).
 
 What ``find`` returns is then a function of the region's data and the query alone: which ids, their
 order, their scores and where the list is cut. On world v2's crew region (3,708 members) all six labels
@@ -69,12 +74,12 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import relate
 
-from . import postings_store, query
+from . import phrase_gate, postings_store, query
 from .query import QueryError
 from .schema import IDENT, fulltext_index, vector_index, vector_property
 from .scope import CompiledScope
@@ -82,7 +87,25 @@ from .store import BATCH, Store, fulltext_index_ddl, vector_index_ddl
 
 Lineage = postings_store.Lineage  # the store, region and view an index serves (``postings_store``)
 
-HYBRID_SEARCH = "hybrid-search"  # the preview that admits SEARCH ... COMBINE
+Text = Literal["relate", "postings"]
+TEXT_ENGINES: tuple[Text, ...] = ("relate", "postings")  # what answers keyword arms, the default first
+TEXT_ENV = "EDGEWISE_TEXT"
+
+
+def text_engine(environ: Mapping[str, str] | None = None) -> Text:
+    """The keyword engine ``EDGEWISE_TEXT`` names: ``relate`` (Relate's own full-text index, the default,
+    also when the variable is unset or blank) or ``postings`` (Edgewise's own postings). Spaces around the
+    name are dropped, as ``settings`` reads every variable. Any other value raises ValueError: a misspelt
+    engine is never ignored."""
+    raw = (os.environ if environ is None else environ).get(TEXT_ENV, "")
+    word = raw.strip()
+    if not word:
+        return TEXT_ENGINES[0]
+    for engine in TEXT_ENGINES:
+        if word == engine:
+            return engine
+    raise ValueError(f"${TEXT_ENV} must be relate or postings, got {raw[:40]!r}")
+
 
 Rows = Callable[[str], Iterable[Mapping[str, Any]]]
 
@@ -110,21 +133,24 @@ class RegionIndex:
     """The search indexes of one region, in memory, each label built on its first search.
 
     ``rows(label)`` gives what the index may hold of one label: one ``{"id", "props"}`` per member,
-    through both checks (the walker passes ``query.region_rows`` and its own ``_admit``). With
-    ``preview``, the database admits the hybrid-search preview, for ``COMBINE``. With ``mask`` (a region
-    under lifecycle), only what the mask admits is indexed; without one, every row, as before lifecycle.
+    through both checks (the walker passes ``query.region_rows`` and its own ``_admit``). With ``mask`` (a
+    region under lifecycle), only what the mask admits is indexed; without one, every row, as before
+    lifecycle.
 
-    Under the ``english`` analyzer and without the preview, keyword arms are answered from postings
-    (``Postings``, below), built from the same rows in the same order, and the Relate database holds the
-    vectors alone: a label's text goes into Relate (a second database, the old way) only when an arm or a
-    query holds something the postings cannot vouch for. With the preview (``COMBINE`` reads both kinds in
-    one statement) or another analyzer, every arm is in Relate, exactly as before.
+    ``text`` names what answers the keyword arms. With ``relate`` (the walker's default, see
+    ``text_engine``), every arm is a full-text index in the Relate database, beside the vectors, and no
+    postings are built, read or saved. With ``postings`` and the ``english`` analyzer, keyword arms are
+    answered from postings (``Postings``, below), built from the same rows in the same order, and the
+    Relate database holds the vectors alone: a label's text goes into Relate (a second database) only when
+    an arm or a query holds something the postings cannot vouch for. With ``postings`` and another
+    analyzer, every arm is in Relate, as with ``relate``. Both engines return the same rows to the last
+    bit, or the same error (``tests/test_find_scale.py``).
 
-    With ``index_dir`` (or ``EDGEWISE_INDEX_DIR``, which wins; ``off`` for neither), each arm's postings
-    are saved there once and mapped back by every later index of the same region view (``lineage``: the
-    store, the region, and plain, live or history) whose rows for the arm are byte for byte the same
-    (``postings_store``): the rows are still read, and a hit skips the build. A region never uses another
-    region's file, even over the same rows.
+    With the postings, ``index_dir`` (or ``EDGEWISE_INDEX_DIR``, which wins; ``off`` for neither) saves
+    each arm's postings there once, and every later index of the same region view (``lineage``: the
+    store, the region, and plain, live or history) whose rows for the arm are byte for byte the same maps
+    them back (``postings_store``): the rows are still read, and a hit skips the build. A region never uses
+    another region's file, even over the same rows. With ``relate``, the folder is not read.
     """
 
     def __init__(
@@ -134,21 +160,23 @@ class RegionIndex:
         *,
         analyzer: str,
         dimensions: int,
-        preview: bool,
+        text: Text,
         mask: Mask | None = None,
         index_dir: str | Path | None = None,
         lineage: Lineage | None = None,
     ) -> None:
+        if text not in TEXT_ENGINES:
+            raise ValueError(f"text must be relate or postings, got {text!r}")
         self._scope = scope
         self._lineage = lineage
         self._rows = rows
         self._analyzer = analyzer
         self._dimensions = dimensions
-        self._preview = preview
+        self.text: Text = text
         self._mask = mask
         self._db: relate.Connection | None = None
         self._built: list[str] = []
-        self._own_text = analyzer == "english" and not preview
+        self._own_text = text == "postings" and analyzer == "english"
         root = postings_store.resolve(index_dir) if self._own_text else None
         self._saved = None if root is None else postings_store.at(root)
         self._postings: dict[tuple[str, str], Postings] = {}
@@ -176,7 +204,7 @@ class RegionIndex:
         """Run one search statement that reads ``labels``, building each one first if it is not yet.
 
         A full-text source in ``cypher`` needs every arm in Relate: use ``keyword`` and ``hybrid``, which
-        read the postings, unless this index was opened with the preview or another analyzer."""
+        read the postings when this index answers from them."""
         db = self._connect()
         for label in sorted(set(labels)):
             if label not in self._built:
@@ -187,17 +215,21 @@ class RegionIndex:
         """What ``query.fulltext_search`` on the region index returns for the quoted ``terms`` and ``k``:
         ``id``, ``score``, best first, ties by id, the same rows to the last bit, or the same error where
         that statement fails (``relate.ProgrammingError`` for a limit that is not a whole number from 0 to
-        2**31 - 1, no terms, an empty term, or a word the analyzer reads as several tokens;
-        ``relate.DataError`` for a limit past 64 bits), raised after the label is built, as the statement
-        would. From the postings when they hold the arm and can read every word; from Relate otherwise,
-        and then the arm is named in ``drain_fallbacks``."""
+        2**31 - 1, no terms, an empty term, or a word the analyzer reads as several tokens, Relate 1.5.0's
+        refusal, see ``phrase_gate``; ``relate.DataError`` for a limit past 64 bits), in the statement's
+        order: the limit, then the parser, then a word that reads as several. Relate's own refusals come
+        after the label is built, as the statement would. The phrase gate's comes before, as it does for
+        every caller of ``query.keyword_query``, which refuses before any statement runs. With
+        ``text="relate"``, from Relate's full-text index. With the postings, from them when they hold the
+        arm and can read every word; from Relate otherwise, and then the arm is named in
+        ``drain_fallbacks``."""
         cypher = query.fulltext_search(self._scope, label, prop)  # the same checks on label and property
+        q = self._query(terms, k)  # the phrase gate, before any build
         db = self._connect()
-        params = {"q": query.keyword_query(terms), "k": k}
         if not self._own_text:
             if label not in self._built:
                 self._build(db, label)
-            return [dict(row) for row in db.execute(cypher, params)]
+            return [dict(row) for row in db.execute(cypher, {"q": q, "k": k})]
         if label not in self._built:
             self._build(db, label, terms=terms if self._accepts(terms, k) else None)
         stems = self._read(terms, k)  # what the statement raises, it raises here, after the build
@@ -209,7 +241,7 @@ class RegionIndex:
             self._slow[(label, prop, fallen.reason)] = fallen.members
         else:
             self._slow[(label, prop, "query")] = None
-        return [dict(row) for row in self._text(label).execute(cypher, params)]
+        return [dict(row) for row in self._text(label).execute(cypher, {"q": q, "k": k})]
 
     @property
     def fallbacks(self) -> list[dict[str, Any]]:
@@ -247,13 +279,18 @@ class RegionIndex:
         """What ``query.hybrid_search`` on the region index returns: the fused ``id``, ``score`` rows,
         best first, ties by id. The keyword arms come from ``keyword`` and enter the same fusion statement
         as rows (``fused_search``), so the fusion is Relate's, step for step; only where an arm's rows come
-        from changes. Raises ``relate.ProgrammingError`` where the one statement would."""
+        from changes. Raises ``relate.ProgrammingError`` where the one statement would, and the phrase
+        gate's refusal before any build, as ``keyword`` does, after the checks on labels and properties."""
         params: dict[str, Any] = {"k": k, "c": c}
         if meaning:
             params["v"] = vector
+        if keyword:
+            try:
+                params["q"] = self._query(terms, k)  # the phrase gate, before any build
+            except relate.ProgrammingError:
+                query.hybrid_search(self._scope, meaning, keyword)  # a bad label or property first
+                raise
         if not self._own_text:
-            if keyword:
-                params["q"] = query.keyword_query(terms)
             labels = [label for label, _ in meaning] + [label for label, _ in keyword]
             return self.run(labels, query.hybrid_search(self._scope, meaning, keyword), params)
         db = self._connect()
@@ -268,6 +305,7 @@ class RegionIndex:
             for label, prop in keyword
             for row in self.keyword(label, prop, terms, k)
         ]
+        params.pop("q", None)  # the fusion statement reads the keyword arms as rows
         return [dict(row) for row in db.execute(fused_search(self._scope, meaning), params)]
 
     def close(self) -> None:
@@ -284,7 +322,7 @@ class RegionIndex:
 
     def _connect(self) -> relate.Connection:
         if self._db is None:
-            self._db = relate.connect(":memory:", preview=HYBRID_SEARCH if self._preview else None)
+            self._db = relate.connect(":memory:")
         return self._db
 
     def _members(self, label: str) -> list[tuple[str, dict[str, Any]]]:
@@ -304,17 +342,34 @@ class RegionIndex:
         if _plain(terms, k):
             return True
         try:
-            self._contract({"q": query.keyword_query(terms), "k": k})
+            self._contract({"q": self._query(terms, k), "k": k})
         except (relate.ProgrammingError, relate.DataError):
             return False
         return True
 
     def _read(self, terms: Sequence[str], k: int) -> list[str | None] | None:
         """The query's stems (``query_stems``), after Relate's checks on the limit and the terms; raises
-        what the keyword statement would raise for them."""
+        what the keyword statement would raise for them. At limit 0 Relate reads no word and returns no
+        rows, so a word of several tokens is no error there (an empty list of stems finds nothing)."""
         if not _plain(terms, k):
-            self._contract({"q": query.keyword_query(terms), "k": k})
-        return query_stems(terms)
+            self._contract({"q": self._query(terms, k), "k": k})
+        try:
+            return query_stems(terms)
+        except relate.ProgrammingError:
+            if type(k) is int and k == 0:
+                return []
+            raise
+
+    def _query(self, terms: Sequence[str], k: Any) -> str:
+        """``query.keyword_query`` for this index's analyzer and limit, in the statement's order of errors:
+        where the phrase gate refuses a word and the limit is not one Relate takes, Relate's error for the
+        limit, which Relate 1.5.0 raised first (it depends on the limit alone, never on the data)."""
+        try:
+            return query.keyword_query(terms, self._analyzer, k)
+        except relate.ProgrammingError:
+            if not (type(k) is int and 0 <= k < 1 << 31):
+                self._contract({"q": '"contract"', "k": k})
+            raise
 
     def _contract(self, params: Mapping[str, Any]) -> None:
         """Run the keyword statement on a one-node index with ``params``, so a limit or term list Relate
@@ -471,7 +526,7 @@ def _plain(terms: Sequence[str], k: Any) -> bool:
     )
 
 
-# Keyword search from postings -------------------------------------------------------------------------
+# Keyword search from postings (``text="postings"``, ``EDGEWISE_TEXT=postings``) ------------------------
 #
 # Relate 1.5's full-text SEARCH analyzes every document of an index again on every query, so a search cost
 # the whole region's text whatever its words (0.6 to 5.3 s a find at 100k members, about ten times that at
@@ -515,8 +570,7 @@ def _plain(terms: Sequence[str], k: Any) -> bool:
 # (``keyword_fallback``). One member is still enough to send its whole arm there: a member's tokens can
 # only be read from Relate by Relate's scan, and its length and terms enter every other member's score
 # (N, avg, n), so no member can be left out of the postings and the rest stay exact. With another analyzer
-# or the hybrid-search preview (``COMBINE`` reads both kinds in one statement), no postings are built and
-# every arm is in Relate, exactly as before.
+# or ``text="relate"``, no postings are built and every arm is in Relate.
 #
 # What the proof covers and what it cannot. ``tests/test_find_scale.py`` carries the old index verbatim and
 # requires the same rows, scores as exact floats and order, or the same error, on random regions of mixed
@@ -529,7 +583,8 @@ def _plain(terms: Sequence[str], k: Any) -> bool:
 # a neighbourhood that neither the probe nor a test holds (the voiced sound marks show that Relate does not
 # cut by class alone, and only the contexts tried can catch another such character), and that Relate's
 # ``toLower`` and its analyzer lowercase alike beyond the characters and contexts swept. Another Relate
-# version should pass these tests before it is trusted; ``pyproject.toml`` pins 1.5.0.
+# version should pass these tests before it is trusted; they pass under 1.6.0, which ``pyproject.toml``
+# pins, with the phrase gate in place (``phrase_gate``).
 
 _STOPWORDS = frozenset(
     [
@@ -616,6 +671,11 @@ class _Chars:
                         self._cls.setdefault(c, kind)
                 self._uncertain.update(c for c in uncertain if c not in self._cls)
                 self._pattern = None
+            return all(c in self._cls for c in chars)
+
+    def known(self, chars: AbstractSet[str]) -> bool:
+        """Whether every character of ``chars`` was already learned as modelled, without asking Relate."""
+        with self._lock:
             return all(c in self._cls for c in chars)
 
     def uncertain(self, chars: AbstractSet[str]) -> set[str]:
@@ -1424,6 +1484,21 @@ def query_stems(terms: Sequence[str]) -> list[str | None] | None:
             )
         out.append(stems[0] if stems else None)
     return out
+
+
+def _literal_tokens(literal: str) -> int | None:
+    """How many tokens the ``english`` analyzer reads a quoted query word as, stopwords left out, by the
+    model the postings use (``_Chars``), or None when it cannot vouch for every character: one this
+    Python's Unicode does not assign (Relate lowercases it, ``_relate_lower``) or one not yet learned as
+    modelled. The phrase gate asks Relate itself then. It learns nothing: the gate runs before a label is
+    built, and the build learns an arm's characters and the query's in one round."""
+    low = literal.lower()
+    if any(_unassigned(c) for c in low) or not _CHARS.known(set(low)):
+        return None
+    return len(_stems(_CHARS.pattern().findall(low)))
+
+
+phrase_gate.register("english", _literal_tokens)
 
 
 def _stem(word: str) -> str:

@@ -181,6 +181,7 @@ class TypicalArm(Arm):
 
     def _search(self, text: str) -> ToolOutcome:
         terms = query.keyword_terms(text)
+        analyzer = self.store.schema.store.analyzer
         vec: dict[str, float] = {}
         kw: dict[str, float] = {}
         v = self.embedder.embed_query(text)
@@ -192,10 +193,10 @@ class TypicalArm(Arm):
             if terms:
                 for prop in self.scope.search_props(label):
                     try:
-                        rows = self.store.run(
-                            _whole_store_fulltext(label, prop), {"q": query.keyword_query(terms), "k": 30}
-                        )
-                    except Exception:  # a term the parser rejects; vector search still answers
+                        q = query.keyword_query(terms, analyzer)
+                        rows = self.store.run(_whole_store_fulltext(label, prop), {"q": q, "k": 30})
+                    # A term the parser or the phrase gate refuses; vector search still answers.
+                    except Exception:
                         rows = []
                     for r in rows:
                         kw[str(r["id"])] = max(kw.get(str(r["id"]), 0.0), float(r["score"]))

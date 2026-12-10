@@ -286,10 +286,9 @@ tests/test_forged_grants.py::test_export_refuses_any_forged_grant_file  # 7.3 s
 tests/test_forged_grants.py::test_every_path_that_takes_a_grant_file_refuses_a_forged_one  # 3.7 s
 tests/test_front_matter.py::test_no_input_raises_anything_but_front_matter_error  # 1.9 s
 tests/test_front_matter.py::test_a_dump_of_plain_pairs_reads_back  # 1.1 s
-tests/test_fusion.py::test_three_fusions_agree_to_the_digit_on_the_demo_world  # 4.4 s
-tests/test_fusion.py::test_three_fusions_agree_to_the_digit_on_world_v2  # 29.6 s
-tests/test_fusion.py::test_combine_watch_a_join_outside_does_not_narrow_its_sources  # 0.5 s in the fast tier run
-tests/test_fusion.py::test_combine_on_the_region_index_never_meets_an_outsider  # 0.5 s
+tests/test_fusion.py::test_both_fusions_agree_to_the_digit_on_the_demo_world  # 4.4 s
+tests/test_fusion.py::test_both_fusions_agree_to_the_digit_on_world_v2  # 29.6 s
+tests/test_fusion.py::test_the_cypher_fusion_on_the_region_index_never_meets_an_outsider  # 0.5 s
 tests/test_fusion.py::test_what_an_agent_reads_is_the_same_whichever_way_find_fuses  # 1.9 s
 tests/test_fusion.py::test_the_committed_demo_store_fuses_the_same_in_relate_and_in_python  # 4.9 s
 tests/test_fusion.py::test_a_hidden_property_never_shapes_a_rank  # 1.2 s

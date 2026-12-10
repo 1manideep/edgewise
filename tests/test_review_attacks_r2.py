@@ -651,7 +651,7 @@ def test_r2_09_find_keyword_arms_match_relate_fulltext_to_the_last_bit() -> None
             lambda label, m=members: [{"id": i, "props": p} for i, p in m] if label == "Ticket" else [],
             analyzer="english",
             dimensions=DIMS,
-            preview=False,
+            text="postings",
         )
         refs = {prop: _relate_reference(members, prop) for prop in ("title", "body")}
         rnd = random.Random(1000 + seed)

@@ -35,22 +35,26 @@ just its own items. A fence naming an item the store lacks changes nothing. Only
 fence kept out are remembered with the region (a ``WITHHOLDS`` link each), so when a fence is lifted
 ``refresh`` lets them back in only when the owner says ``widen``; items that join because new data
 arrived join as before. A stored region that still shows an item fenced after it was written is never
-served: ``open_region`` refuses it, and ``ensure`` and ``add`` narrow it first. Fences are walls in
-Python, from one read of the fence links: the walk never admits a fenced item, and a fence of 10,000
-items is never sent to Relate as a list.
+served: ``open_region`` refuses it, and ``ensure`` and ``add`` narrow it first. Fences are walls from
+one read of the fence links: the walk never admits a fenced item. The level-by-level walk tests them in
+Python and never sends a fence to Relate as a list. Two native statements do send them, as one list of
+store ids each, at most ``query.NATIVE_MAX_MEMBERS`` (65,536), with the levels past that: the native walk
+(``_reach_native``) names the walls and the excluded nodes, and the owner's path searches (``_shortest``)
+name the nodes a path avoids.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import os
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from . import shortest
+from . import query, shortest
 from .idlist import run_chunked
 from .query import REGION_LABEL, shortest_level
 from .schema import IDENT
@@ -240,13 +244,106 @@ def exclude_params(store: Store, exclusion: Exclusion) -> dict[str, list[str]]:
 
 # One allowed step as a quantified path pattern: the region as spec section 6 defines it, which the
 # property tests hold ``compute`` to on small depths (a pattern enumerates trails, so it is too slow to
-# compute or explain a region with; ``_reach`` and ``_shortest`` search level by level instead).
+# compute or explain a region with; ``_reach`` walks with ``native_walk`` or level by level, and
+# ``_shortest`` level by level).
 STEP = (
     "((x)-[r]-(y) WHERE ((startNode(r) = x AND type(r) IN $out_types) "
     "OR (endNode(r) = x AND type(r) IN $in_types)) AND any(l IN labels(y) WHERE l IN $labels))"
 )
 # An allowed step that never lands on an excluded node: a rule with an exclude walks only these.
 STEP_AVOIDING = STEP[:-1] + " AND NOT y._id IN $excluded)"
+
+
+def native_walk(types: Sequence[str], way: str, depth: int, *, walls: bool, labels: bool) -> str:
+    """A region's whole walk as one statement: Relate 1.6.0's ``ALL SHORTEST`` from every start node to
+    every node it reaches in 1 to ``depth`` steps, each step a link of ``types``. Params: ``$starts``, the
+    start nodes' store ids; with ``walls``, ``$blocked``, the store ids no step may land on; with
+    ``labels``, ``$labels``, the labels a step may land on; ``$most``, the most shortest paths to read.
+    Rows: ``id`` and ``i`` (the store's own id) of a node reached, its ``labels``, ``d``, its fewest
+    steps from any start, and ``paths``, how many of the paths read end there; one row per node.
+
+    ``way`` is how every link is walked from the node it leaves: "both", "out" (the link leaves it) or
+    "in" (the link arrives there). With "out" the tests are on the link's end node, with "in" on its
+    start node, and with "both" on both, as a relationship predicate cannot know which way an undirected
+    link is walked; the node a step leaves is a start or a node an earlier step landed on, so with
+    "both" every start must pass the tests too (``_reach_native`` sees to it). The label test is the
+    level's own (``query.shortest_level``): one of the node's labels is in the list. ``ALL SHORTEST``
+    gives every shortest path per start and node, all of one length, and ``min`` the fewest steps over
+    the starts. ``ANY SHORTEST`` would give one path each, but ``tests/test_relate_traps.py`` refuses it
+    (a false "no path" on Relate 1.5.0), as it refuses an ``ALL SHORTEST`` filtered by a ``WHERE``
+    outside the pattern; this ``WHERE`` is a step's own. It sits inside a parenthesised group without
+    node variables, as in ``query.path_native``: Relate 1.6.0 then runs the pattern on its
+    shortest-route search, where a test on the group's nodes (``STEP``) made it walk trails. The
+    ``LIMIT`` stops the paths at ``$most``; ``_reach_native`` checks each row's node, and runs the levels
+    when the paths reach ``$most``."""
+    names = list(types)
+    if not names:
+        raise RegionError("a region walk needs a relationship type")
+    for name in names:
+        _ident(name)
+    if isinstance(depth, bool) or not isinstance(depth, int) or not 1 <= depth <= MAX_DEPTH:
+        raise RegionError(f"a native walk takes 1 to {MAX_DEPTH} steps, not {depth!r}")
+    ends = {"both": ("startNode", "endNode"), "out": ("endNode",), "in": ("startNode",)}.get(way)
+    if ends is None:
+        raise RegionError(f"a native walk goes both, out or in, not {way!r}")
+    tests = [f"NOT id({end}(r)) IN $blocked" for end in ends] if walls else []
+    tests += [f"any(l IN labels({end}(r)) WHERE l IN $labels)" for end in ends] if labels else []
+    rel = f"r:{'|'.join(names)}" + (f" WHERE {' AND '.join(tests)}" if tests else "")
+    left, right = ("<-", "-") if way == "in" else ("-", "->" if way == "out" else "-")
+    return (
+        "MATCH (a) WHERE id(a) IN $starts "
+        f"MATCH ALL SHORTEST (a) ((){left}[{rel}]{right}()){{1,{depth}}} (b) "
+        "WITH b, size(r) AS d LIMIT $most "
+        "RETURN b._id AS id, id(b) AS i, labels(b) AS labels, min(d) AS d, count(*) AS paths"
+    )
+
+
+def level_walk(out: Sequence[str], into: Sequence[str], labels: Sequence[str], depth: int) -> str:
+    """A region's whole walk as one statement that walks it level by level, as ``_reach_levels`` does,
+    for any start nodes, directions and depth. Params: ``$roots``, the start nodes' store ids; ``$seen``,
+    the store ids no step may land on; ``$most``, the most store ids the walk may hold. Rows: ``id`` and
+    ``i`` (the store's own id) of a node reached, its ``labels``, and ``d``, the level that reached it.
+
+    A ``reduce`` over the levels 1 to ``depth`` holds the store ids seen (``$seen``, the start nodes and
+    every node reached), the frontier, and the levels so far. Each level is a level's own step
+    (``query.shortest_level``): a link of a type of ``out`` that leaves a frontier node, or of ``into``
+    that arrives there, to a node with one of ``labels``, one pattern comprehension per direction (a type
+    in both is walked both ways by one undirected pattern). A node already seen is no step (each
+    comprehension's ``WHERE``: on world v2 a test there was faster for the crew rule than one test after
+    ``coll.distinct``, and slower for the claude rule), and ``coll.distinct`` keeps each node once, so a
+    level holds exactly the nodes first reached at its depth. An empty frontier ends the walk. So does a
+    list of seen ids past ``$most``: the rows then stop short, and ``_reach_statement`` runs the levels."""
+    out_types, in_types = set(out), set(into)
+    for name in (*out_types, *in_types, *labels):
+        _ident(name)
+    if not (out_types or in_types):
+        raise RegionError("a region walk needs a relationship type")
+    if not labels:
+        raise RegionError("a region walk needs a label to land on")
+    if isinstance(depth, bool) or not isinstance(depth, int) or not 1 <= depth <= MAX_DEPTH:
+        raise RegionError(f"a level walk takes 1 to {MAX_DEPTH} steps, not {depth!r}")
+    onto = f"(y:{'|'.join(sorted(labels))})"
+    steps = [
+        f"[(x){left}[:{'|'.join(sorted(types))}]{right}{onto} WHERE NOT id(y) IN acc[0] | y]"
+        for types, left, right in (
+            (out_types & in_types, "-", "-"),
+            (out_types - in_types, "-", "->"),
+            (in_types - out_types, "<-", "-"),
+        )
+        if types
+    ]
+    return (
+        "MATCH (s) WHERE id(s) IN $roots "
+        "WITH collect(s) AS start "
+        f"WITH reduce(acc = [$seen + [n IN start | id(n)], start, []], level IN range(1, {depth}) | "
+        "CASE WHEN acc[1] = [] OR size(acc[0]) > $most THEN acc ELSE "
+        f"[next IN [coll.distinct(coll.flatten([x IN acc[1] | {' + '.join(steps)}]))] "
+        "| [acc[0] + [n IN next | id(n)], next, acc[2] + [next]]][0] "
+        "END) AS acc "
+        "UNWIND range(1, size(acc[2])) AS d "
+        "UNWIND acc[2][d - 1] AS m "
+        "RETURN m._id AS id, id(m) AS i, labels(m) AS labels, d"
+    )
 
 
 def _present(store: Store, ids: Sequence[str]) -> list[str]:
@@ -267,7 +364,238 @@ def _check_present(store: Store, ids: Sequence[str], what: str) -> None:
         raise RegionError(f"The {what} {missing[0]} is not in this store.")
 
 
+# Which engine walks a region (``_reach``). "native": one statement inside Relate, ``ALL SHORTEST``
+# (``native_walk``) where it gives the levels' map exactly, otherwise a ``reduce`` over the levels
+# (``level_walk``), and the levels past the caps or when a row fails a check. "levels": the
+# level-by-level search for every walk. ``EDGEWISE_REGION`` picks one; unset or empty is "native", and
+# any other value refuses the walk.
+REGION_ENV = "EDGEWISE_REGION"
+REGION_ENGINES = ("native", "levels")
+# The most start nodes a native walk takes. ``ALL SHORTEST`` searches from each start on its own, so its
+# cost grows with the starts, while a level searches from all of them at once. On world v2's crew rule
+# the native walk took 0.91 times the levels' median time from 1 start and 2.23 times it from 2
+# (bench/results/relate-1.6-region-native-2026-12-10/summary.md), so a walk from more runs the levels.
+NATIVE_MAX_STARTS = 1
+# The fewest steps a native walk takes. A walk of one step is one level, one statement, and the native
+# walk first looks up its start nodes' store ids, so it can only be slower there.
+NATIVE_MIN_DEPTH = 2
+# The most shortest paths a native walk reads. ``ALL SHORTEST`` gives every one, and a node can have many:
+# on world v2's crew rule, 17,565 paths from one start and 36,346 from two, to about 3,700 nodes
+# (bench/results/relate-1.6-region-native-2026-12-10/results.json, "native_paths"). A walk that reaches
+# the cap runs the levels, whose cost grows with the nodes, not the paths.
+NATIVE_MAX_PATHS = 65_536
+
+
+def region_engine() -> str:
+    """The region engine ``EDGEWISE_REGION`` names: "native" when it is unset or empty."""
+    value = os.environ.get(REGION_ENV, "")
+    if value == "":
+        return "native"
+    if value not in REGION_ENGINES:
+        raise RegionError(f"{REGION_ENV} must be native or levels, not {value!r}.")
+    return value
+
+
+def native_way(params: Mapping[str, Any]) -> str | None:
+    """How ``native_walk`` walks the steps ``params`` allow: "both" when every type may be
+    followed both ways, "out" or "in" when every type may be followed only that way, and None when the
+    types mix one-way and other directions (or there is none): one relationship pattern walks its links
+    one way or both, and a relationship predicate cannot know which way an undirected link is walked."""
+    out, into = set(params["out_types"]), set(params["in_types"])
+    if not (out or into):
+        return None
+    if out == into:
+        return "both"
+    if not into:
+        return "out"
+    if not out:
+        return "in"
+    return None
+
+
 def _reach(
+    store: Store,
+    starts: Sequence[str],
+    params: Mapping[str, Any],
+    depth: int,
+    admit: Callable[[str], bool],
+    *,
+    walls: Collection[str] = (),
+) -> dict[str, int | None]:
+    """Node id to its fewest steps from ``starts``, through steps that ``params`` allow and onto nodes of
+    a label of ``params["labels"]`` that ``admit(id)`` accepts, in at most ``depth`` steps. ``walls``
+    names nodes ``admit`` refuses, when the caller knows them, so a statement can leave them out at
+    once.
+
+    Three engines give that map. The levels (``_reach_levels``) give it for every walk, and run every
+    walk under ``EDGEWISE_REGION=levels``. Otherwise Relate walks it in one statement where it can.
+    ``ALL SHORTEST`` (``_reach_native``) runs first where it gives the same map: every allowed type is
+    walked both ways, or every one the same single way (``native_way``), the walk takes at least
+    ``NATIVE_MIN_DEPTH`` steps, and it has at most ``NATIVE_MAX_STARTS`` start nodes. Every other walk
+    of a step or more, and one ``ALL SHORTEST`` declines, runs ``level_walk`` (``_reach_statement``),
+    which says any mix of directions, any start nodes and any depth. ``ALL SHORTEST`` keeps its walks:
+    where both apply (world v1's single-start rules and the crew rule from one start), the two took
+    about the same time (bench/results/relate-1.6-region-statement-2026-12-10/summary.md), and its
+    walks are the ones tests/test_region_native.py holds it to. The levels answer a walk of no step, a
+    walk whose start nodes and nodes to leave out pass ``query.NATIVE_MAX_MEMBERS`` store ids (or whose
+    seen list passes it on the way), and a walk whose rows the checks refuse."""
+    if region_engine() == "native" and 1 <= depth <= MAX_DEPTH:
+        if depth >= NATIVE_MIN_DEPTH and len(starts) <= NATIVE_MAX_STARTS:
+            way = native_way(params)
+            if way is not None:
+                found = _reach_native(store, starts, params, depth, admit, way, walls)
+                if found is not None:
+                    return found
+        found = _reach_statement(store, starts, params, depth, admit, walls)
+        if found is not None:
+            return found
+    return _reach_levels(store, starts, params, depth, admit)
+
+
+def _own_ids(store: Store, ids: Iterable[str]) -> list[Any]:
+    """The store's own ids of the nodes ``ids`` names, each looked up by its id's label and ``_id``, as a
+    level looks up its first frontier. An id the store lacks, or whose label the schema lacks, gives
+    none."""
+    groups: dict[str, list[str]] = {}
+    for node_id in ids:
+        label = store.schema.label_of(node_id)
+        if label is not None:
+            groups.setdefault(_ident(label), []).append(node_id)
+    found: list[Any] = []
+    for label, group in sorted(groups.items()):
+        rows = run_chunked(
+            store.run, f"MATCH (n:{label}) WHERE n._id IN $ids RETURN id(n) AS i", {}, "ids", sorted(group)
+        )
+        found.extend(r["i"] for r in rows)
+    return found
+
+
+def _reach_native(
+    store: Store,
+    starts: Sequence[str],
+    params: Mapping[str, Any],
+    depth: int,
+    admit: Callable[[str], bool],
+    way: str,
+    walls: Collection[str],
+) -> dict[str, int | None] | None:
+    """``_reach`` in one statement (``native_walk``), or two; None when the levels must answer.
+
+    A level lands only on a node of a label of ``params["labels"]`` that ``admit`` accepts. The statement
+    leaves out ``$blocked`` (``walls`` at first) and, when the labels are not all the schema's, every
+    node of another label; with "both" it does that only when every start has one of the labels, since
+    it tests both ends of a link. It reports each node's labels, and every node it reaches is checked
+    here as a level would check it. When every one passes, the map is the levels' map: each node on a
+    path the statement walked is itself a node it reached within ``depth``, so no path stood on a node a
+    level refuses, and leaving out only refused nodes never lengthens a path the levels walk. When some
+    node fails, the statement runs once more with those nodes left out too. Its walks then reach only
+    nodes the first reached, less the ones now left out, so every node passes; a row that still fails
+    sends the walk to the levels. A path through another start node is never the shortest to a node
+    past it, so the starts are never left out and no row about one is read."""
+    start_ids = _own_ids(store, starts)
+    if not start_ids:
+        return dict.fromkeys(starts, 0)
+    types = sorted({*params["out_types"], *params["in_types"]})
+    labels = frozenset(params["labels"])
+    first = set(starts)
+    blocked = set(_own_ids(store, (n for n in walls if n not in first))) - set(start_ids)
+    test_labels = not labels >= set(store.schema.labels) and (
+        way != "both" or all(store.schema.label_of(s) in labels for s in starts)
+    )
+    for _ in range(2):
+        if len(blocked) > query.NATIVE_MAX_MEMBERS:
+            return None
+        cypher = native_walk(types, way, depth, walls=bool(blocked), labels=test_labels)
+        given = {"starts": start_ids, "blocked": sorted(blocked), "labels": sorted(labels)}
+        rows = store.run(cypher, {**given, "most": NATIVE_MAX_PATHS})
+        if sum(row["paths"] for row in rows) >= NATIVE_MAX_PATHS:
+            return None
+        found: dict[str, int] = {}
+        refused: set[Any] = set()
+        for row in rows:
+            node_id, steps = str(row["id"]), row["d"]
+            if node_id in first:
+                continue
+            if (
+                node_id in found
+                or isinstance(steps, bool)
+                or not isinstance(steps, int)
+                or not 1 <= steps <= depth
+            ):
+                return None
+            if labels.isdisjoint(row["labels"]) or not admit(node_id):
+                refused.add(row["i"])
+            found[node_id] = steps
+        if not refused:
+            depth_of: dict[str, int | None] = dict.fromkeys(starts, 0)
+            for node_id, steps in sorted(found.items(), key=lambda item: (item[1], item[0])):
+                depth_of[node_id] = steps
+            return depth_of
+        blocked |= refused
+    return None
+
+
+def _reach_statement(
+    store: Store,
+    starts: Sequence[str],
+    params: Mapping[str, Any],
+    depth: int,
+    admit: Callable[[str], bool],
+    walls: Collection[str],
+) -> dict[str, int | None] | None:
+    """``_reach`` in one statement (``level_walk``), or two; None when the levels must answer.
+
+    The statement is the levels' search run inside Relate: the same steps from the same start nodes,
+    onto the same labels, one level per step, never onto a node seen before. It leaves out ``$seen``,
+    the store ids of ``walls`` (nodes ``admit`` refuses) at first. Every row is checked here as a level
+    would check it: a node that is not a start, reached once, at 1 to ``depth`` steps, with one of
+    ``params["labels"]``, that ``admit`` accepts. When every row passes, the map is the levels' map: the
+    statement left out only nodes ``admit`` refuses, and it stood on no other refused node, since every
+    node it stood on is a start or a row. When some row fails only ``admit`` or the label test, the
+    statement runs once more with those nodes left out too, as ``_reach_native`` does; any other
+    failure, a second refusal, or a list of seen ids past ``query.NATIVE_MAX_MEMBERS`` runs the
+    levels."""
+    labels = frozenset(params["labels"])
+    if not (params["out_types"] or params["in_types"]) or not labels:
+        return dict.fromkeys(starts, 0)  # no step: a level reaches nothing
+    roots = _own_ids(store, starts)
+    if not roots:
+        return dict.fromkeys(starts, 0)
+    first = set(starts)
+    seen = set(_own_ids(store, (n for n in walls if n not in first))) - set(roots)
+    cypher = level_walk(params["out_types"], params["in_types"], sorted(labels), depth)
+    most = query.NATIVE_MAX_MEMBERS
+    for _ in range(2):
+        if len(seen) + len(roots) > most:
+            return None
+        rows = store.run(cypher, {"roots": roots, "seen": sorted(seen), "most": most})
+        if len(seen) + len(roots) + len(rows) > most:
+            return None  # the walk stopped at the cap, or would hold more ids than it may
+        found: dict[str, int] = {}
+        refused: set[Any] = set()
+        for row in rows:
+            node_id, steps = str(row["id"]), row["d"]
+            if (
+                node_id in first
+                or node_id in found
+                or isinstance(steps, bool)
+                or not isinstance(steps, int)
+                or not 1 <= steps <= depth
+            ):
+                return None
+            if labels.isdisjoint(row["labels"]) or not admit(node_id):
+                refused.add(row["i"])
+            found[node_id] = steps
+        if not refused:
+            depth_of: dict[str, int | None] = dict.fromkeys(starts, 0)
+            for node_id, steps in sorted(found.items(), key=lambda item: (item[1], item[0])):
+                depth_of[node_id] = steps
+            return depth_of
+        seen |= refused
+    return None
+
+
+def _reach_levels(
     store: Store,
     starts: Sequence[str],
     params: Mapping[str, Any],
@@ -441,19 +769,27 @@ def compute(store: Store, scope: CompiledScope, *, home: Home | None = None) -> 
     store as if every item a fence keeps out of this region (``fences_for``) were absent: a fenced item
     is never a member and never a step (G9).
 
-    Breadth first, one statement per depth level and label of the frontier, so every lookup uses the
-    label's ``_id`` index: linear in the links it touches (158 ms for 7k members in a 100k store). A
-    single quantified path pattern enumerates trails, not nodes, and was 9 times slower on a dense rule.
-    With an exclude, its nodes are found first, on the whole store, and the search never steps onto
-    one. A fenced item is a wall in the same way: the search never admits one, so it never walks on
-    through one, and a fenced start node starts no walk. A node the rule reaches only through fenced
-    items is therefore no member, and a member's depth counts its fewest steps around every fence. The
-    start node checks run on the whole store first, so a missing or excluded start node fails as
-    before, fenced or not. A rule without start nodes takes no steps, and a ``[region.select]`` scope is
-    computed by the rules engine (``_selected``) with no steps either, so for both a fence keeps out
-    exactly its own items. ``home`` gives a selection the owner's marks and rules, which tag, badge and
-    ``ids from`` lines read.
+    The walk (``_reach``) runs in Relate 1.6.0, in one statement: ``ALL SHORTEST`` (``native_walk``)
+    when every allowed type is walked both ways or every one the same single way, the rule takes at
+    least ``NATIVE_MIN_DEPTH`` steps, and it has at most ``NATIVE_MAX_STARTS`` start nodes; otherwise a
+    ``reduce`` over the levels (``level_walk``), which walks any rule breadth first inside Relate. Past
+    the caps, or when a row fails the checks, it is breadth first in Python, one statement per depth
+    level and label of the frontier, so every lookup uses the label's ``_id`` index: linear in the links
+    it touches (158 ms for 7k members in a 100k store).
+    ``EDGEWISE_REGION=levels`` keeps the levels for every walk; any value but "native", "levels" or
+    empty refuses every region here. Under Relate 1.5.0, a single quantified path pattern enumerated
+    trails, not nodes, and was 9 times slower on a dense rule; under 1.6.0 a pattern with a test on its
+    nodes (``STEP``) still does. With an exclude, its nodes are found first, on the whole store, and the
+    search never steps onto one. A fenced item is a wall in the same way: the search never admits one,
+    so it never walks on through one, and a fenced start node starts no walk. A node the rule reaches
+    only through fenced items is therefore no member, and a member's depth counts its fewest steps
+    around every fence. The start node checks run on the whole store first, so a missing or excluded
+    start node fails as before, fenced or not. A rule without start nodes takes no steps, and a
+    ``[region.select]`` scope is computed by the rules engine (``_selected``) with no steps either, so
+    for both a fence keeps out exactly its own items. ``home`` gives a selection the owner's marks and
+    rules, which tag, badge and ``ids from`` lines read.
     """
+    region_engine()  # an unknown EDGEWISE_REGION refuses every region, walked or not
     return _reached(store, scope, home, fences_for(store, scope))
 
 
@@ -482,6 +818,7 @@ def _reached(
         step_params(scope),
         scope.depth,
         lambda n: n not in avoid and n not in walls and store.schema.label_of(n) in scope.labels,
+        walls=avoid | walls,
     )
 
 
@@ -963,7 +1300,9 @@ def _walled_within(
     if not starts:
         return {}
     assert scope.depth is not None  # a scope with start nodes always has a depth
-    walked = _reach(store, starts, step_params(scope), scope.depth, lambda n: n in stored and n not in walls)
+    walked = _reach(
+        store, starts, step_params(scope), scope.depth, lambda n: n in stored and n not in walls, walls=walls
+    )
     return {n: max(d or 0, stored[n] or 0) for n, d in walked.items()}
 
 
@@ -1121,6 +1460,18 @@ def by_label(ids: Iterable[str], store: Store) -> dict[str, int]:
     return dict(sorted(counts.items()))
 
 
+def sizes(store: Store, region_id: str) -> dict[str, int]:
+    """How many members of the stored region each label has, labels in name order: ``by_label`` of
+    ``members``, counted by the store in one statement instead of read member by member. A member has
+    one label, the one its id starts with, so the two agree (``tests/test_owner_native.py``)."""
+    rows = store.run(
+        f"MATCH (:{REGION_LABEL} {{id: $id}})-[:SEES]->(n) UNWIND labels(n) AS label "
+        "RETURN label, count(*) AS n",
+        {"id": region_id},
+    )
+    return {str(r["label"]): int(r["n"]) for r in sorted(rows, key=lambda r: str(r["label"]))}
+
+
 def remove(store: Store, region_id: str) -> bool:
     rows = store.run(
         f"MATCH (g:{REGION_LABEL} {{id: $id}}) DETACH DELETE g RETURN count(*) AS n", {"id": region_id}
@@ -1199,12 +1550,91 @@ def _shortest(
     """The shortest path of at most ``bound`` steps from any start node to ``target``: each step
     follows a type of ``out`` leaving the node it stands on or a type of ``into`` arriving at it, lands
     on a label of ``labels`` (any label when None), and never on a node of ``avoid``. Of several, the
-    one whose node ids, then links, sort first, so the owner sees the same path on every run. Breadth
-    first from both ends in the store (``shortest.py``): milliseconds where a quantified path pattern of
-    12 steps took minutes on world v2."""
+    one whose node ids, then links, sort first, so the owner sees the same path on every run.
+
+    Two engines give that path, as ``EDGEWISE_PATH`` names (``shortest.engine``). The native engine
+    (``_shortest_native``, the default) asks Relate's ``ALL SHORTEST`` in one statement when the search
+    may follow every type both ways: a step of the statement is walked either way, so it cannot follow
+    a one-way type. The levels (``shortest.py``) search breadth first from both ends, one statement per
+    level, for every other search, for the native engine's fallbacks, and for every search under
+    ``EDGEWISE_PATH=levels``. A search with nothing to search (the target is a start node or avoided, no
+    start node is left, or a bound below 1) runs no statement either way, and one whose ``labels`` name
+    none runs the levels."""
+    try:
+        name = shortest.engine(os.environ.get(shortest.ENGINE_ENV, ""))
+    except ValueError as exc:
+        raise RegionError(str(exc)) from None
+    out, into = sorted(set(out)), sorted(set(into))
+    named = labels is None or bool(set(labels))
+    if name == "native" and out and out == into and named and bound >= 1 and target not in avoid:
+        first = sorted(set(starts) - avoid)
+        if first and target not in first:
+            found = _shortest_native(store, first, target, out, labels, avoid, bound)
+            if not isinstance(found, str):
+                return found
     template = partial(shortest_level, region=False)
     expand = shortest.expander(store.run, store.schema.label_of, out, into, labels, template, by_id=True)
     return shortest.shortest(expand, starts, target, bound, avoid)
+
+
+# The most shortest paths one native search (``_shortest_native``) may return, from all its start nodes
+# together. With more, the search runs the levels instead, so the path picked is still the one whose ids
+# sort first. The walker's ``path`` keeps the same cap (``walker.PATH_ROWS``).
+NATIVE_ROWS = 256
+
+
+def _shortest_native(
+    store: Store,
+    starts: Sequence[str],
+    target: str,
+    types: Sequence[str],
+    labels: Iterable[str] | None,
+    avoid: frozenset[str],
+    bound: int,
+) -> Route | str | None:
+    """``_shortest`` over ``types`` walked either way, as Relate's ``ALL SHORTEST``
+    (``query.shortest_native``): the levels' path, or None as they would give, or why the levels must
+    answer ("hops": a bound past ``query.NATIVE_MAX_HOPS``; "avoid": more nodes to avoid than
+    ``query.NATIVE_MAX_MEMBERS``, a list a path pattern cannot take in pieces; "rows": more than
+    ``NATIVE_ROWS`` paths; "guard": a path the checks here refuse, which the statement should never
+    return). ``starts`` holds no avoided node and not ``target``.
+
+    One statement per label of the start nodes, most often one. Every row is checked before one is
+    picked (``shortest.paths``): it runs from a start node to ``target`` in 1 to ``bound`` links of
+    ``types``, and every node after the first has a label of ``labels`` and is not avoided. The pick is
+    ``shortest.first``, as ``shortest.shortest`` picks."""
+    if bound > query.NATIVE_MAX_HOPS:
+        return "hops"
+    if len(avoid) > query.NATIVE_MAX_MEMBERS:
+        return "avoid"
+    label_of = store.schema.label_of
+    to_label = label_of(target)
+    if to_label is None:
+        return None
+    wanted = sorted(set(labels)) if labels is not None else None
+    allowed = frozenset(wanted) if wanted is not None else None
+    groups: dict[str, list[str]] = {}
+    for node_id in starts:
+        label = label_of(node_id)
+        if label is not None:
+            groups.setdefault(label, []).append(node_id)
+    params: dict[str, Any] = {"b": target, "cap": NATIVE_ROWS + 1}
+    if avoid:
+        params["avoid"] = sorted(avoid)
+    rows: list[dict[str, Any]] = []
+    for label, group in sorted(groups.items()):
+        cypher = query.shortest_native(label, to_label, types, wanted, bound, avoid=bool(avoid))
+        rows += store.run(cypher, {**params, "starts": group})
+        if len(rows) > NATIVE_ROWS:
+            return "rows"
+
+    def lands(node_id: str) -> bool:
+        return node_id not in avoid and (allowed is None or label_of(node_id) in allowed)
+
+    paths = shortest.paths(rows, frozenset(starts), target, frozenset(types), bound, lands)
+    if paths is None:
+        return "guard"
+    return shortest.first(paths)
 
 
 def route(store: Store, scope: CompiledScope, target: str) -> Route | None:
@@ -1488,6 +1918,7 @@ __all__ = [
     "remove",
     "route",
     "sealed_rule",
+    "sizes",
     "visible_members",
     "visible_start",
     "who_can_see",

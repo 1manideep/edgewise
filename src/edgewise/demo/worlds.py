@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
 import subprocess
 import sys
 import threading
@@ -30,6 +29,7 @@ from typing import TextIO
 
 from ..embed import Embedder
 from ..graphio import Workspace
+from ..relate_cli import cli_env, relate_cli
 from ..resources import shipped
 from ..schema import Schema
 from ..store import BATCH, embed_text
@@ -273,43 +273,15 @@ class BuildError(RuntimeError):
     pass
 
 
-BENCH_RELATE = Path(".bench-tools/home/.local/bin/relate")  # where edgewise bench install-relate puts it
-RELATE_VERSION = "Relate v1.5.0"
-
-
-def _cli_env(binary: Path) -> dict[str, str]:
-    home = binary.parents[2] if binary == BENCH_RELATE.resolve() else Path.home()  # the bench's own HOME
-    return {
-        "HOME": str(home),
-        "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
-        "RELATE_TELEMETRY": "0",
-        "DO_NOT_TRACK": "1",
-    }
-
-
-def relate_cli() -> Path | None:
-    """A Relate 1.5.0 command line, if one is here: the bench's (``edgewise bench install-relate``),
-    else ``relate`` on PATH. ``pip install`` does not bring one."""
-    for found in (BENCH_RELATE, shutil.which("relate")):
-        if found is None or not Path(found).is_file():
-            continue
-        binary = Path(found).resolve()
-        out = subprocess.run(  # noqa: S603 - a relate binary, asked for its version
-            [str(binary), "--version"], env=_cli_env(binary), capture_output=True, text=True, timeout=60
-        )
-        if RELATE_VERSION in out.stdout:
-            return binary
-    return None
-
-
 def compact(path: Path, say: Callable[[str], None]) -> bool:
-    """Rewrite a store without the pages its build freed, with ``relate clone``, when a Relate 1.5.0 CLI
-    is here; return whether it did.
+    """Rewrite a store without the pages its build freed, with ``relate clone``, when a Relate CLI of the
+    library's own version is here (``relate_cli``); return whether it did.
 
     A build commits each label in one transaction, and the bundle keeps the space that transaction's
-    write-ahead log took (world v2: 72 of 119 MB) as free pages; Relate's Python API has no call that
-    gives it back. ``relate clone`` writes a new bundle with every node, relationship, property, vector,
-    internal id, index and constraint of the old one (compared in full on world v2) and no free pages.
+    write-ahead log took as free pages (world v2 under Relate 1.6.0: 30 MB before the clone, 11 MB
+    after); Relate's Python API has no call that gives it back. ``relate clone`` writes a new bundle
+    with every node, relationship, property, vector, internal id, index and constraint of the old one
+    (compared in full on world v2) and no free pages.
     The caller checks the graph digest again after it."""
     cli = relate_cli()
     if cli is None:
@@ -320,7 +292,7 @@ def compact(path: Path, say: Callable[[str], None]) -> bool:
     try:
         done = subprocess.run(  # noqa: S603 - the relate binary relate_cli() checked
             [str(cli), "clone", str(path.resolve()), str(copy.resolve())],
-            env=_cli_env(cli),
+            env=cli_env(cli),
             capture_output=True,
             text=True,
             timeout=900,

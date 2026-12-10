@@ -1,0 +1,10699 @@
+{
+ "started": "2026-12-10",
+ "command": "python scripts/measure_path_native.py --pairs 200 --seed 20261202 --rounds 3 --out bench/results/relate-1.6-path-native-2026-12-10",
+ "store": {
+  "path": "/home/mani/work/lanes/RELATE16-scratch/b16/demo-v2-compact.rl",
+  "graph_digest": "sha256:fb42acb1d9805046ac4407b3735e57435bb1ef3a81999d2d92cd49cf592abd2e"
+ },
+ "commit": "883caecb305526f73fa7d44425424019e9852878",
+ "src_dirty": false,
+ "seed": 20261202,
+ "rounds": 3,
+ "calls_total": 211,
+ "calls_recorded": 11,
+ "calls_random": 200,
+ "path_rows": 256,
+ "native_max_hops": 64,
+ "machine": {
+  "platform": "Linux-6.12.118+deb13-cloud-amd64-x86_64-with-glibc2.41",
+  "chip": "Intel(R) Xeon(R) CPU @ 2.80GHz",
+  "cpus": 16,
+  "memory_gb": 63,
+  "python": {
+   "relate 1.6.0": "3.13.5"
+  },
+  "shared": "a cloud machine shared with other jobs while this ran (each run waited for a machine-wide slot); load averages are recorded per round"
+ },
+ "engines": {
+  "L": {
+   "name": "Levels (EDGEWISE_PATH=levels)",
+   "EDGEWISE_PATH": "levels"
+  },
+  "N": {
+   "name": "Native where it applies (the default)",
+   "EDGEWISE_PATH": "native"
+  }
+ },
+ "statement": "MATCH (g:EwRegion {id: $rid}) MATCH (a:Ticket {_id: $a}) WHERE (g)-[:SEES]->(a) MATCH (b:Ticket {_id: $b}) WHERE (g)-[:SEES]->(b) MATCH p = ALL SHORTEST (a) (()-[r:ASSIGNED_TO|AUTHORED_BY|BLOCKS|CITES|DECIDED_BY|DECIDED_IN|DUPLICATES|FIXES|IN_PROJECT|MEMBER_OF|REFERENCES|RELATES_TO|REPORTED_BY|REVIEWED_BY|SUPERSEDES WHERE id(startNode(r)) IN $own AND id(endNode(r)) IN $own]-()){1,4} (b) RETURN [n IN nodes(p) | n._id] AS nodes, [r IN relationships(p) | [startNode(r)._id, type(r), endNode(r)._id]] AS edges LIMIT $cap",
+ "summary": {
+  "L": {
+   "n": 633,
+   "min": 4.700220000813715,
+   "p25": 22.486956000648206,
+   "median": 34.110550997866085,
+   "p75": 47.563719999743626,
+   "p95": 80.54022899887059,
+   "max": 164.93079999781912,
+   "round_medians": [
+    41.8947020007181,
+    32.88609000082943,
+    29.87488000144367
+   ],
+   "round_medians_min": 29.87488000144367,
+   "round_medians_max": 41.8947020007181,
+   "identical": 633,
+   "found": 618,
+   "native": 0,
+   "fallbacks": {},
+   "path_fence_breaks": 0,
+   "paths_checked": 618
+  },
+  "N": {
+   "n": 633,
+   "min": 4.924387001665309,
+   "p25": 13.0695090010704,
+   "median": 18.2633030017314,
+   "p75": 25.171356999635464,
+   "p95": 46.84745100166765,
+   "max": 117.29106200073147,
+   "round_medians": [
+    20.215043998177862,
+    19.881427000655094,
+    16.42756100045517
+   ],
+   "round_medians_min": 16.42756100045517,
+   "round_medians_max": 20.215043998177862,
+   "identical": 633,
+   "found": 618,
+   "native": 633,
+   "fallbacks": {},
+   "path_fence_breaks": 0,
+   "paths_checked": 618
+  }
+ },
+ "rows": {
+  "calls": 211,
+  "checked": 2207,
+  "max": 66,
+  "median": 4,
+  "over_cap": 0,
+  "fence_breaks": 0
+ },
+ "fence_where": [],
+ "round_detail": [
+  {
+   "round": 1,
+   "order": [
+    "L",
+    "N"
+   ],
+   "load_before": [
+    27.24,
+    32.07,
+    35.9
+   ],
+   "medians": {
+    "L": 41.8947020007181,
+    "N": 20.215043998177862
+   }
+  },
+  {
+   "round": 2,
+   "order": [
+    "N",
+    "L"
+   ],
+   "load_before": [
+    27.38,
+    31.71,
+    35.68
+   ],
+   "medians": {
+    "N": 19.881427000655094,
+    "L": 32.88609000082943
+   }
+  },
+  {
+   "round": 3,
+   "order": [
+    "L",
+    "N"
+   ],
+   "load_before": [
+    27.42,
+    31.54,
+    35.56
+   ],
+   "medians": {
+    "L": 29.87488000144367,
+    "N": 16.42756100045517
+   }
+  }
+ ],
+ "different": {
+  "L": [],
+  "N": []
+ },
+ "calls": [
+  {
+   "source": "pilot-dev-2-after-2026-12-02/B",
+   "arm": "B",
+   "from": "Ticket:OPS-23",
+   "to": "Ticket:OPS-14",
+   "types": null,
+   "i": 0,
+   "L_ms": [
+    35.76,
+    9.393,
+    11.537
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    48.277,
+    53.038,
+    61.349
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 2,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "pilot-dev-2-after-2026-12-02/B",
+   "arm": "B",
+   "from": "Ticket:LNT-101",
+   "to": "Ticket:LNT-205",
+   "types": null,
+   "i": 1,
+   "L_ms": [
+    21.015,
+    7.527,
+    7.908
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    10.894,
+    6.865,
+    7.457
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "pilot-dev-2-after-2026-12-02/E",
+   "arm": "E",
+   "from": "Ticket:OPS-23",
+   "to": "Ticket:OPS-14",
+   "types": null,
+   "i": 2,
+   "L_ms": [
+    22.855,
+    10.001,
+    31.413
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    73.995,
+    64.01,
+    58.352
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 2,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "pilot-dev-2-after-2026-12-02/E",
+   "arm": "E",
+   "from": "Ticket:HLP-145",
+   "to": "Ticket:HLP-236",
+   "types": null,
+   "i": 3,
+   "L_ms": [
+    17.79,
+    7.1,
+    19.267
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    14.225,
+    6.219,
+    8.503
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "pilot-dev-2-after-2026-12-02/E",
+   "arm": "E",
+   "from": "Ticket:LNT-101",
+   "to": "Ticket:LNT-205",
+   "types": null,
+   "i": 4,
+   "L_ms": [
+    19.113,
+    7.854,
+    17.376
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    16.848,
+    7.044,
+    6.991
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "pilot-dev-2-before-2026-12-02/B",
+   "arm": "B",
+   "from": "Ticket:OPS-23",
+   "to": "Ticket:OPS-14",
+   "types": null,
+   "i": 5,
+   "L_ms": [
+    12.804,
+    9.511,
+    7.786
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    6.72,
+    6.604,
+    6.526
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 2,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "pilot-dev-2-before-2026-12-02/B",
+   "arm": "B",
+   "from": "Ticket:HLP-145",
+   "to": "Ticket:HLP-236",
+   "types": null,
+   "i": 6,
+   "L_ms": [
+    23.213,
+    7.286,
+    7.121
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    6.536,
+    11.608,
+    5.525
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "pilot-dev-2-before-2026-12-02/B",
+   "arm": "B",
+   "from": "Ticket:LNT-101",
+   "to": "Ticket:LNT-205",
+   "types": null,
+   "i": 7,
+   "L_ms": [
+    21.584,
+    6.679,
+    8.843
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    6.942,
+    8.033,
+    6.915
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "pilot-dev-2-before-2026-12-02/E",
+   "arm": "E",
+   "from": "Ticket:OPS-23",
+   "to": "Ticket:OPS-14",
+   "types": null,
+   "i": 8,
+   "L_ms": [
+    12.843,
+    6.813,
+    21.15
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    13.379,
+    7.313,
+    8.683
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 2,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "pilot-dev-2-before-2026-12-02/E",
+   "arm": "E",
+   "from": "Ticket:HLP-145",
+   "to": "Ticket:HLP-236",
+   "types": null,
+   "i": 9,
+   "L_ms": [
+    6.992,
+    7.373,
+    21.59
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    13.041,
+    11.27,
+    7.866
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "pilot-dev-2-before-2026-12-02/E",
+   "arm": "E",
+   "from": "Ticket:LNT-101",
+   "to": "Ticket:LNT-205",
+   "types": null,
+   "i": 10,
+   "L_ms": [
+    7.214,
+    7.402,
+    13.879
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    15.353,
+    12.614,
+    7.152
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:9686d46fe3",
+   "to": "Ticket:IDN-90",
+   "types": null,
+   "i": 11,
+   "L_ms": [
+    73.053,
+    65.683,
+    128.085
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    37.699,
+    44.982,
+    30.915
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 57,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-147",
+   "to": "Commit:09571e78f6",
+   "types": null,
+   "i": 12,
+   "L_ms": [
+    88.913,
+    35.522,
+    88.71
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    26.186,
+    24.744,
+    16.273
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:QRY-100",
+   "to": "Ticket:TLY-209",
+   "types": null,
+   "i": 13,
+   "L_ms": [
+    59.721,
+    37.279,
+    105.562
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    29.658,
+    25.837,
+    16.365
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 5,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:76e1bc9912",
+   "to": "Ticket:TLY-9",
+   "types": null,
+   "i": 14,
+   "L_ms": [
+    75.438,
+    39.549,
+    122.26
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    20.253,
+    35.694,
+    20.916
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 9,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:HLP-14",
+   "to": "Commit:cd48f2552c",
+   "types": null,
+   "i": 15,
+   "L_ms": [
+    89.88,
+    35.854,
+    121.158
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    26.162,
+    36.865,
+    23.448
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 18,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:HLP-72",
+   "to": "Commit:ccf0fb3085",
+   "types": null,
+   "i": 16,
+   "L_ms": [
+    38.084,
+    11.106,
+    27.657
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    14.859,
+    8.878,
+    9.681
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:065ede545a",
+   "to": "Decision:D-109",
+   "types": null,
+   "i": 17,
+   "L_ms": [
+    79.652,
+    35.181,
+    92.669
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    18.696,
+    18.026,
+    15.331
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 2,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/platform/worker-pool-limits.md",
+   "to": "Ticket:IDN-113",
+   "types": null,
+   "i": 18,
+   "L_ms": [
+    135.874,
+    55.849,
+    164.931
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    19.086,
+    19.32,
+    21.356
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 7,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:1e1ca514fc",
+   "to": "Ticket:TLY-127",
+   "types": null,
+   "i": 19,
+   "L_ms": [
+    56.961,
+    19.742,
+    38.193
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    9.338,
+    15.613,
+    10.638
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 4,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-247",
+   "to": "Ticket:LNT-31",
+   "types": null,
+   "i": 20,
+   "L_ms": [
+    61.502,
+    41.78,
+    107.1
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    14.444,
+    27.567,
+    18.19
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 4,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:88b87b68d3",
+   "to": "Commit:8ca522c608",
+   "types": null,
+   "i": 21,
+   "L_ms": [
+    51.421,
+    27.613,
+    60.391
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    25.781,
+    28.719,
+    17.32
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:4220173985",
+   "to": "Ticket:IDN-129",
+   "types": null,
+   "i": 22,
+   "L_ms": [
+    21.69,
+    22.125,
+    35.515
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    22.965,
+    23.701,
+    13.643
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 4,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:39fed4667e",
+   "to": "Ticket:OPS-155",
+   "types": null,
+   "i": 23,
+   "L_ms": [
+    74.669,
+    36.349,
+    34.363
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    36.435,
+    44.146,
+    24.472
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 32,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-249",
+   "to": "Decision:D-146",
+   "types": null,
+   "i": 24,
+   "L_ms": [
+    32.6,
+    26.578,
+    18.023
+   ],
+   "L_found": [
+    false,
+    false,
+    false
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    8.528,
+    8.43,
+    10.18
+   ],
+   "N_found": [
+    false,
+    false,
+    false
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 0,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:LNT-77",
+   "to": "Ticket:OPS-11",
+   "types": null,
+   "i": 25,
+   "L_ms": [
+    94.074,
+    50.172,
+    38.201
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    30.292,
+    52.78,
+    26.038
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 9,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-414",
+   "to": "Ticket:HLP-11",
+   "types": null,
+   "i": 26,
+   "L_ms": [
+    33.453,
+    20.27,
+    16.793
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    29.746,
+    24.678,
+    12.503
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 3,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/accounts/lockout-timer-debugging.md",
+   "to": "Commit:c4193da44d",
+   "types": null,
+   "i": 27,
+   "L_ms": [
+    93.143,
+    29.609,
+    22.131
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    12.055,
+    20.221,
+    13.153
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/help/article-feedback-limits.md",
+   "to": "Ticket:OPS-118",
+   "types": null,
+   "i": 28,
+   "L_ms": [
+    43.044,
+    56.239,
+    37.919
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    20.215,
+    35.007,
+    23.287
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 8,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:HLP-233",
+   "to": "Commit:f96b448fa2",
+   "types": null,
+   "i": 29,
+   "L_ms": [
+    40.455,
+    40.987,
+    29.875
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    17.443,
+    33.506,
+    20.069
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 20,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/billing/plan-change-page-debugging.md",
+   "to": "Commit:6563c133f1",
+   "types": null,
+   "i": 30,
+   "L_ms": [
+    24.587,
+    25.794,
+    20.725
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    10.569,
+    25.959,
+    14.036
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 2,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-471",
+   "to": "Ticket:HLP-70",
+   "types": null,
+   "i": 31,
+   "L_ms": [
+    38.387,
+    53.102,
+    31.776
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    12.267,
+    40.532,
+    18.194
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 2,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:OPS-105",
+   "to": "Ticket:LNT-21",
+   "types": null,
+   "i": 32,
+   "L_ms": [
+    24.184,
+    31.229,
+    19.83
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    12.237,
+    26.42,
+    14.469
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:IDN-158",
+   "to": "Ticket:TLY-10",
+   "types": null,
+   "i": 33,
+   "L_ms": [
+    43.477,
+    38.774,
+    18.171
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    13.033,
+    25.846,
+    13.252
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:79acebda38",
+   "to": "Decision:D-438",
+   "types": null,
+   "i": 34,
+   "L_ms": [
+    22.264,
+    33.591,
+    21.924
+   ],
+   "L_found": [
+    false,
+    false,
+    false
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    12.203,
+    46.792,
+    13.893
+   ],
+   "N_found": [
+    false,
+    false,
+    false
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 0,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/platform/status-page-runbook.md",
+   "to": "Commit:9b86d9a7ff",
+   "types": null,
+   "i": 35,
+   "L_ms": [
+    44.168,
+    42.407,
+    39.1
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    18.263,
+    46.847,
+    33.445
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 10,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-311",
+   "to": "Commit:b05569c971",
+   "types": null,
+   "i": 36,
+   "L_ms": [
+    18.788,
+    21.29,
+    23.449
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    10.019,
+    21.638,
+    15.616
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 4,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:f1b363543b",
+   "to": "Ticket:QRY-91",
+   "types": null,
+   "i": 37,
+   "L_ms": [
+    23.752,
+    23.47,
+    16.928
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    10.504,
+    23.513,
+    10.992
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 3,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/platform/job-queue-overview.md",
+   "to": "Doc:docs/platform/staging-cluster-faq.md",
+   "types": null,
+   "i": 38,
+   "L_ms": [
+    7.685,
+    15.104,
+    6.328
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    5.641,
+    23.247,
+    6.356
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:b1a588034c",
+   "to": "Doc:docs/billing/receipt-faq.md",
+   "types": null,
+   "i": 39,
+   "L_ms": [
+    32.753,
+    46.684,
+    36.116
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    18.231,
+    31.269,
+    20.842
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 9,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-229",
+   "to": "Commit:c0ca5c929b",
+   "types": null,
+   "i": 40,
+   "L_ms": [
+    144.669,
+    35.678,
+    28.771
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    28.083,
+    14.516,
+    18.746
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 20,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:46e8fb2275",
+   "to": "Commit:5840a05c81",
+   "types": null,
+   "i": 41,
+   "L_ms": [
+    28.384,
+    24.717,
+    26.51
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    25.24,
+    11.98,
+    13.708
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-131",
+   "to": "Ticket:OPS-5",
+   "types": null,
+   "i": 42,
+   "L_ms": [
+    43.485,
+    31.014,
+    27.497
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    18.231,
+    37.285,
+    15.806
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 2,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:efac26a30c",
+   "to": "Commit:e8a7a91af3",
+   "types": null,
+   "i": 43,
+   "L_ms": [
+    9.199,
+    7.851,
+    6.307
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    14.957,
+    14.359,
+    6.394
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/billing/refund-runbook.md",
+   "to": "Decision:D-336",
+   "types": null,
+   "i": 44,
+   "L_ms": [
+    33.558,
+    23.431,
+    17.362
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    21.831,
+    29.822,
+    10.154
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 5,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-468",
+   "to": "Ticket:IDN-66",
+   "types": null,
+   "i": 45,
+   "L_ms": [
+    28.227,
+    19.881,
+    15.599
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    13.081,
+    20.632,
+    11.387
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 3,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:SRH-140",
+   "to": "Doc:docs/mobile/session-token-overview.md",
+   "types": null,
+   "i": 46,
+   "L_ms": [
+    116.948,
+    27.894,
+    24.87
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    12.843,
+    13.13,
+    14.832
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:f1197cfe61",
+   "to": "Ticket:QRY-48",
+   "types": null,
+   "i": 47,
+   "L_ms": [
+    59.755,
+    30.321,
+    37.544
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    16.058,
+    15.901,
+    18.603
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 9,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:e2a2a644e2",
+   "to": "Doc:docs/mobile/app-badge-limits.md",
+   "types": null,
+   "i": 48,
+   "L_ms": [
+    80.54,
+    31.606,
+    28.743
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    17.63,
+    16.849,
+    18.515
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 10,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:897013a8d3",
+   "to": "Commit:edf783d914",
+   "types": null,
+   "i": 49,
+   "L_ms": [
+    48.768,
+    19.8,
+    13.907
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    12.78,
+    8.991,
+    13.567
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/platform/certificate-renewal-runbook.md",
+   "to": "Ticket:QRY-9",
+   "types": null,
+   "i": 50,
+   "L_ms": [
+    31.8,
+    37.662,
+    24.421
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    21.086,
+    13.472,
+    16.654
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 7,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:000e98ec76",
+   "to": "Decision:D-523",
+   "types": null,
+   "i": 51,
+   "L_ms": [
+    27.785,
+    31.492,
+    24.492
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    17.15,
+    14.936,
+    17.774
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 12,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:abaa6bd6b3",
+   "to": "Doc:docs/platform/canary-deploy-runbook.md",
+   "types": null,
+   "i": 52,
+   "L_ms": [
+    49.39,
+    42.393,
+    33.273
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    53.914,
+    28.928,
+    29.951
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 62,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-135",
+   "to": "Commit:a31b587d15",
+   "types": null,
+   "i": 53,
+   "L_ms": [
+    62.858,
+    40.514,
+    28.137
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    40.004,
+    16.808,
+    23.118
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 3,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:OPS-15",
+   "to": "Decision:D-441",
+   "types": null,
+   "i": 54,
+   "L_ms": [
+    53.492,
+    43.64,
+    26.832
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    19.171,
+    15.157,
+    17.422
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 2,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:HLP-33",
+   "to": "Ticket:OPS-191",
+   "types": null,
+   "i": 55,
+   "L_ms": [
+    75.797,
+    45.402,
+    34.111
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    30.174,
+    16.344,
+    22.177
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 14,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-39",
+   "to": "Ticket:SRH-111",
+   "types": null,
+   "i": 56,
+   "L_ms": [
+    74.264,
+    49.101,
+    31.678
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    28.086,
+    24.817,
+    29.712
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 66,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:QRY-107",
+   "to": "Commit:69e13b9045",
+   "types": null,
+   "i": 57,
+   "L_ms": [
+    33.536,
+    45.677,
+    22.737
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    38.72,
+    20.415,
+    23.639
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 17,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:61cbdc1e18",
+   "to": "Ticket:TLY-171",
+   "types": null,
+   "i": 58,
+   "L_ms": [
+    15.693,
+    21.513,
+    12.101
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    18.892,
+    12.862,
+    12.205
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 2,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:39f8ce01e4",
+   "to": "Ticket:HLP-68",
+   "types": null,
+   "i": 59,
+   "L_ms": [
+    95.447,
+    65.772,
+    26.697
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    41.173,
+    21.271,
+    24.923
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 17,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-198",
+   "to": "Commit:91224bc715",
+   "types": null,
+   "i": 60,
+   "L_ms": [
+    39.696,
+    38.455,
+    30.246
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    21.697,
+    21.21,
+    26.982
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 65,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:HLP-44",
+   "to": "Ticket:IDN-100",
+   "types": null,
+   "i": 61,
+   "L_ms": [
+    71.332,
+    52.463,
+    39.143
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    23.323,
+    19.735,
+    21.08
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 12,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:3f24f87e32",
+   "to": "Ticket:OPS-62",
+   "types": null,
+   "i": 62,
+   "L_ms": [
+    59.177,
+    22.033,
+    15.414
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    10.854,
+    22.636,
+    13.933
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-85",
+   "to": "Ticket:LNT-16",
+   "types": null,
+   "i": 63,
+   "L_ms": [
+    66.723,
+    28.249,
+    17.851
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    13.517,
+    28.261,
+    16.407
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 3,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/help/status-page-overview.md",
+   "to": "Ticket:IDN-156",
+   "types": null,
+   "i": 64,
+   "L_ms": [
+    91.087,
+    50.984,
+    33.141
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    34.67,
+    39.732,
+    24.25
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 26,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:SRH-157",
+   "to": "Commit:d4eb2cc79a",
+   "types": null,
+   "i": 65,
+   "L_ms": [
+    70.587,
+    25.209,
+    16.445
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    27.197,
+    23.474,
+    13.424
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 12,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:c5c913ec8b",
+   "to": "Ticket:LNT-9",
+   "types": null,
+   "i": 66,
+   "L_ms": [
+    16.343,
+    7.237,
+    4.897
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    18.366,
+    14.836,
+    7.966
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-563",
+   "to": "Decision:D-223",
+   "types": null,
+   "i": 67,
+   "L_ms": [
+    50.266,
+    25.227,
+    22.648
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    24.95,
+    32.154,
+    14.111
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 30,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:4f3e886552",
+   "to": "Ticket:SRH-160",
+   "types": null,
+   "i": 68,
+   "L_ms": [
+    6.182,
+    5.432,
+    5.654
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    6.589,
+    15.419,
+    5.818
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:7f6d9f90d7",
+   "to": "Ticket:TLY-210",
+   "types": null,
+   "i": 69,
+   "L_ms": [
+    22.171,
+    20.183,
+    19.723
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    12.628,
+    26.285,
+    15.462
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/billing/payment-retry-overview.md",
+   "to": "Ticket:LNT-194",
+   "types": null,
+   "i": 70,
+   "L_ms": [
+    44.604,
+    53.01,
+    40.226
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    26.437,
+    46.305,
+    25.551
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 27,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/help/translated-article-runbook.md",
+   "to": "Commit:9e510a8976",
+   "types": null,
+   "i": 71,
+   "L_ms": [
+    40.358,
+    36.547,
+    36.199
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    16.189,
+    31.603,
+    17.029
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 7,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:HLP-23",
+   "to": "Ticket:TLY-84",
+   "types": null,
+   "i": 72,
+   "L_ms": [
+    50.735,
+    60.954,
+    60.408
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    35.504,
+    48.76,
+    26.808
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 35,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-175",
+   "to": "Commit:ab8459dec3",
+   "types": null,
+   "i": 73,
+   "L_ms": [
+    32.304,
+    34.467,
+    32.487
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    33.381,
+    30.832,
+    16.357
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 6,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/accounts/lockout-timer-runbook.md",
+   "to": "Decision:D-156",
+   "types": null,
+   "i": 74,
+   "L_ms": [
+    25.034,
+    35.306,
+    29.639
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    13.11,
+    29.59,
+    16.54
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 6,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:3959b23698",
+   "to": "Decision:D-449",
+   "types": null,
+   "i": 75,
+   "L_ms": [
+    21.855,
+    25.616,
+    24.165
+   ],
+   "L_found": [
+    false,
+    false,
+    false
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    10.537,
+    20.621,
+    10.932
+   ],
+   "N_found": [
+    false,
+    false,
+    false
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 0,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:LNT-100",
+   "to": "Ticket:SRH-56",
+   "types": null,
+   "i": 76,
+   "L_ms": [
+    26.246,
+    45.12,
+    32.185
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    9.191,
+    25.035,
+    14.041
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-240",
+   "to": "Doc:docs/accounts/single-sign-on-debugging.md",
+   "types": null,
+   "i": 77,
+   "L_ms": [
+    107.273,
+    51.753,
+    53.325
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    19.045,
+    48.565,
+    23.226
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 3,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:LNT-97",
+   "to": "Decision:D-557",
+   "types": null,
+   "i": 78,
+   "L_ms": [
+    41.895,
+    20.856,
+    20.415
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    9.97,
+    20.462,
+    11.55
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:HLP-147",
+   "to": "Commit:4220173985",
+   "types": null,
+   "i": 79,
+   "L_ms": [
+    53.319,
+    35.583,
+    43.135
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    48.041,
+    37.738,
+    20.875
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 24,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:6868884cfc",
+   "to": "Ticket:IDN-165",
+   "types": null,
+   "i": 80,
+   "L_ms": [
+    86.755,
+    29.081,
+    28.864
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    35.557,
+    13.276,
+    12.94
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:f4b10e1bb1",
+   "to": "Ticket:TLY-81",
+   "types": null,
+   "i": 81,
+   "L_ms": [
+    60.954,
+    30.105,
+    26.282
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    65.371,
+    15.193,
+    16.122
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 5,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:e3bafef1f1",
+   "to": "Commit:89ca2006fa",
+   "types": null,
+   "i": 82,
+   "L_ms": [
+    69.026,
+    32.214,
+    32.572
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    117.291,
+    25.835,
+    21.842
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 57,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:b2ef7cb044",
+   "to": "Ticket:QRY-152",
+   "types": null,
+   "i": 83,
+   "L_ms": [
+    83.909,
+    57.978,
+    53.47
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    32.116,
+    25.228,
+    23.03
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 19,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:3f24f87e32",
+   "to": "Doc:docs/accounts/two-factor-prompt-overview.md",
+   "types": null,
+   "i": 84,
+   "L_ms": [
+    76.882,
+    52.503,
+    42.922
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    58.396,
+    35.318,
+    21.127
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 42,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:2a9f413777",
+   "to": "Doc:docs/search/search-filter-faq.md",
+   "types": null,
+   "i": 85,
+   "L_ms": [
+    18.97,
+    32.886,
+    28.558
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    22.106,
+    11.37,
+    11.373
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/exports/shared-report-link-debugging.md",
+   "to": "Commit:93025e1cc0",
+   "types": null,
+   "i": 86,
+   "L_ms": [
+    33.894,
+    25.912,
+    27.655
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    21.25,
+    14.572,
+    14.456
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 3,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:1455027934",
+   "to": "Commit:5dfcd889c7",
+   "types": null,
+   "i": 87,
+   "L_ms": [
+    42.779,
+    31.497,
+    29.609
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    33.96,
+    23.642,
+    16.488
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 16,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:c6599860c7",
+   "to": "Doc:docs/platform/rate-limiter-limits.md",
+   "types": null,
+   "i": 88,
+   "L_ms": [
+    21.625,
+    6.73,
+    8.289
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    5.451,
+    7.699,
+    7.928
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:SRH-103",
+   "to": "Decision:D-160",
+   "types": null,
+   "i": 89,
+   "L_ms": [
+    57.114,
+    60.852,
+    50.442
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    28.784,
+    17.522,
+    20.395
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 7,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/accounts/account-deletion-debugging.md",
+   "to": "Commit:9bcdca53a9",
+   "types": null,
+   "i": 90,
+   "L_ms": [
+    41.594,
+    49.037,
+    52.456
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    57.244,
+    21.863,
+    21.888
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 10,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/billing/payout-report-runbook.md",
+   "to": "Commit:e8afb044aa",
+   "types": null,
+   "i": 91,
+   "L_ms": [
+    33.925,
+    19.124,
+    26.373
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    27.219,
+    13.307,
+    14.137
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 3,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-154",
+   "to": "Ticket:TLY-59",
+   "types": null,
+   "i": 92,
+   "L_ms": [
+    20.899,
+    24.828,
+    42.977
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    23.928,
+    14.017,
+    11.322
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 2,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-516",
+   "to": "Ticket:HLP-158",
+   "types": null,
+   "i": 93,
+   "L_ms": [
+    33.119,
+    48.81,
+    39.594
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    44.419,
+    23.361,
+    17.799
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 6,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-209",
+   "to": "Commit:ba58d39062",
+   "types": null,
+   "i": 94,
+   "L_ms": [
+    46.856,
+    62.067,
+    49.753
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    67.717,
+    29.503,
+    27.677
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 48,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:05baa433e7",
+   "to": "Ticket:IDN-175",
+   "types": null,
+   "i": 95,
+   "L_ms": [
+    7.198,
+    11.195,
+    7.875
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    6.798,
+    7.29,
+    8.149
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:SRH-149",
+   "to": "Commit:e58ba03ef1",
+   "types": null,
+   "i": 96,
+   "L_ms": [
+    34.87,
+    32.811,
+    37.815
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    35.52,
+    21.936,
+    20.186
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 14,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:LNT-104",
+   "to": "Ticket:LNT-184",
+   "types": null,
+   "i": 97,
+   "L_ms": [
+    6.188,
+    6.278,
+    5.258
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    16.553,
+    7.975,
+    7.404
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:QRY-103",
+   "to": "Decision:D-334",
+   "types": null,
+   "i": 98,
+   "L_ms": [
+    34.052,
+    33.359,
+    37.85
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    23.697,
+    23.203,
+    20.37
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 19,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:2599569c7f",
+   "to": "Ticket:IDN-196",
+   "types": null,
+   "i": 99,
+   "L_ms": [
+    30.197,
+    50.328,
+    37.468
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    16.366,
+    27.645,
+    15.828
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 2,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:LNT-13",
+   "to": "Ticket:SRH-84",
+   "types": null,
+   "i": 100,
+   "L_ms": [
+    34.302,
+    57.092,
+    51.724
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    26.2,
+    22.12,
+    21.735
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 9,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:e6e21a0ca0",
+   "to": "Commit:15ae1b22d6",
+   "types": null,
+   "i": 101,
+   "L_ms": [
+    28.497,
+    59.468,
+    51.362
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    23.367,
+    24.81,
+    22.927
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 49,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:fb2e57be2c",
+   "to": "Ticket:LNT-185",
+   "types": null,
+   "i": 102,
+   "L_ms": [
+    15.545,
+    14.812,
+    18.313
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    10.033,
+    17.056,
+    11.011
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-514",
+   "to": "Decision:D-563",
+   "types": null,
+   "i": 103,
+   "L_ms": [
+    24.031,
+    27.504,
+    26.914
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    13.583,
+    13.07,
+    10.733
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 2,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:LNT-210",
+   "to": "Ticket:OPS-57",
+   "types": null,
+   "i": 104,
+   "L_ms": [
+    72.001,
+    45.407,
+    53.772
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    23.558,
+    31.202,
+    24.495
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 19,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/accounts/two-factor-prompt-debugging.md",
+   "to": "Commit:45ca073b84",
+   "types": null,
+   "i": 105,
+   "L_ms": [
+    48.712,
+    50.385,
+    46.162
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    18.801,
+    29.446,
+    19.624
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 10,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:QRY-116",
+   "to": "Decision:D-564",
+   "types": null,
+   "i": 106,
+   "L_ms": [
+    13.176,
+    19.917,
+    14.794
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    7.841,
+    10.896,
+    9.732
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 5,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-322",
+   "to": "Ticket:OPS-239",
+   "types": null,
+   "i": 107,
+   "L_ms": [
+    12.629,
+    15.499,
+    8.979
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    5.983,
+    10.439,
+    7.115
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:OPS-218",
+   "to": "Ticket:TLY-138",
+   "types": null,
+   "i": 108,
+   "L_ms": [
+    43.029,
+    31.065,
+    25.631
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    10.728,
+    14.927,
+    12.869
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-264",
+   "to": "Ticket:IDN-95",
+   "types": null,
+   "i": 109,
+   "L_ms": [
+    62.342,
+    39.895,
+    36.567
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    17.685,
+    18.128,
+    29.397
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 4,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:IDN-112",
+   "to": "Doc:docs/billing/plan-change-page-runbook.md",
+   "types": null,
+   "i": 110,
+   "L_ms": [
+    58.207,
+    53.888,
+    50.046
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    27.373,
+    18.756,
+    23.813
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 18,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:c520c6c282",
+   "to": "Ticket:LNT-231",
+   "types": null,
+   "i": 111,
+   "L_ms": [
+    54.07,
+    43.058,
+    30.747
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    24.466,
+    26.569,
+    13.409
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 6,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/help/release-notes-page-debugging.md",
+   "to": "Ticket:TLY-216",
+   "types": null,
+   "i": 112,
+   "L_ms": [
+    57.777,
+    17.7,
+    27.456
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    15.382,
+    17.361,
+    11.211
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 7,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:04dd56cbae",
+   "to": "Ticket:QRY-213",
+   "types": null,
+   "i": 113,
+   "L_ms": [
+    102.798,
+    34.135,
+    34.47
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    21.385,
+    23.131,
+    18.685
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 20,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:9525aba8ec",
+   "to": "Commit:1c5f4f628a",
+   "types": null,
+   "i": 114,
+   "L_ms": [
+    6.87,
+    16.323,
+    7.536
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    7.16,
+    6.117,
+    13.914
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:OPS-153",
+   "to": "Decision:D-281",
+   "types": null,
+   "i": 115,
+   "L_ms": [
+    40.834,
+    43.295,
+    46.613
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    51.037,
+    25.523,
+    22.28
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 32,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:5fe8cc512c",
+   "to": "Commit:b11a5b0a7d",
+   "types": null,
+   "i": 116,
+   "L_ms": [
+    45.022,
+    94.211,
+    34.068
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    21.313,
+    17.91,
+    20.979
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:9e2b69704d",
+   "to": "Ticket:LNT-125",
+   "types": null,
+   "i": 117,
+   "L_ms": [
+    13.194,
+    5.424,
+    7.305
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    14.964,
+    8.327,
+    7.194
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/accounts/single-sign-on-faq.md",
+   "to": "Ticket:IDN-119",
+   "types": null,
+   "i": 118,
+   "L_ms": [
+    22.893,
+    9.651,
+    9.293
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    11.556,
+    9.998,
+    6.827
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:SRH-55",
+   "to": "Commit:17a8f416be",
+   "types": null,
+   "i": 119,
+   "L_ms": [
+    39.446,
+    36.804,
+    32.008
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    70.946,
+    41.196,
+    22.517
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 43,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:QRY-240",
+   "to": "Commit:5ac995598b",
+   "types": null,
+   "i": 120,
+   "L_ms": [
+    24.358,
+    36.169,
+    40.392
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    13.722,
+    16.537,
+    19.116
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 6,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:HLP-80",
+   "to": "Ticket:HLP-189",
+   "types": null,
+   "i": 121,
+   "L_ms": [
+    5.655,
+    6.813,
+    7.371
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    7.408,
+    6.042,
+    8.442
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:90023cfc75",
+   "to": "Doc:docs/help/contact-form-faq.md",
+   "types": null,
+   "i": 122,
+   "L_ms": [
+    48.67,
+    50.521,
+    33.748
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    15.848,
+    15.216,
+    16.375
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 4,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-152",
+   "to": "Decision:D-531",
+   "types": null,
+   "i": 123,
+   "L_ms": [
+    33.946,
+    30.682,
+    19.263
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    19.236,
+    11.297,
+    10.084
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 7,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:b643a3d4d5",
+   "to": "Decision:D-103",
+   "types": null,
+   "i": 124,
+   "L_ms": [
+    36.713,
+    24.271,
+    27.403
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    26.628,
+    13.018,
+    10.214
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:dc7e1a0bbe",
+   "to": "Commit:50e24097d8",
+   "types": null,
+   "i": 125,
+   "L_ms": [
+    52.123,
+    30.035,
+    120.802
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    105.85,
+    22.889,
+    19.072
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 12,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:4f92eaecaf",
+   "to": "Ticket:IDN-95",
+   "types": null,
+   "i": 126,
+   "L_ms": [
+    76.437,
+    44.46,
+    60.992
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    53.674,
+    23.583,
+    52.034
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 31,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:346e4c8710",
+   "to": "Commit:adb3ef9a36",
+   "types": null,
+   "i": 127,
+   "L_ms": [
+    59.787,
+    34.339,
+    49.266
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    21.927,
+    21.383,
+    27.955
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 2,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-33",
+   "to": "Ticket:IDN-58",
+   "types": null,
+   "i": 128,
+   "L_ms": [
+    45.843,
+    35.838,
+    41.082
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    37.953,
+    13.357,
+    30.38
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:SRH-183",
+   "to": "Ticket:TLY-146",
+   "types": null,
+   "i": 129,
+   "L_ms": [
+    75.222,
+    62.849,
+    53.792
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    40.6,
+    26.368,
+    51.774
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 35,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-129",
+   "to": "Commit:6c1b808508",
+   "types": null,
+   "i": 130,
+   "L_ms": [
+    49.933,
+    45.128,
+    39.679
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    22.764,
+    22.847,
+    46.3
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 43,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-290",
+   "to": "Doc:docs/search/saved-search-debugging.md",
+   "types": null,
+   "i": 131,
+   "L_ms": [
+    17.338,
+    21.948,
+    15.692
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    12.314,
+    9.912,
+    20.674
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 4,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-246",
+   "to": "Ticket:SRH-144",
+   "types": null,
+   "i": 132,
+   "L_ms": [
+    15.112,
+    18.981,
+    15.203
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    8.26,
+    9.392,
+    18.114
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 5,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:HLP-217",
+   "to": "Commit:6563c133f1",
+   "types": null,
+   "i": 133,
+   "L_ms": [
+    46.969,
+    48.141,
+    43.207
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    28.053,
+    22.976,
+    43.7
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 46,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-330",
+   "to": "Commit:d4eb2cc79a",
+   "types": null,
+   "i": 134,
+   "L_ms": [
+    59.155,
+    27.851,
+    29.277
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    34.557,
+    17.375,
+    31.87
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 17,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:OPS-190",
+   "to": "Ticket:LNT-111",
+   "types": null,
+   "i": 135,
+   "L_ms": [
+    47.585,
+    58.446,
+    64.773
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    49.237,
+    55.35,
+    54.113
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 32,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/search/spell-check-limits.md",
+   "to": "Decision:D-235",
+   "types": null,
+   "i": 136,
+   "L_ms": [
+    35.802,
+    43.611,
+    56.939
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    32.133,
+    26.939,
+    56.111
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 3,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:0a479e0547",
+   "to": "Ticket:SRH-54",
+   "types": null,
+   "i": 137,
+   "L_ms": [
+    45.775,
+    39.861,
+    46.498
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    39.603,
+    25.148,
+    23.622
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 10,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:SRH-93",
+   "to": "Ticket:HLP-166",
+   "types": null,
+   "i": 138,
+   "L_ms": [
+    27.673,
+    24.456,
+    26.148
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    32.501,
+    14.785,
+    13.383
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 6,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:1bdae1d797",
+   "to": "Doc:docs/accounts/session-token-limits.md",
+   "types": null,
+   "i": 139,
+   "L_ms": [
+    57.377,
+    37.914,
+    48.143
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    28.413,
+    26.652,
+    22.0
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 27,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:LNT-184",
+   "to": "Doc:docs/platform/secrets-store-faq.md",
+   "types": null,
+   "i": 140,
+   "L_ms": [
+    25.014,
+    6.18,
+    7.169
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    6.201,
+    11.819,
+    8.292
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Person:support-bot",
+   "to": "Doc:docs/accounts/api-keys-page-runbook.md",
+   "types": null,
+   "i": 141,
+   "L_ms": [
+    56.011,
+    22.487,
+    33.814
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    13.408,
+    20.451,
+    15.288
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 14,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-107",
+   "to": "Ticket:SRH-159",
+   "types": null,
+   "i": 142,
+   "L_ms": [
+    30.405,
+    7.789,
+    10.862
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    6.305,
+    7.734,
+    8.095
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-249",
+   "to": "Ticket:HLP-131",
+   "types": null,
+   "i": 143,
+   "L_ms": [
+    82.184,
+    31.428,
+    52.583
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    16.709,
+    22.988,
+    18.418
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 9,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:HLP-12",
+   "to": "Ticket:SRH-214",
+   "types": null,
+   "i": 144,
+   "L_ms": [
+    35.042,
+    18.042,
+    27.818
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    12.46,
+    15.312,
+    20.502
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 3,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-122",
+   "to": "Ticket:HLP-63",
+   "types": null,
+   "i": 145,
+   "L_ms": [
+    35.636,
+    27.853,
+    33.227
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    11.319,
+    15.711,
+    22.393
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-117",
+   "to": "Ticket:OPS-29",
+   "types": null,
+   "i": 146,
+   "L_ms": [
+    83.9,
+    39.192,
+    84.872
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    24.187,
+    26.036,
+    49.839
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 44,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:28214a9c3d",
+   "to": "Ticket:QRY-231",
+   "types": null,
+   "i": 147,
+   "L_ms": [
+    44.548,
+    21.78,
+    42.671
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    12.378,
+    14.874,
+    11.921
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 2,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-96",
+   "to": "Decision:D-397",
+   "types": null,
+   "i": 148,
+   "L_ms": [
+    59.542,
+    32.73,
+    41.242
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    39.581,
+    35.104,
+    51.863
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 48,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:ab319baf19",
+   "to": "Commit:d4034b1a62",
+   "types": null,
+   "i": 149,
+   "L_ms": [
+    15.595,
+    6.851,
+    7.83
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    12.436,
+    6.876,
+    19.271
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:9555c953f9",
+   "to": "Ticket:OPS-115",
+   "types": null,
+   "i": 150,
+   "L_ms": [
+    32.149,
+    30.188,
+    20.103
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    10.549,
+    13.835,
+    20.794
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 5,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-41",
+   "to": "Ticket:LNT-115",
+   "types": null,
+   "i": 151,
+   "L_ms": [
+    49.752,
+    34.942,
+    41.797
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    13.403,
+    18.397,
+    18.156
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 3,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:e7697d7c33",
+   "to": "Commit:a0c7a8412b",
+   "types": null,
+   "i": 152,
+   "L_ms": [
+    31.924,
+    27.549,
+    40.119
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    22.217,
+    22.977,
+    20.873
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 40,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:SRH-140",
+   "to": "Ticket:HLP-76",
+   "types": null,
+   "i": 153,
+   "L_ms": [
+    30.174,
+    26.569,
+    27.798
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    12.734,
+    16.707,
+    18.667
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:LNT-178",
+   "to": "Ticket:SRH-80",
+   "types": null,
+   "i": 154,
+   "L_ms": [
+    75.09,
+    53.488,
+    45.519
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    20.309,
+    27.592,
+    25.414
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 12,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:bc7dd1508b",
+   "to": "Ticket:TLY-215",
+   "types": null,
+   "i": 155,
+   "L_ms": [
+    27.887,
+    16.05,
+    15.91
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    9.824,
+    13.938,
+    12.671
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 2,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:OPS-209",
+   "to": "Commit:f7bd5f0184",
+   "types": null,
+   "i": 156,
+   "L_ms": [
+    28.417,
+    20.655,
+    16.841
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    21.748,
+    15.982,
+    13.235
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 5,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:SRH-6",
+   "to": "Ticket:OPS-75",
+   "types": null,
+   "i": 157,
+   "L_ms": [
+    72.602,
+    37.241,
+    38.882
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    20.882,
+    25.171,
+    24.819
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 21,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:c46236536f",
+   "to": "Decision:D-234",
+   "types": null,
+   "i": 158,
+   "L_ms": [
+    39.621,
+    29.685,
+    28.763
+   ],
+   "L_found": [
+    false,
+    false,
+    false
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    14.642,
+    10.653,
+    16.794
+   ],
+   "N_found": [
+    false,
+    false,
+    false
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 0,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-428",
+   "to": "Doc:docs/platform/load-balancer-limits.md",
+   "types": null,
+   "i": 159,
+   "L_ms": [
+    68.894,
+    35.735,
+    36.49
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    13.216,
+    14.878,
+    17.058
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 3,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:6820745842",
+   "to": "Ticket:IDN-52",
+   "types": null,
+   "i": 160,
+   "L_ms": [
+    61.789,
+    44.158,
+    46.714
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    18.753,
+    27.218,
+    30.016
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 6,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:c33b62a44d",
+   "to": "Commit:bd9019d3d6",
+   "types": null,
+   "i": 161,
+   "L_ms": [
+    23.89,
+    27.249,
+    22.917
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    11.672,
+    21.617,
+    16.55
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 2,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:e98f58ef63",
+   "to": "Doc:docs/help/community-forum-debugging.md",
+   "types": null,
+   "i": 162,
+   "L_ms": [
+    80.914,
+    100.582,
+    37.489
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    17.932,
+    21.343,
+    29.853
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 13,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-160",
+   "to": "Ticket:OPS-127",
+   "types": null,
+   "i": 163,
+   "L_ms": [
+    25.288,
+    11.508,
+    8.0
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    8.865,
+    10.951,
+    11.663
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:54fc8fa5d6",
+   "to": "Commit:ede75d9eaa",
+   "types": null,
+   "i": 164,
+   "L_ms": [
+    56.179,
+    78.762,
+    36.91
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    21.926,
+    22.676,
+    30.539
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 32,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:OPS-65",
+   "to": "Commit:151689fb03",
+   "types": null,
+   "i": 165,
+   "L_ms": [
+    37.261,
+    46.603,
+    21.996
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    11.468,
+    17.042,
+    18.022
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 4,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:QRY-143",
+   "to": "Ticket:QRY-81",
+   "types": null,
+   "i": 166,
+   "L_ms": [
+    7.324,
+    14.261,
+    9.371
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    9.148,
+    11.748,
+    4.924
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:OPS-30",
+   "to": "Decision:D-395",
+   "types": null,
+   "i": 167,
+   "L_ms": [
+    31.13,
+    59.909,
+    37.561
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    15.99,
+    16.973,
+    15.711
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 4,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:09571e78f6",
+   "to": "Decision:D-360",
+   "types": null,
+   "i": 168,
+   "L_ms": [
+    25.477,
+    44.945,
+    25.954
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    13.091,
+    17.702,
+    13.394
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 3,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-166",
+   "to": "Ticket:SRH-87",
+   "types": null,
+   "i": 169,
+   "L_ms": [
+    29.516,
+    54.619,
+    36.397
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    13.747,
+    15.361,
+    15.141
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 3,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:5eea929e84",
+   "to": "Decision:D-406",
+   "types": null,
+   "i": 170,
+   "L_ms": [
+    24.42,
+    43.819,
+    29.348
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    34.769,
+    19.595,
+    20.498
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 29,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:LNT-173",
+   "to": "Ticket:IDN-104",
+   "types": null,
+   "i": 171,
+   "L_ms": [
+    22.905,
+    36.51,
+    27.142
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    26.187,
+    15.157,
+    12.884
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 2,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/mobile/photo-upload-limits.md",
+   "to": "Commit:a9ce187158",
+   "types": null,
+   "i": 172,
+   "L_ms": [
+    22.417,
+    39.743,
+    24.424
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    22.849,
+    14.931,
+    13.108
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 6,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:SRH-172",
+   "to": "Commit:1a00ee6a6e",
+   "types": null,
+   "i": 173,
+   "L_ms": [
+    51.603,
+    72.769,
+    34.324
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    33.77,
+    22.327,
+    21.54
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 10,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-9",
+   "to": "Doc:docs/search/search-bar-debugging.md",
+   "types": null,
+   "i": 174,
+   "L_ms": [
+    71.775,
+    77.454,
+    43.827
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    19.986,
+    27.387,
+    32.97
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 21,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:LNT-233",
+   "to": "Decision:D-188",
+   "types": null,
+   "i": 175,
+   "L_ms": [
+    41.899,
+    38.549,
+    19.4
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    8.775,
+    9.616,
+    11.979
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 2,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:OPS-238",
+   "to": "Doc:docs/exports/csv-export-runbook.md",
+   "types": null,
+   "i": 176,
+   "L_ms": [
+    53.319,
+    49.078,
+    25.005
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    18.583,
+    15.907,
+    18.541
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:6e48c6760c",
+   "to": "Ticket:TLY-68",
+   "types": null,
+   "i": 177,
+   "L_ms": [
+    44.269,
+    69.047,
+    23.689
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    14.025,
+    15.067,
+    13.721
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 2,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:HLP-198",
+   "to": "Commit:d3a851d204",
+   "types": null,
+   "i": 178,
+   "L_ms": [
+    82.505,
+    118.121,
+    128.077
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    31.502,
+    31.937,
+    22.347
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 35,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:e6e21a0ca0",
+   "to": "Commit:cb777a7fc8",
+   "types": null,
+   "i": 179,
+   "L_ms": [
+    54.865,
+    77.976,
+    35.925
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    41.147,
+    24.192,
+    20.465
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 32,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:e1d6458d72",
+   "to": "Ticket:HLP-226",
+   "types": null,
+   "i": 180,
+   "L_ms": [
+    42.501,
+    64.385,
+    45.56
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    21.589,
+    24.446,
+    19.988
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 21,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/search/saved-search-limits.md",
+   "to": "Commit:d43e887ff7",
+   "types": null,
+   "i": 181,
+   "L_ms": [
+    15.378,
+    15.108,
+    14.748
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    9.272,
+    10.165,
+    9.312
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 2,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:OPS-35",
+   "to": "Commit:af1e8a096a",
+   "types": null,
+   "i": 182,
+   "L_ms": [
+    38.909,
+    31.676,
+    43.117
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    79.237,
+    21.236,
+    16.076
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 5,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:IDN-139",
+   "to": "Commit:e450b7ad06",
+   "types": null,
+   "i": 183,
+   "L_ms": [
+    33.309,
+    51.158,
+    48.866
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    35.638,
+    25.317,
+    13.999
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 3,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-548",
+   "to": "Commit:2677e7b7ea",
+   "types": null,
+   "i": 184,
+   "L_ms": [
+    34.443,
+    38.549,
+    28.544
+   ],
+   "L_found": [
+    false,
+    false,
+    false
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    25.798,
+    12.484,
+    7.773
+   ],
+   "N_found": [
+    false,
+    false,
+    false
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 0,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:f2c1408626",
+   "to": "Commit:7ed2639b65",
+   "types": null,
+   "i": 185,
+   "L_ms": [
+    62.335,
+    39.618,
+    32.069
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    29.644,
+    18.729,
+    13.568
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 16,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:QRY-207",
+   "to": "Ticket:LNT-217",
+   "types": null,
+   "i": 186,
+   "L_ms": [
+    56.17,
+    39.124,
+    35.552
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    21.433,
+    14.381,
+    9.583
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 4,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:ba58d39062",
+   "to": "Ticket:HLP-138",
+   "types": null,
+   "i": 187,
+   "L_ms": [
+    64.039,
+    44.072,
+    37.829
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    68.848,
+    25.035,
+    14.769
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 9,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-32",
+   "to": "Ticket:HLP-230",
+   "types": null,
+   "i": 188,
+   "L_ms": [
+    52.424,
+    32.095,
+    31.153
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    38.402,
+    13.507,
+    13.297
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 2,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:SRH-5",
+   "to": "Commit:5dfcd889c7",
+   "types": null,
+   "i": 189,
+   "L_ms": [
+    70.773,
+    36.993,
+    38.12
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    54.736,
+    20.1,
+    17.63
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 7,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:QRY-104",
+   "to": "Ticket:TLY-138",
+   "types": null,
+   "i": 190,
+   "L_ms": [
+    36.376,
+    22.12,
+    22.561
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    15.207,
+    15.593,
+    12.52
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 2,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:HLP-184",
+   "to": "Commit:3c793773fb",
+   "types": null,
+   "i": 191,
+   "L_ms": [
+    55.591,
+    42.094,
+    32.815
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    21.344,
+    15.79,
+    14.993
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 10,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:f455deb794",
+   "to": "Commit:68f74ad7a7",
+   "types": null,
+   "i": 192,
+   "L_ms": [
+    66.229,
+    47.056,
+    40.694
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    41.491,
+    26.444,
+    21.01
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 49,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:SRH-45",
+   "to": "Commit:1894b28edc",
+   "types": null,
+   "i": 193,
+   "L_ms": [
+    72.995,
+    43.563,
+    46.287
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    32.482,
+    22.271,
+    13.719
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 8,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-509",
+   "to": "Doc:docs/platform/status-page-overview.md",
+   "types": null,
+   "i": 194,
+   "L_ms": [
+    48.388,
+    25.869,
+    20.834
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    8.916,
+    13.216,
+    9.458
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 3,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:88b87b68d3",
+   "to": "Ticket:HLP-196",
+   "types": null,
+   "i": 195,
+   "L_ms": [
+    34.416,
+    18.729,
+    16.77
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    24.813,
+    11.846,
+    12.485
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 4,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:OPS-9",
+   "to": "Commit:a5a9f72095",
+   "types": null,
+   "i": 196,
+   "L_ms": [
+    42.368,
+    21.994,
+    23.033
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    30.98,
+    17.222,
+    12.039
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 4,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:af828f68d0",
+   "to": "Ticket:LNT-196",
+   "types": null,
+   "i": 197,
+   "L_ms": [
+    42.265,
+    25.045,
+    24.528
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    14.012,
+    19.881,
+    15.016
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 5,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:f96b448fa2",
+   "to": "Commit:47b0595067",
+   "types": null,
+   "i": 198,
+   "L_ms": [
+    8.913,
+    4.813,
+    4.7
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    6.848,
+    7.369,
+    6.619
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:OPS-102",
+   "to": "Commit:59af19553f",
+   "types": null,
+   "i": 199,
+   "L_ms": [
+    25.108,
+    9.017,
+    12.4
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    11.424,
+    9.72,
+    11.286
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Doc:docs/exports/job-queue-faq.md",
+   "to": "Doc:docs/accounts/api-keys-page-overview.md",
+   "types": null,
+   "i": 200,
+   "L_ms": [
+    56.044,
+    47.624,
+    47.288
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    40.156,
+    21.623,
+    18.7
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 2,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:2379edf5aa",
+   "to": "Commit:15e42c5730",
+   "types": null,
+   "i": 201,
+   "L_ms": [
+    31.142,
+    42.37,
+    39.152
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    38.942,
+    22.59,
+    21.887
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 19,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:1ac3b167ba",
+   "to": "Ticket:OPS-47",
+   "types": null,
+   "i": 202,
+   "L_ms": [
+    50.292,
+    43.951,
+    34.413
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    32.603,
+    12.31,
+    17.238
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 5,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-108",
+   "to": "Doc:docs/exports/warehouse-sync-debugging.md",
+   "types": null,
+   "i": 203,
+   "L_ms": [
+    47.564,
+    27.901,
+    27.15
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    31.503,
+    13.333,
+    16.428
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 5,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:TLY-211",
+   "to": "Ticket:OPS-90",
+   "types": null,
+   "i": 204,
+   "L_ms": [
+    51.802,
+    30.51,
+    32.22
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    37.399,
+    13.524,
+    15.192
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Commit:0a448b1ff6",
+   "to": "Commit:322327e33c",
+   "types": null,
+   "i": 205,
+   "L_ms": [
+    16.664,
+    10.452,
+    14.147
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    8.288,
+    7.681,
+    10.312
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:OPS-4",
+   "to": "Ticket:IDN-159",
+   "types": null,
+   "i": 206,
+   "L_ms": [
+    73.856,
+    38.832,
+    40.626
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    22.251,
+    17.909,
+    26.186
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 14,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:HLP-155",
+   "to": "Ticket:QRY-28",
+   "types": null,
+   "i": 207,
+   "L_ms": [
+    76.416,
+    39.533,
+    46.467
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    24.871,
+    22.416,
+    24.383
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 17,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:LNT-199",
+   "to": "Commit:eb0e6f4387",
+   "types": null,
+   "i": 208,
+   "L_ms": [
+    34.934,
+    17.613,
+    17.029
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    12.42,
+    23.328,
+    13.593
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 5,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Ticket:LNT-113",
+   "to": "Commit:4ef9730082",
+   "types": null,
+   "i": 209,
+   "L_ms": [
+    12.35,
+    5.914,
+    6.82
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    8.578,
+    7.687,
+    7.223
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 1,
+   "N_row_fence_breaks": 0
+  },
+  {
+   "source": "random",
+   "arm": "E",
+   "from": "Decision:D-478",
+   "to": "Commit:a659879750",
+   "types": null,
+   "i": 210,
+   "L_ms": [
+    50.431,
+    29.449,
+    36.591
+   ],
+   "L_found": [
+    true,
+    true,
+    true
+   ],
+   "L_by": [
+    "levels",
+    "levels",
+    "levels"
+   ],
+   "L_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_ms": [
+    27.421,
+    20.268,
+    21.551
+   ],
+   "N_found": [
+    true,
+    true,
+    true
+   ],
+   "N_by": [
+    "native",
+    "native",
+    "native"
+   ],
+   "N_fallback": [
+    null,
+    null,
+    null
+   ],
+   "N_rows": 23,
+   "N_row_fence_breaks": 0
+  }
+ ]
+}

@@ -6,13 +6,13 @@ Credit: the idea of a zero-install Relate page in the browser comes from the Rel
 
 ## 1. Verdict
 
-**Feasible, on the real engine.** Relate publishes its WebAssembly build to npm as `@relate/relate-wasm`, at the same version Edgewise pins in Python (1.5.0). It runs every Cypher template the walker uses, including full-text `SEARCH` and `ALL SHORTEST` quantified path patterns, and returned the same rows and the same full-text scores as `relate-db` 1.5.0 in Python on the queries checked. It cannot open a `.rl` file, so a build step exports the demo store to a JSON bundle (100 KB) that loads into an in-memory `RelateDb` at start.
+**Feasible, on the real engine.** Relate publishes its WebAssembly build to npm as `@relate/relate-wasm`, at the same version Edgewise pins in Python (1.6.0). It runs every Cypher template the walker uses, including full-text `SEARCH` and `ALL SHORTEST` quantified path patterns. In the spike, on 1.5.0, it returned the same rows and the same full-text scores as `relate-db` 1.5.0 in Python on the queries checked; on 1.6.0 the parity test (section 6) passes with 1.6.0 on both sides. It cannot open a `.rl` file, so a build step exports the demo store to a JSON bundle (100 KB) that loads into an in-memory `RelateDb` at start.
 
 ## 2. What ships, and how it loads
 
 | Question | Finding | Evidence |
 |---|---|---|
-| Is there a browser build? | Yes: `@relate/relate-wasm` on npm, built from `surfaces/relate-wasm` in `relatedb/relate`. Versions 1.0.0 to 1.5.0; 1.5.0 published 2026-12-01, the same day as the Python 1.5.0 Edgewise pins. | npm registry; upstream commit `91575ed` (2026-12-02) |
+| Is there a browser build? | Yes: `@relate/relate-wasm` on npm, built from `surfaces/relate-wasm` in `relatedb/relate`. Versions 1.0.0 to 1.6.0; 1.6.0 published 2026-12-08, the same day as the Python 1.6.0 Edgewise pins (1.5.0 was published 2026-12-01). | npm registry; upstream commit `91575ed` (2026-12-02) |
 | How is it loaded? | An ES module (`relate.js`, wasm-bindgen glue) plus `relate_bg.wasm`. `await init(wasmUrl)` then `new RelateDb()`. In Node, `initSync({ module })` with the bytes. | package `README.md`, `relate.d.ts` |
 | API | `execute(cypher, paramsJson)` returns the standard Relate wire envelope as JSON text (`columns`, `rows`, `stats`, `error`); `executeScript` runs several statements; `renderResult` renders a recording. Engine errors come back in `error`, not as exceptions. A Rust panic traps the instance (`isWasmTrap` in `trap.js`); the page must then start a new worker. | `relate.d.ts`, `trap.js` |
 | Can it open a `.rl` file? | No. `new RelateDb()` is in-memory; `RelateDb.open("opfs://<name>")` opens a durable store in the browser's origin-private file system, only in a dedicated worker. There is no call that takes the bytes of a `.rl` file, and the OPFS slot layout is internal (a private catalog format), so writing a `.rl` into OPFS by hand would depend on undocumented internals. | `relate.d.ts`, `opfs.js`, `src/opfs/catalog.rs` |
@@ -21,16 +21,18 @@ Credit: the idea of a zero-install Relate page in the browser comes from the Rel
 
 ## 3. Size and time
 
-Measured on this laptop (Apple M2, 16 GB), Node 24.11.1, relate-wasm 1.5.0.
+Sizes for relate-wasm 1.6.0, measured on 2026-12-10 on a Linux x86-64 machine, Node 24.11.1, with gzip and brotli from Node's zlib. The 1.5.0 column is the same measurement of the 1.5.0 package; on the laptop (Apple M2, 16 GB) its wasm measured 2.66 MB with gzip -9.
 
-| Item | Size |
-|---|---|
-| npm tarball | 2.70 MB |
-| `relate_bg.wasm` | 7.34 MB raw, 2.66 MB gzip -9, 1.89 MB brotli -q 11 |
-| `relate.js` glue | 29.6 KB |
-| Demo bundle (all 285 nodes and 612 edges, the scopes and questions, no vectors) | 100 KB raw |
+| Item | 1.6.0 | 1.5.0 |
+|---|---|---|
+| npm tarball | 3.49 MB | 2.70 MB |
+| `relate_bg.wasm` | 9.51 MB raw, 3.47 MB gzip -9, 2.42 MB brotli -q 11 | 7.34 MB raw, 2.69 MB gzip -9, 1.89 MB brotli -q 11 |
+| `relate.js` glue | 35.4 KB | 29.6 KB |
+| Demo bundle (all 285 nodes and 612 edges, the scopes and questions, no vectors) | 100 KB raw | 100 KB raw |
 
-GitHub Pages serves gzip, so a first visit downloads about 2.8 MB in total. Later visits come from the browser cache.
+The step times below were measured on the laptop, Node 24.11.1, relate-wasm 1.5.0.
+
+GitHub Pages serves gzip, so a first visit downloads about 3.7 MB in total on 1.6.0 (2.9 MB on 1.5.0; section 9). Later visits come from the browser cache.
 
 | Step (Node, warm disk) | Time |
 |---|---|
@@ -58,10 +60,10 @@ The prototype turns these spot checks into a full parity test (section 6).
 ```mermaid
 flowchart TD
   subgraph Build["Build time (Python, then Vite)"]
-    RL[("data/demo.rl<br/>relate-db 1.5.0")] --> EX["python -m edgewise.explorer_export<br/>schema, scopes, nodes, edges"]
+    RL[("data/demo.rl<br/>relate-db 1.6.0")] --> EX["python -m edgewise.explorer_export<br/>schema, scopes, nodes, edges"]
     EX --> BU["explorer/public/demo.bundle.json<br/>100 KB, no vectors"]
     BU --> VB["vite build"]
-    WA["@relate/relate-wasm 1.5.0<br/>relate_bg.wasm"] --> VB
+    WA["@relate/relate-wasm 1.6.0<br/>relate_bg.wasm"] --> VB
     VB --> DIST["explorer/dist/<br/>static files for GitHub Pages"]
   end
   subgraph Browser["In the browser (no server, no keys)"]
@@ -104,6 +106,7 @@ Rules the port keeps:
 
 Known edges the parity data does not reach, kept here so they are not forgotten:
 
+- Relate 1.6.0 reads a quoted word that its analyzer cuts into several tokens (`アb`, `abアイ`) as an exact phrase; 1.5.0 refused the statement, and `find` then dropped the word and searched the others. The page keeps 1.5.0's behaviour, as the Python postings do (`region_index.query_stems`): before a keyword statement, the region index asks Relate how many tokens each word holds (one search in a fresh database of its own, kept per word) and raises 1.5.0's error, word for word, for a word of several (`region-index.ts`). `engine.test.ts` checks 21 words against what 1.5.0 did with them. A sweep on 2026-12-10 of 6,552 words (every 61st code point from U+00A0 to U+3134F, alone and between two Latin letters) gave the same answer as 1.5.0 for every word: 2,535 refused by 1.5.0, and exactly those read as several tokens.
 - The page catches every Relate error in keyword search per term; Python catches `ProgrammingError` only. Relate in WebAssembly reports all engine errors the same way, so the page cannot tell them apart.
 - JavaScript numbers have no int and float split. Values that are whole floats in Python (`1.0`) would print as `1` in a receipt body. No receipt body holds a float today (scores are not in receipts); if one ever does, the parity test fails on it.
 
@@ -173,6 +176,8 @@ Option A gives up the least on being Relate-native: the only parts not running o
 
 `npm run measure` serves `dist/` with gzip (level 6) and a ten-minute cache header, close to GitHub Pages, and loads the page in Chromium's new headless mode (Playwright 1.65.1), which draws WebGL with the machine's GPU as a visitor's browser does, with the browser cache off. Each row is the median of three cold loads, on this laptop (Apple M2, 16 GB, WebGL through ANGLE on Metal), on 2026-12-02. Network speeds are emulated by Chromium and apply to the workers' downloads too.
 
+The figures in this table and the two paragraphs after it are for relate-wasm 1.5.0; the 1.6.0 figures follow them.
+
 What a first visit downloads, gzipped: 2.87 MB in 11 requests. `relate_bg.wasm` is 2.67 MB of it (7.34 MB unpacked); the night sky's chunk 95 KB and its layout worker 6 KB, both asked for only after the page is ready; the three font files 67 KB; the demo bundle 18 KB (100 KB unpacked); the page, its script, the engine worker and the styles 30 KB.
 
 | Network | Page ready | wasm fetched and compiled | Store loaded into Relate | First walk (7 calls) | Sky drawn, after ready |
@@ -184,6 +189,18 @@ What a first visit downloads, gzipped: 2.87 MB in 11 requests. `relate_bg.wasm` 
 "Page ready" runs from navigation to the moment the engine answers its first call, measured from the test's side, so any work that holds the page's thread counts. The wasm column runs from the worker's start; the bundle downloads at the same time and is never the slower of the two. The first walk is pressed the moment the page is ready, before the sky is up; it never waits for the sky. "Sky drawn" is when the night sky is mounted in its slot: its chunk is fetched and its stars placed in a worker meanwhile. Mounting takes one task of about 300 ms on the page's thread, most of it the sky's WebGL programs being compiled. Once ready, every call takes a few milliseconds.
 
 The same page before the night sky, on the same browser: ready in 333 ms, 909 ms and 3.2 s, first walk (5 calls, a different first question) 115 to 124 ms, 2.77 MB in 9 requests. The sky adds 101 KB and no time to ready.
+
+On relate-wasm 1.6.0, measured with the same script on 2026-12-10 on a Linux x86-64 machine whose Chromium draws WebGL in software (SwiftShader), at a load average of 30 to 41. The times there are far above the laptop's, so only the two builds side by side mean anything: the 1.6.0 page of branch `w5-explorer`, then the 1.5.0 page of base `4ff223a` right after it, each the median of three cold loads.
+
+What a first visit downloads, gzipped: 3.68 MB in 12 requests on 1.6.0, against 2.90 MB in 12 requests on 1.5.0. `relate_bg.wasm` is 3.48 MB of it (9.51 MB unpacked), against 2.70 MB (7.34 MB unpacked); the other 11 requests are 198 KB on both. The page of 2026-12-02 made 11 requests; base `4ff223a` makes 12 on 1.5.0 as well, so the twelfth is not Relate's.
+
+| Network (1.6.0 / 1.5.0) | Page ready | wasm fetched and compiled | Store loaded into Relate | First walk (6 calls) | Sky drawn, after ready |
+|---|---|---|---|---|---|
+| local, no limit | 2,764 / 2,716 ms | 309 / 188 ms | 1,710 / 1,622 ms | 928 / 976 ms | 1,613 / 1,486 ms |
+| 50 Mbit/s, 20 ms round trip | 3,795 / 4,167 ms | 995 / 709 ms | 1,953 / 2,509 ms | 934 / 936 ms | 1,517 / 2,258 ms |
+| 9 Mbit/s, 85 ms round trip | 6,511 / 5,792 ms | 3,646 / 2,996 ms | 2,056 / 2,007 ms | 957 / 995 ms | 1,918 / 1,931 ms |
+
+The wasm takes 650 ms longer on the 9 Mbit/s line, about what its 780 KB more take at that speed (690 ms). The other differences go both ways and are within what a load of 30 to 40 moves.
 
 The page works the same at phone width (390 px, no sideways scroll), with reduced motion, and without WebGL 2 (the ledger fills the sky slot; the script checks this with WebGL 2 switched off). No console errors in any run. Screenshots go to `explorer/shots/` (not committed).
 
@@ -244,7 +261,7 @@ Screenshots of the ready page and the refused walk go to the `--shots` folder wi
 ## 10. Open questions for Mani
 
 1. Approve a GitHub Pages site for this page (static, invented data, no server, no keys). Recommended: yes. Until then the built folder runs from any static file server, for example `npm run preview` in `explorer/`.
-2. Meaning search in the page would need an embedding model in the browser (tens of MB for `bge-small` in ONNX). Recommended: not for the hackathon; keyword search plus recorded walks is enough, and it keeps the first load near 3 MB.
+2. Meaning search in the page would need an embedding model in the browser (tens of MB for `bge-small` in ONNX). Recommended: not for the hackathon; keyword search plus recorded walks is enough, and it keeps the first load under 4 MB.
 
 ## 11. Data contract: two agents, one Relate file
 

@@ -215,13 +215,13 @@ The same questions as plain Cypher, to run with Relate's own CLI, are in [docs/r
 
 World v2 is the bench's world and the demo's default: 3,949 nodes and 14,618 relationships in 15 types at seed 7, seven crew projects and the owner's private Leadership project (`LDR`), with crew tickets that link into it, so a boundary by project alone is not enough. Its scopes are in `scopes/v2/`: `qa`, `product` and `contractor` for the README's crew example, and one each for two of the AI clients in [docs/specs/one-memory-many-ais.md](specs/one-memory-many-ais.md). The local demo's two links use `bench/v2/scope-open.toml` and `bench/v2/scope-crew.toml`; the crew region holds 3,708 nodes.
 
-`edgewise demo` builds it on first use as `data/demo-v2.rl` (git-ignored; outside a checkout, in `~/.cache/edgewise/worlds`), and `edgewise demo generate --world v2` rebuilds it on demand. Both fail unless its graph digest matches the one in `data/demo-v2-graph/README.md`. The build leaves 119 to 127 MB; when the optional Relate 1.5.0 CLI is on the machine, `relate clone` compacts it to about 47 MB and the digest is checked again. The committed mirror `data/demo-v2-graph/` holds the same graph as one markdown file per node, to browse on GitHub. The 285-node world of the first bench is still there: `edgewise demo --world v1`.
+`edgewise demo` builds it on first use as `data/demo-v2.rl` (git-ignored; outside a checkout, in `~/.cache/edgewise/worlds`), and `edgewise demo generate --world v2` rebuilds it on demand. Both fail unless its graph digest matches the one in `data/demo-v2-graph/README.md`. The build leaves about 30 MB; when the optional Relate CLI is on the machine at the version of `relate-db` (1.6.0), `relate clone` compacts it to about 11 MB and the digest is checked again. A CLI of another version is not used: Relate 1.5.0 cannot read a store 1.6.0 has written ([src/edgewise/relate_cli.py](../src/edgewise/relate_cli.py)). The committed mirror `data/demo-v2-graph/` holds the same graph as one markdown file per node, to browse on GitHub. The 285-node world of the first bench is still there: `edgewise demo --world v1`.
 
 ## The browser explorer
 
-`explorer/` is the real Relate engine running in your browser: Relate's own WebAssembly build (`@relate/relate-wasm` 1.5.0) loads world v1 (285 nodes) into the tab, and protocol v2 runs against it there. There is no server and no key. Pick a scope and a question, and watch the walk; the link keeps both, for example `?scope=no-people&q=q16`, so a walk can be shared. URL parameters are the only input it reads from the address.
+`explorer/` is the real Relate engine running in your browser: Relate's own WebAssembly build (`@relate/relate-wasm` 1.6.0) loads world v1 (285 nodes) into the tab, and protocol v2 runs against it there. There is no server and no key. Pick a scope and a question, and watch the walk; the link keeps both, for example `?scope=no-people&q=q16`, so a walk can be shared. URL parameters are the only input it reads from the address.
 
-Its TypeScript engine is checked call for call against the Python walker: the parity replay compares 1,239 calls, text included, and fails on any difference (`cd explorer && npm ci && npm test`). A first visit downloads 2.87 MB (gzip) and is ready in 0.9 s on a 50 Mbit/s line ([measurements](specs/browser-explorer.md#9-browser-measurements)).
+Its TypeScript engine is checked call for call against the Python walker: the parity replay compares 1,239 calls, text included, and fails on any difference (`cd explorer && npm ci && npm test`). A first visit downloads about 3.7 MB (gzip). On 1.5.0 it downloaded 2.87 MB and was ready in 0.9 s on a 50 Mbit/s line on a laptop; the 1.6.0 page has not been timed on that laptop yet ([measurements](specs/browser-explorer.md#9-browser-measurements)).
 
 There is no hosted copy yet. Run it locally (Node 22.12 or newer):
 
@@ -247,7 +247,7 @@ Optional: only for the recipes, or to look inside a store; Edgewise runs without
 command -v relate >/dev/null || echo "No relate CLI. Get it with: curl -sSfL https://relatedb.ai/install.sh | bash (installs to ~/.local/bin)"
 ```
 
-Then, for example, `relate --read-only --database data/demo-v2.rl --markdown 'MATCH (n) RETURN count(n) AS nodes'`. (`edgewise bench install-relate` runs the same installer into `.bench-tools/` instead and checks that it is version 1.5.0.)
+Then, for example, `relate --read-only --database data/demo-v2.rl --markdown 'MATCH (n) RETURN count(n) AS nodes'`. (`edgewise bench install-relate` runs the same installer into `.bench-tools/` instead and checks that it is version 1.6.0, the version of `relate-db`. Open a store Edgewise built with a 1.6.0 CLI: 1.5.0 cannot read it.)
 
 ## Run the bench with your own key
 
@@ -255,7 +255,7 @@ It spends model credit. The command below runs bench v2's default arms (F, A, R,
 
 ```bash
 pip install -e ".[bench]"
-edgewise bench install-relate          # Relate 1.5.0's CLI, needed only by arm R, into .bench-tools/
+edgewise bench install-relate          # Relate 1.6.0's CLI, needed only by arm R, into .bench-tools/
 edgewise demo generate --world v2      # skip if edgewise demo has built it
 edgewise bench run-v2 --set my-pilot --env-file <file with ANTHROPIC_API_KEY=...>
 edgewise bench report-v2 bench/results/my-pilot

@@ -39,7 +39,7 @@ from ..store import Store
 from .arms import Arm, ToolOutcome, ToolSpec
 from .v2 import BASE_PROMPT
 
-RELATE_VERSION = "1.5.0"
+RELATE_VERSION = "1.6.0"  # the version relate-db is pinned to: a CLI reads only stores of its own format
 INSTALLER_URL = "https://relatedb.ai/install.sh"
 USER_AGENT = "edgewise-bench (install-relate)"
 DEFAULT_TOOLS = Path(".bench-tools")
@@ -121,7 +121,7 @@ def install(tools: Path = DEFAULT_TOOLS, *, fetch: Callable[[str], bytes] = _dow
 
 
 def locate(tools: Path = DEFAULT_TOOLS) -> RelateBinary:
-    """The installed binary, checked: it runs, it is version 1.5.0, and here is its SHA-256."""
+    """The installed binary, checked: it runs, it is ``RELATE_VERSION``, and here is its SHA-256."""
     path = binary_path(tools).resolve()
     if not path.is_file():
         raise RelateMissingError(f"No relate binary at {path}. Run: edgewise bench install-relate")

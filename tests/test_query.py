@@ -101,6 +101,8 @@ def test_every_template_reads_through_the_region() -> None:
             first=True,
         ),
         "edge_exists": query.edge_exists(np, "IN_PROJECT", "Ticket", "Project"),
+        "path_members": query.path_members(np),
+        "path_native": query.path_native(np, "Ticket", "Ticket", ["BLOCKS"], 4),
     }
     joins = {
         "region_rows": 1,
@@ -110,6 +112,8 @@ def test_every_template_reads_through_the_region() -> None:
         "goal_scores": 1,
         "path_level": 8,  # 2 labels by 2 directions, each branch checking both ends (below)
         "edge_exists": 2,
+        "path_members": 1,
+        "path_native": 2,  # both ends; every other node of a path is in $own, read by path_members
     }
     for name, cy in templates.items():
         assert "{id: $rid}" in cy, name
@@ -134,7 +138,6 @@ def test_every_template_reads_through_the_region() -> None:
         "hybrid_search": query.hybrid_search(
             np, [("Ticket", "title"), ("Decision", None)], [("Ticket", "key"), ("Ticket", "title")]
         ),
-        "combine_search": query.combine_search(np, "Decision", None, "text"),
     }
     for name, cy in searches.items():
         assert "SEARCH n IN (" in cy, name

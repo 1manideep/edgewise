@@ -1,12 +1,8 @@
 """Hybrid fusion inside Relate (docs/specs/regions-and-protocol-v2.md section 14).
 
-``find`` fuses keyword and meaning search by reciprocal rank. It can do that three ways, and all three
+``find`` fuses keyword and meaning search by reciprocal rank. It can do that two ways, and both
 must give the same ids in the same order with the same scores, to the last digit:
 
-* ``combine``: Relate's own ``SEARCH ... COMBINE (...) USING WRRF``, behind the hybrid-search preview.
-  No store turns that on (Relate is hiding it, and a hidden name in a store's relate.yaml fails the
-  open), so ``auto`` uses it only when ``RELATE_PREVIEW`` opts in; these tests opt in to keep it exact.
-  Exact for one meaning and one keyword source.
 * ``cypher``: one plain Cypher statement, ``CALL { ... UNION ALL ... }``, for every shape.
 * ``python``: one query per source and RRF in Python, as before; still the fallback.
 
@@ -37,13 +33,7 @@ from tests.conftest import DIMS, ROOT, SCOPES, STORE_SCOPES, build_store, test_s
 from tests.test_embed import _model_cached
 
 DEMO = ROOT / "data" / "demo.rl"
-PATHS = ("combine", "cypher", "python")
-
-
-@pytest.fixture
-def hybrid_preview(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Opt in to the hybrid-search preview at open, the only way the walker's combine path turns on."""
-    monkeypatch.setenv("RELATE_PREVIEW", "hybrid-search")
+PATHS = ("cypher", "python")
 
 
 # A region with a start: one project, its tickets and their decisions. It leaves out most of each
@@ -129,9 +119,8 @@ def _fused(ew: Edgewise, text: str, labels: list[str], how: str) -> list[tuple[s
 def _check_world(world: tuple[Path, Workspace, Schema], tmp: Path, seed: int) -> dict[str, int]:
     path, ws, schema = world
     queries = _queries(ws, schema, 12, seed)
-    counts = {"combine": 0, "cypher": 0, "nonempty": 0}
+    counts = {"cypher": 0, "nonempty": 0}
     for ew in _walkers(path, tmp):
-        assert ew._combine_on, "RELATE_PREVIEW turns the hybrid-search preview on"
         for labels in _label_sets(ew):
             for text in queries:
                 python = _fused(ew, text, labels, "python")
@@ -139,76 +128,28 @@ def _check_world(world: tuple[Path, Workspace, Schema], tmp: Path, seed: int) ->
                 assert cypher == python, (ew.scope.id, labels, text)  # ids, order and every digit
                 counts["cypher"] += 1
                 counts["nonempty"] += bool(python)
-                if ew._combine_cypher(ew._plan(text, labels)) is not None:
-                    assert _fused(ew, text, labels, "combine") == python, (ew.scope.id, labels, text)
-                    counts["combine"] += 1
                 assert all(node_id in ew.members for node_id, _ in python)
     return counts
 
 
-def test_three_fusions_agree_to_the_digit_on_the_demo_world(
-    demo_world: tuple[Path, Workspace, Schema], tmp_path: Path, hybrid_preview: None
+def test_both_fusions_agree_to_the_digit_on_the_demo_world(
+    demo_world: tuple[Path, Workspace, Schema], tmp_path: Path
 ) -> None:
     counts = _check_world(demo_world, tmp_path, seed=1)
     assert counts["nonempty"] > 0.9 * counts["cypher"]
-    # Decision alone under open, no-people and one-project; Project alone under project-only, too.
-    assert counts["combine"] >= 3 * 36
 
 
-def test_three_fusions_agree_to_the_digit_on_world_v2(
-    v2_world: tuple[Path, Workspace, Schema], tmp_path: Path, hybrid_preview: None
+def test_both_fusions_agree_to_the_digit_on_world_v2(
+    v2_world: tuple[Path, Workspace, Schema], tmp_path: Path
 ) -> None:
     counts = _check_world(v2_world, tmp_path, seed=2)
     assert counts["nonempty"] > 0.9 * counts["cypher"]
-    assert counts["combine"] >= 3 * 36
 
 
-def test_combine_watch_a_join_outside_does_not_narrow_its_sources(
-    demo_world: tuple[Path, Workspace, Schema], tmp_path: Path, hybrid_preview: None
-) -> None:
-    """Section 14's evidence, kept as a watch on Relate. Joined outside only, COMBINE ranks each source
-    over the whole label and cuts the fused list to the region afterwards, so members are ranked among
-    nodes the agent cannot see. This is one reason ``find`` never searches the store: it runs COMBINE on
-    the region index, which holds members only. The day a Relate upgrade narrows the sources first, this
-    fails, and section 14 should say so."""
-    path, ws, schema = demo_world
-    (tmp_path / "one-project.toml").write_text(ONE_PROJECT)
-    home = Home(tmp_path / "home")
-    scope_path = tmp_path / "one-project.toml"
-    grant = grant_for_store(home, path, agent="watch", scope_path=scope_path, ttl_seconds=600)
-    sources = "VECTOR INDEX vec_Decision FOR $v LIMIT $k, FULLTEXT INDEX ft_Decision_text FOR $q LIMIT $k"
-    fuse = (
-        f"SEARCH n IN (COMBINE ({sources}) USING WRRF WITH CONSTANT $c) "
-        "SCORE AS score RETURN n._id AS id, score ORDER BY score DESC, id"
-    )
-    checked = narrowed_differs = 0
-    with Edgewise.open(path, grant=grant, home=home) as ew:
-        for text in _queries(ws, schema, 12, seed=5):
-            plan = ew._plan(text, ["Decision"])
-            if not plan.keyword:
-                continue
-            params = {
-                "rid": ew.region.id,
-                "v": plan.vector,
-                "q": query.keyword_query(plan.terms),
-                "k": MIN_DEPTH,
-                "c": RRF_K,
-            }
-            # Run on the store directly, as the walker never does, to watch Relate's own behaviour.
-            joined = ew.store.run(f"MATCH {query.member('n', 'Decision')} {fuse}", params)
-            whole = ew.store.run(f"MATCH (n:Decision) {fuse}", params)
-            assert joined == [row for row in whole if row["id"] in ew.members], text
-            narrowed = _fused(ew, text, ["Decision"], "combine")
-            narrowed_differs += [(row["id"], row["score"]) for row in joined] != narrowed
-            checked += 1
-    assert checked >= 24
-    assert narrowed_differs > checked / 2
-
-
-def test_combine_on_the_region_index_never_meets_an_outsider(tmp_path: Path, hybrid_preview: None) -> None:
-    """COMBINE runs on the region index, so no source needs a filter, and where the region holds the
-    label whole it scores exactly as the same statement on the store. A decision added after the region
-    was written stays outside it until a refresh. It copies a member, so on the store it ranks right
+def test_the_cypher_fusion_on_the_region_index_never_meets_an_outsider(tmp_path: Path) -> None:
+    """The fusion statement runs on the region index, so no source needs a filter, and where the region
+    holds the label whole it scores exactly as the same statement on the store. A decision added after the
+    region was written stays outside it until a refresh. It copies a member, so on the store it ranks right
     behind that member in both sources and every member below it drops a rank; in what find returns,
     nothing moves."""
     path = _world(tmp_path / "demo.rl", build_workspace(7), test_schema(), "demo-seed-7")
@@ -221,36 +162,36 @@ def test_combine_on_the_region_index_never_meets_an_outsider(tmp_path: Path, hyb
     def fusions() -> tuple[list[tuple[str, float]], list[tuple[str, float]], list[tuple[str, float]]]:
         with Edgewise.open(path, grant=grant, home=home) as ew:
             plan = ew._plan(text, ["Decision"])
-            cypher = ew._combine_cypher(plan)
-            assert cypher is not None
-            assert "COLLECT" not in cypher
+            assert plan.meaning
+            assert plan.keyword
+            cypher = query.hybrid_search(ew.scope, plan.meaning, plan.keyword)
             assert "$rid" not in cypher
             params = {"v": plan.vector, "q": query.keyword_query(plan.terms), "k": MIN_DEPTH, "c": RRF_K}
             # The same statement on the store, as the walker never runs it: every Decision it holds.
             on_store = [(str(r["id"]), r["score"]) for r in ew.store.run(cypher, params)]
-            combine, python = (_fused(ew, text, ["Decision"], how) for how in ("combine", "python"))
-            return combine, python, on_store
+            fused, python = (_fused(ew, text, ["Decision"], how) for how in ("cypher", "python"))
+            return fused, python, on_store
 
-    combine, python, on_store = fusions()
-    assert combine == python == on_store  # the region holds every Decision, so the store agrees
+    fused, python, on_store = fusions()
+    assert fused == python == on_store  # the region holds every Decision, so the store agrees
     with Store.open(path, read_only=False) as st:
         later = ({"id": "D-later", "text": text}, {"_embedding": list(first["v"].values)})
         st.add_copies("Decision", [later])
     after, python_after, on_store_after = fusions()
-    assert after == python_after == combine
+    assert after == python_after == fused
     assert "Decision:D-later" in dict(on_store_after)
     assert on_store_after != on_store
 
 
 def test_what_an_agent_reads_is_the_same_whichever_way_find_fuses(
-    demo_world: tuple[Path, Workspace, Schema], tmp_path: Path, hybrid_preview: None
+    demo_world: tuple[Path, Workspace, Schema], tmp_path: Path
 ) -> None:
     path, ws, schema = demo_world
     for ew in _walkers(path, tmp_path):
         for text in _queries(ws, schema, 4, seed=3):
             for labels in (None, ["Decision"] if "Decision" in ew.scope.labels else None):
                 texts = []
-                for how in PATHS if labels == ["Decision"] else PATHS[1:]:
+                for how in PATHS:
                     ew.fusion = how
                     texts.append(
                         re.sub(r"session [0-9a-f]{8}", "session S", render(ew.find(text, labels=labels)))
@@ -263,9 +204,7 @@ def test_what_an_agent_reads_is_the_same_whichever_way_find_fuses(
 
 @pytest.mark.model
 @pytest.mark.skipif(not (_model_cached() and DEMO.exists()), reason="needs data/demo.rl and the local model")
-def test_the_committed_demo_store_fuses_the_same_in_relate_and_in_python(
-    tmp_path: Path, hybrid_preview: None
-) -> None:
+def test_the_committed_demo_store_fuses_the_same_in_relate_and_in_python(tmp_path: Path) -> None:
     """With the real model's vectors: the committed store, read only, under each of its scopes."""
     ws, schema = build_workspace(7), Schema.load(ROOT / "edgewise.schema.toml")
     home = Home(tmp_path / "home")
@@ -276,8 +215,6 @@ def test_the_committed_demo_store_fuses_the_same_in_relate_and_in_python(
                 for text in _queries(ws, schema, 6, seed=4):
                     python = _fused(ew, text, labels, "python")
                     assert _fused(ew, text, labels, "cypher") == python, (name, labels, text)
-                    if ew._combine_cypher(ew._plan(text, labels)) is not None:
-                        assert _fused(ew, text, labels, "combine") == python, (name, labels, text)
 
 
 # Hidden properties never shape a rank ------------------------------------------------------------------
@@ -326,7 +263,7 @@ def test_a_hidden_property_never_shapes_a_rank(store_path: Path, tmp_path: Path)
         assert plan.keyword == (("Project", "name"), ("Ticket", "key"), ("Ticket", "title"))
 
 
-# What the fusion rests on in Relate 1.5.0 ----------------------------------------------------------------
+# What the fusion rests on in Relate 1.6.0 ----------------------------------------------------------------
 
 
 def _tie_store(path: Path) -> relate.Connection:
@@ -348,7 +285,7 @@ def _tie_store(path: Path) -> relate.Connection:
         "OPTIONS {indexConfig: {`vector.dimensions`: 3, `vector.similarity_function`: 'cosine'}}"
     )
     db.close()
-    return relate.connect(str(path), read_only=True, preview="hybrid-search")
+    return relate.connect(str(path), read_only=True)
 
 
 def test_relate_breaks_score_ties_by_internal_id_and_edgewise_by_id(tmp_path: Path) -> None:
@@ -362,26 +299,16 @@ def test_relate_breaks_score_ties_by_internal_id_and_edgewise_by_id(tmp_path: Pa
     made = ["T:9", "T:10", "T:2", "T:30", "T:1"]  # the tied four in creation order, then the weaker one
     assert [r["id"] for r in db.execute(keyword, p)] == made
     assert [r["id"] for r in db.execute(meaning, p)] == made
-    combine = (
-        "MATCH (n:T) SEARCH n IN (COMBINE (VECTOR INDEX vec_T FOR $v LIMIT 9, "
-        "FULLTEXT INDEX ft_T_title FOR $q LIMIT 9) USING WRRF WITH CONSTANT 60) "
-        "SCORE AS s RETURN n._id AS id, s"
-    )
-    fused = [(r["id"], r["s"]) for r in db.execute(combine, p)]
-    assert fused == [(k, 2 / (61 + i)) for i, k in enumerate(made)]
     # Edgewise ranks the same ties by id, as a string: T:10, T:2, T:30, T:9.
     by_id = [*sorted(made[:4]), "T:1"]
     assert [k for k, _ in rrf([by_id, by_id])] == by_id
     db.close()
 
 
-def test_no_store_turns_a_preview_on_so_find_fuses_without_one(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Relate is hiding the hybrid-search preview (ADR-0756), and a hidden name in a store's own
-    relate.yaml fails the open closed. So a store carries a config that names no preview, ``find`` fuses
-    with the plain Cypher statement, and COMBINE runs only when the open opts in."""
-    monkeypatch.delenv("RELATE_PREVIEW", raising=False)
+def test_a_store_names_no_preview_and_find_fuses_in_one_cypher_statement(tmp_path: Path) -> None:
+    """A store carries a config that names no preview feature, so no name Relate later drops can fail
+    its open. Relate 1.6.0 removed ``SEARCH ... COMBINE`` and the hybrid-search preview, and ``find``
+    fuses with the plain Cypher statement."""
     assert STORE_CONFIG == "version: 1\n"
     built = build_store(tmp_path / "s.rl")
     assert sorted(os.listdir(tmp_path)) == ["s.rl"]  # the config travels inside the file, or nothing does
@@ -389,34 +316,18 @@ def test_no_store_turns_a_preview_on_so_find_fuses_without_one(
         "MATCH (n:Decision) SEARCH n IN (COMBINE (VECTOR INDEX vec_Decision FOR $v LIMIT 3, "
         "FULLTEXT INDEX ft_Decision_text FOR $q LIMIT 3) USING WRRF) SCORE AS s RETURN n._id"
     )
-    params = {"v": [0.0] * DIMS, "q": '"queue"'}
-    with Store.open(built) as store:
-        assert store.preview_features() == frozenset()
-        with pytest.raises(relate.OperationalError, match="preview feature 'hybrid-search' is not enabled"):
-            store.run(combine, params)
+    with (
+        Store.open(built) as store,
+        pytest.raises(relate.OperationalError, match="the `COMBINE` search source is not supported"),
+    ):
+        store.run(combine, {"v": [0.0] * DIMS, "q": '"queue"'})
+    with pytest.raises(relate.OperationalError, match="unknown preview feature 'hybrid-search'"):
+        relate.connect(":memory:", preview="hybrid-search")
     home = Home(tmp_path / "home")
     grant = grant_for_store(home, built, agent="a", scope_path=SCOPES / "open.toml", ttl_seconds=600)
     with Edgewise.open(built, grant=grant, home=home) as ew:
-        assert not ew._combine_on
-        plain = ew.find("queue decision", labels=["Decision"])
+        assert ew.find("queue decision", labels=["Decision"]).nodes
         assert ew.fused_by == "cypher"
-    # Opting in at open is still possible, and then the same search fuses by COMBINE, to the same result.
-    monkeypatch.setenv("RELATE_PREVIEW", "hybrid-search")
-    with Store.open(built) as store:
-        assert store.preview_features() == {"hybrid-search"}
-        settings = store.run(
-            "SHOW SETTINGS YIELD name, description WHERE name STARTS WITH 'relate.preview' "
-            "RETURN name, description"
-        )
-        why = "The preview feature opt-in resolved at open; enabled by RELATE_PREVIEW."
-        assert settings == [{"name": "relate.preview.hybrid-search", "description": why}]
-        assert store.run(combine, params)
-    with Edgewise.open(built, grant=grant, home=home) as ew:
-        assert ew._combine_on
-        opted = ew.find("queue decision", labels=["Decision"])
-        assert ew.fused_by == "combine"
-    same = [re.sub(r"session [0-9a-f]{8}", "session S", render(r)) for r in (plain, opted)]
-    assert same[0] == same[1]
 
 
 def test_find_falls_back_to_python_when_relate_cannot_run_the_statement(
@@ -427,8 +338,8 @@ def test_find_falls_back_to_python_when_relate_cannot_run_the_statement(
     with Edgewise.open(store_path, grant=grant, home=home) as ew:
         ew.find("export", labels=["Commit"])
         assert ew.fused_by == "cypher"
-        # A quoted phrase is a syntax error in Relate's full-text grammar; one statement cannot keep the
-        # terms that parse, so Python does, term by term.
+        # A quoted word the analyzer reads as several is refused (``phrase_gate``), as Relate 1.5.0 did;
+        # one statement cannot keep the terms that pass, so Python does, term by term.
         monkeypatch.setattr(query, "keyword_terms", lambda _text: ["two words", "timeout"])
         assert [n.id for n in ew.find("anything", labels=["Commit"], k=1).nodes] == ["Commit:a1b2c3d"]
         assert ew.fused_by == "python"

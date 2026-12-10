@@ -18,14 +18,16 @@ import {
   sorted,
 } from "../src/engine/py.ts";
 import { GENESIS_HASH, ReceiptLog, UNSIGNED } from "../src/engine/receipts.ts";
-import { loadBundle, RelateError, RelateWasm, type Bundle } from "../src/engine/relate.ts";
+import * as query from "../src/engine/query.ts";
+import { RegionIndex, tokens } from "../src/engine/region-index.ts";
+import { fulltextIndexDdl, loadBundle, RelateError, RelateWasm, type Bundle } from "../src/engine/relate.ts";
 import { sha256Hex } from "../src/engine/sha256.ts";
 import { ensure, membersDigest, openRegion, RegionError } from "../src/engine/regions.ts";
 import { clean, render } from "../src/engine/render.ts";
 import { Schema } from "../src/engine/schema.ts";
 import { compileScope, type Direction, type ScopeJson } from "../src/engine/scope.ts";
 import { escapeId } from "../src/engine/visible.ts";
-import { citedId, cutNote, EdgewiseError, namedTypes, pyRound, rrf, stem, Walker } from "../src/engine/walker.ts";
+import { citedId, cutNote, EdgewiseError, namedTypes, NOTHING_MATCHED, pyRound, rrf, stem, Walker } from "../src/engine/walker.ts";
 import { demoBundle, demoEngine, pythonParity, relateDb } from "./helpers.ts";
 
 interface PythonCases {
@@ -400,5 +402,116 @@ describe("ranking reads the region alone", () => {
     assert.match(seen[1] ?? "", /Commit:c3[^\n]*\n[^\n]*Commit:c1[^\n]*\n[^\n]*Commit:c2/);
     assert.deepEqual(onStore(plain.db, plain.walker.scope.regionId), ["Commit:c3", "Commit:c1", "Commit:c2"]);
     assert.deepEqual(onStore(loaded.db, loaded.walker.scope.regionId), ["Commit:c2", "Commit:c3", "Commit:c1"]);
+  });
+});
+
+describe("a quoted word the analyzer reads as several tokens", () => {
+  // Relate 1.5.0 refused such a word; Relate 1.6.0 searches it as a phrase. The page keeps 1.5.0's
+  // reading (region-index.ts), as the Python engine's postings do. Each word with what Relate 1.5.0 did
+  // with it, quoted, under the english analyzer: "refused" when it failed the statement with "a literal
+  // term the analyzer reads as several is a phrase, which is not supported".
+  const WORDS: [string, "refused" | "one" | "none"][] = [
+    ["ab", "one"],
+    ["zq", "one"],
+    ["e2e", "one"],
+    ["ab_cd", "one"],
+    ["café", "one"],
+    ["αβγ", "one"],
+    ["한국어", "one"],
+    ["ab²cd", "one"],
+    ["the中", "one"],
+    ["中the", "one"],
+    ["theアthe", "one"],
+    ["the", "none"],
+    ["アb", "refused"],
+    ["abアイ", "refused"],
+    ["abアab", "refused"],
+    ["a中b", "refused"],
+    ["x中", "refused"],
+    ["中文", "refused"],
+    ["日本語", "refused"],
+    ["ひらがな", "refused"],
+    ["i̇stanbul", "refused"],
+  ];
+  const ERROR = (word: string): string =>
+    `syntax error: Invalid fulltext query term '${word}': a literal term the analyzer reads as several is a phrase, which is not supported`;
+  const near: ScopeJson = {
+    id: "near",
+    description: "",
+    labels: ["Project", "Ticket", "Commit"],
+    relationships: { IN_PROJECT: "in", FIXES: "in" },
+    properties: {},
+    limits: { max_hops_per_session: 8, max_items_per_session: 25, max_chars_per_session: 12000, max_items_per_call: 10 },
+    region: { start: ["Project:IN"], depth: 2 },
+  };
+  const messages = ["falcon アb release", "falcon export", "abアイ falcon"];
+
+  function store(): { db: RelateWasm; walker: Walker } {
+    const demo = demoBundle();
+    const db = new RelateWasm(relateDb());
+    const commits = messages.map((message, i) => ({ _id: `Commit:c${i + 1}`, sha: `c${i + 1}`, message }));
+    loadBundle(db, {
+      ...demo,
+      scopes: [],
+      questions: [],
+      nodes: {
+        Project: [{ _id: "Project:IN", key: "IN", name: "In" }],
+        Ticket: [{ _id: "Ticket:IN-1", key: "IN-1", title: "t" }],
+        Commit: commits,
+      },
+      edges: {
+        IN_PROJECT: [["Ticket:IN-1", "Project:IN"]],
+        FIXES: commits.map((c): [string, string] => [c._id, "Ticket:IN-1"]),
+      },
+    });
+    const schema = new Schema(demo.schema);
+    const walker = new Walker(db, schema, { agent: "w", scope: compileScope(near, schema), store_id: demo.store.store_id });
+    return { db, walker };
+  }
+
+  test("each word reads as Relate 1.5.0 read it: several tokens exactly where it refused", () => {
+    const open = (): RelateWasm => new RelateWasm(relateDb());
+    for (const [word, want] of WORDS) {
+      assert.equal(tokens(open, "english", word), want === "refused" ? "several" : want, word);
+    }
+  });
+
+  test("Relate 1.6.0 itself answers such a word, as a phrase", () => {
+    const db = new RelateWasm(relateDb());
+    db.run("CREATE (n:T {t: 'falcon アb release'})");
+    db.run(fulltextIndexDdl("T", "t", "english"));
+    const rows = db.run("MATCH (n:T) SEARCH n IN (FULLTEXT INDEX ft_T_t FOR $q LIMIT 5) SCORE AS s RETURN n.t AS t", {
+      q: '"アb"',
+    });
+    assert.deepEqual(rows, [{ t: "falcon アb release" }]);
+  });
+
+  test("the region index refuses it with 1.5.0's error, naming the first such word, and answers the rest", () => {
+    const { db } = store();
+    const schema = new Schema(demoBundle().schema);
+    const scope = compileScope(near, schema);
+    const index = new RegionIndex(
+      () => db.fresh(),
+      scope,
+      () => messages.map((message, i) => ({ id: `Commit:c${i + 1}`, props: { sha: `c${i + 1}`, message } })),
+      "english",
+    );
+    assert.throws(() => index.keyword("Commit", "message", ["falcon", "abアイ", "アb"], 10), new RelateError(ERROR("abアイ")));
+    assert.throws(() => index.keyword("Commit", "message", ["アb"], 1), new RelateError(ERROR("アb")));
+    const rows = index.keyword("Commit", "message", ["falcon", "release"], 10);
+    const direct = index.run(["Commit"], query.fulltextSearch(scope, "Commit", "message"), { q: '"falcon" "release"', k: 10 });
+    assert.deepEqual(rows, direct);
+    assert.deepEqual(
+      rows.map((r) => r.id),
+      ["Commit:c1", "Commit:c2", "Commit:c3"],
+    );
+  });
+
+  test("find drops the word and searches the others, as under Relate 1.5.0", () => {
+    const read = (text: string): string => render(store().walker.find(text, { labels: ["Commit"], k: 3 })).replace(/session [0-9a-f]{8}/g, "session S");
+    assert.equal(read("falcon アb"), read("falcon"));
+    assert.equal(read("アb abアイ"), read("nothingatall"));
+    assert.ok(read("アb abアイ").includes(NOTHING_MATCHED), read("アb abアイ"));
+    assert.ok(read("falcon アb").includes("Commit:c1"), read("falcon アb"));
   });
 });

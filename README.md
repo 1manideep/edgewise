@@ -102,25 +102,27 @@ flowchart LR
   G --> L[(Audit log<br/>hash-chained, one line per call)]
 ```
 
-**What Relate runs.** Relate stores the graph, computes each region in Cypher and stores it, joins every read to the region, and runs vector search and rank fusion over the region's members only. Agents never write Cypher: every tool is a template, and what an agent types is only a parameter. Edgewise's code checks the grant and plans the brief.
+**What Relate runs.** Relate stores the graph, computes each region in Cypher and stores it, joins every read to the region, and runs meaning search, keyword search, rank fusion and shortest paths over the region's members only. Agents never write Cypher: every tool is a template, and what an agent types is only a parameter. Edgewise's code checks the grant and plans the brief.
 
 The Relate features it uses:
 
 - **Constraints:** node ids are unique ([store.py](src/edgewise/store.py)).
-- **Full-text and vector indexes:** the `english` analyzer, and vectors from `BAAI/bge-small-en-v1.5`, embedded on your machine ([edgewise.schema.toml](edgewise.schema.toml)).
-- **Hybrid search:** meaning search on a vector index and keyword search, fused by rank in one plain Cypher statement on the region's own index. With Relate's `hybrid-search` preview on, `COMBINE` gives the same ranks ([both ways](docs/relate.md#hybrid-search-with-and-without-the-preview-flag)).
+- **Full-text and vector indexes:** the `english` analyzer, with Relate 1.6.0's posting lists, and vectors from `BAAI/bge-small-en-v1.5`, embedded on your machine and searched exactly (quantization off) ([edgewise.schema.toml](edgewise.schema.toml)).
+- **Hybrid search:** meaning search on a vector index and keyword search, fused by rank in one plain Cypher statement on the region's own index ([how](docs/relate.md#hybrid-search-in-one-cypher-statement)).
+- **Shortest paths:** `path` runs Relate's own `ALL SHORTEST`, with the region as a relationship predicate ([how](docs/relate.md#shortest-paths-inside-the-region)).
+- **Regions:** each region is walked inside Relate, in one statement: `ALL SHORTEST` where it gives the same members, otherwise a `reduce` over the levels, with every row checked as a level would check it ([how](docs/relate.md#regions-walked-by-relate-where-it-is-exact)).
 - **Transactions:** an import commits in pieces under a 64 MiB budget; a region write is all or nothing.
 - **Read-only opens** for every agent-facing read, and **in-memory databases** for each region's index.
-- **WebAssembly:** the browser explorer runs the same queries on `@relate/relate-wasm` 1.5.0.
+- **WebAssembly:** the browser explorer runs the same queries on `@relate/relate-wasm` 1.6.0.
 - **MCP:** Relate's own server (`relate serve --mcp stdio --read-only --safe`) is the bench's baseline.
 - **The CLI:** every owner question as plain Cypher you can run yourself ([docs/relate-recipes.md](docs/relate-recipes.md)).
 
-**Every search sees only the region.** A label's first search copies its members into the region index, with only the fields the grant allows. The search then runs there: meaning search on the vector index, and keyword hits from Edgewise's own postings of the region's words (`$kw`), fused by rank in one statement:
+**Every search sees only the region.** A label's first search copies its members into the region index, with only the fields the grant allows. The search then runs there: meaning search on the vector index and keyword search on the full-text index, fused by rank in one statement:
 
 ```cypher
 MATCH (:EwRegion {id: $rid})-[:SEES]->(n:Ticket) RETURN n._id AS id, n {.key, .title, ._emb_title} AS props
 CALL { MATCH (n:Ticket) SEARCH n IN (VECTOR INDEX vec_Ticket_title FOR $v LIMIT $k) SCORE AS s RETURN 0 AS kind, n._id AS id, s
-       UNION ALL UNWIND $kw AS r RETURN 1 AS kind, r.id AS id, r.s AS s }
+       UNION ALL MATCH (n:Ticket) SEARCH n IN (FULLTEXT INDEX ft_Ticket_title FOR $q LIMIT $k) SCORE AS s RETURN 1 AS kind, n._id AS id, s }
 WITH kind, id, max(s) AS best ORDER BY kind, best DESC, id
 WITH kind, collect(id) AS ids UNWIND range(0, size(ids) - 1) AS i
 WITH ids[i] AS id, 1.0 / ($c + i + 1) AS part
@@ -131,7 +133,7 @@ A search over the whole store, joined to the region afterwards, would rank membe
 
 **One limit found and fixed upstream.** Past 65,536 ids, `WHERE n._id IN $ids` stops using its index and 0.06 s becomes 8 s on Relate 1.6.0. The cause and a fix were filed as [relate#1518](https://github.com/relatedb/relate/issues/1518), and Relate merged a fix the same day in [relate#1525](https://github.com/relatedb/relate/pull/1525). It is not in Relate 1.6.0, so until a release ships it, Edgewise sends long id lists in pieces of 2,000 ([idlist.py](src/edgewise/idlist.py)).
 
-**Tested on Relate 1.6.0 on Dec 9.** Edgewise built two things around Relate 1.5.0, its own keyword postings and a level-by-level path search, and Relate 1.6.0 now does both natively. Credit to the Relate team. Under 1.6.0, all 120 briefs on world v2 are byte-identical to 1.5.0's. Three things differ, so Edgewise pins 1.5.0: the `hybrid-search` preview and `COMBINE` are gone, vector search is approximate by default, and a read-write open moves a store to a format 1.5.0 cannot read ([every check](docs/relate.md#tested-on-relate-160)).
+**Relate 1.6.0, used natively.** Edgewise built two things around Relate 1.5.0, its own keyword postings and a level-by-level path search. Relate 1.6.0 does both natively, and Edgewise now uses them. Keyword search runs on Relate's own full-text index, which keeps posting lists ([relate#1286](https://github.com/relatedb/relate/pull/1286), [relate#1304](https://github.com/relatedb/relate/pull/1304)); it returned the same rows as Edgewise's postings in 720 of 720 searches. `path` runs Relate's own `ALL SHORTEST` with the region as a relationship predicate ([relate#1270](https://github.com/relatedb/relate/pull/1270), [relate#1316](https://github.com/relatedb/relate/pull/1316)); its output was byte-identical to the level-by-level search in 633 of 633 calls, and no row left the region. Credit to the Relate team for posting lists and relationship predicates in shortest paths. With both in use and every region walked inside Relate, every brief stayed byte-identical to 1.5.0's: all 120 on world v2, and all 320 on Relate's own repository, 80 DEV questions under each of 4 roles ([the proofs](bench/results/relate-1.6-proofs-2026-12-10/summary.md)). Every vector index turns quantization off, so vector search stays exact, and a quoted word the analyzer cuts into several tokens is read as 1.5.0 read it ([how each was proved](docs/relate.md#edgewise-on-relate-160)).
 
 **Next to Relate's own MCP server.** Its `--read-only` and `--safe` flags stop writes, but the server has one view for every client; per-agent access control is an open request ([relate#860](https://github.com/relatedb/relate/issues/860)). Serving one region of a store over MCP was proposed in [relate#1688](https://github.com/relatedb/relate/issues/1688) and in [a comment on #860](https://github.com/relatedb/relate/issues/860#issuecomment-7593236676). Edgewise is that view, on the same file. Keyword scores, shortest paths and Neo4j's access controls: [docs/relate.md](docs/relate.md).
 
@@ -203,7 +205,7 @@ Edgewise demo, world v2: 3,949 nodes, seven crew projects and the owner's privat
 
 `/mcp/scoped` reads the crew's region, `/mcp/open` the whole graph. On a 16-core Debian VM at load 2 to 5, the last three lines reached that banner in 21.5 s to 22.4 s, with the 47 MB file served from the same machine: add the clone, the time your connection takes for 47 MB and, without a Python 3.13, uv's download of one ([the runs](bench/results/install-timing-2026-12-10/download/README.md)).
 
-Without `--download`, `edgewise demo` builds the graph on your machine. The file is 119 to 127 MB; it is 47 MB only when a Relate 1.5.0 CLI is there to compact it with `relate clone`, and `pip install` does not bring one: run `edgewise bench install-relate` first (it puts one in `.bench-tools`), or put `relate` 1.5.0 on your PATH. From a fresh clone to both MCP links answering, that took 1 min 08 s on an Apple M2 laptop, and 62.4 s at load 13 and 97.5 s at load 21 on the 16-core Debian VM; it is slower on a busy machine ([every phase](docs/setup.md#how-long-the-first-run-takes), [the Debian runs](docs/judge-path.md#dec-9-debian-13-python-311-and-313-uv-pip-and-uvx)). On the laptop, later starts took about 5 s. With pip: Python 3.11 to 3.14, `python3 -m venv .venv && source .venv/bin/activate && pip install -e .`, then `edgewise demo --download`.
+Without `--download`, `edgewise demo` builds the graph on your machine (about 30 MB, or 11 MB when a Relate 1.6.0 CLI, the version of `relate-db`, is there to compact it with `relate clone`). `pip install` does not bring one: run `edgewise bench install-relate` first (it puts one in `.bench-tools`), or put `relate` 1.6.0 on your PATH. From a fresh clone to both MCP links answering, that took 1 min 08 s on an Apple M2 laptop, and 62.4 s at load 13 and 97.5 s at load 21 on the 16-core Debian VM; it is slower on a busy machine ([every phase](docs/setup.md#how-long-the-first-run-takes), [the Debian runs](docs/judge-path.md#dec-9-debian-13-python-311-and-313-uv-pip-and-uvx)). On the laptop, later starts took about 5 s. With pip: Python 3.11 to 3.14, `python3 -m venv .venv && source .venv/bin/activate && pip install -e .`, then `edgewise demo --download`.
 
 ### 2. Your own repository
 
@@ -291,7 +293,7 @@ Only the bench calls a model, and it spends credit. The provider is Anthropic an
 ```bash
 cp .env.example .env                      # then put your key after ANTHROPIC_API_KEY=
 uv pip install -e ".[bench]"
-edgewise bench install-relate             # Relate 1.5.0's CLI, for the Relate MCP baseline
+edgewise bench install-relate             # Relate 1.6.0's CLI, for the Relate MCP baseline
 edgewise bench run-v2 --set my-pilot      # the 30 dev questions, 1 run of each default arm (F,A,R,E,B); --arms P,E,A,R runs the four in Results
 edgewise bench report-v2 bench/results/my-pilot
 ```
@@ -320,11 +322,11 @@ Without a token GitHub allows 60 API calls an hour; the build spends at most 50.
 
 | Path | What it holds | Size | Where it comes from |
 |---|---|---|---|
-| `data/demo-v2.rl` | World v2, the demo's and the bench's store: the graph, its indexes and every region | 47 MB downloaded; built, 119 to 127 MB, or 47 MB when a Relate 1.5.0 CLI compacted it | Downloaded by your first `edgewise demo --download`, or built by `edgewise demo`; refused unless its graph digest is `sha256:fb42acb1…` ([data/demo-v2-graph/README.md](data/demo-v2-graph/README.md)); git-ignored |
-| [`demo-v2.rl`, release asset](https://github.com/1manideep/edgewise/releases/tag/demo-data-v2) | The same store, prebuilt, for the site | 119,414,784 bytes, SHA-256 `0d7087f4cc5e50c58f0ef45bbd4b62df787a23250a0a400969d75dd2defb65ca` | The GitHub release `demo-data-v2` |
-| [`demo-v2-compact.rl`, release asset](https://github.com/1manideep/edgewise/releases/tag/demo-data-v2) | The same store, prebuilt and compacted with `relate clone`, for `edgewise demo --download` | 46,772,224 bytes, SHA-256 `e6b39e211cbd1851d2f998b7c8dd593c0a96f8b98654b14568114e77f8b616a8` | The GitHub release `demo-data-v2`; both numbers are pinned in [download.py](src/edgewise/demo/download.py) |
+| `data/demo-v2.rl` | World v2, the demo's and the bench's store: the graph, its indexes and every region | 47 MB downloaded; built, about 30 MB, or 11 MB when a Relate 1.6.0 CLI compacted it | Downloaded by your first `edgewise demo --download`, or built by `edgewise demo`; refused unless its graph digest is `sha256:fb42acb1…` ([data/demo-v2-graph/README.md](data/demo-v2-graph/README.md)); git-ignored |
+| [`demo-v2.rl`, release asset](https://github.com/1manideep/edgewise/releases/tag/demo-data-v2-relate16) | The same store, prebuilt by Relate 1.6.0 and compacted, for the site | 11,309,056 bytes, SHA-256 `d4b598d8c67e9bc03bac0cbe8e6838d22b89179544e18b1f5022458321605f27` | The GitHub release `demo-data-v2-relate16` |
+| [`demo-v2-compact.rl`, release asset](https://github.com/1manideep/edgewise/releases/tag/demo-data-v2) | The same store, built and compacted by Relate 1.5.0, for `edgewise demo --download` | 46,772,224 bytes, SHA-256 `e6b39e211cbd1851d2f998b7c8dd593c0a96f8b98654b14568114e77f8b616a8` | The GitHub release `demo-data-v2`; both numbers are pinned in [download.py](src/edgewise/demo/download.py) |
 | `data/demo-v2-graph/` | World v2 as Markdown, one file per node, readable on GitHub | 4.7 MB, 3,950 files | In the repository; the build is checked against its digest |
-| `data/demo.rl` | World v1 (285 nodes), the first bench's store, with the regions of the committed scopes | 11.2 MB | In the repository; `data/demo-graph/` is its Markdown (286 files) |
+| `data/demo.rl` | World v1 (285 nodes), the first bench's store, with the regions of the committed scopes | 2.2 MB | In the repository; `data/demo-graph/` is its Markdown (286 files) |
 | `data/relate-repo/` | Relate's repository graph: the manifest, the 15 planted items and the leak check | 16 KB | In the repository; the store itself, `data/relate-repo.rl`, is built by `edgewise world relate-fetch` (it downloads the recorded graph, release asset `relate-repo-graph-4b5f6597`, and checks it against the manifest's digest), then `edgewise world relate` |
 | `data/pawl-sim/board.json` | The invented board of the Pawl simulation | 276 KB | In the repository |
 | `.edgewise/` | Agent keys, grants, the audit log (`audit.jsonl`) and the ledger, its Relate copy (`ledger.rl`) | grows with use | Made on first use in the folder you run from (`EDGEWISE_HOME` moves it); git-ignored |
@@ -448,13 +450,14 @@ The full threat model is [one page of the spec](docs/specs/regions-and-protocol-
 - **Accuracy on real data.** On Relate's own repository, a pre-registered model run was won by Relate's own MCP server, 48 of 60 against Edgewise's 27 and 28. On 39 fresh questions after the fixes, one run each, Edgewise's brief tool answered 37 and Relate's server 35, a gap within run-to-run noise ([bench/relate-repo/RESULTS.md](bench/relate-repo/RESULTS.md)).
 - **Not measured on world v2:** questions that name no item (the 30 dev questions all name theirs, by key or by title), and the 12 sealed questions, which have not run. The brief-in-prompt way's bars were checked by hand.
 - **A crew's other tools and its spend are not metered.** Budgets cover Edgewise's own MCP tools: not a shell, a browser or a payment API, and Edgewise cannot stop an agent handed the `.rl` file itself. A model pool counts the characters Edgewise's tools hand the model, not the model's tokens or price. The crew example's walks are scripted calls, not model runs.
-- **Relate 1.5.0, not 1.6.0.** Under 1.6.0 the briefs are byte-identical, but the walker's `COMBINE` path does not run and 4 of the golden transcript's 72 `find` calls return one different item ([what differs](docs/relate.md#tested-on-relate-160)).
+- **A store Relate 1.6.0 wrote is not for Relate 1.5.0.** Edgewise runs on 1.6.0, and 1.5.0 refuses a store 1.6.0 has written ("unsupported snapshot version 9"), so open a store Edgewise built with a Relate 1.6.0 CLI ([the check](docs/relate.md#edgewise-on-relate-160)).
+- **Some `path` calls do not use Relate's shortest-path search.** A grant that allows a link type one way only, a bound over 64 hops, a region where a path may stand on more than 65,536 nodes, or more than 256 shortest paths sends the call to Edgewise's own level-by-level search. Both scopes measured allow every type both ways, so the 633 calls compared never took that branch ([why](docs/relate.md#shortest-paths-inside-the-region)).
 - **The first search at a million items** builds and saves its index: about 4 minutes, once per region ([every number](docs/results.md#at-a-million-items)).
 - **The browser explorer** runs world v1 (285 nodes), has no meaning search, and its receipts are not signed.
 
 ## What Edgewise uses, and how it was built
 
-- **Relate:** the embedded Python package `relate-db` 1.5.0 (one `.rl` file per store, Cypher, uniqueness constraints, full-text and vector indexes, rank fusion in plain Cypher (`COMBINE` under its preview flag, in the parity tests), transactions, read-only opens, in-memory databases), `@relate/relate-wasm` 1.5.0 for the browser explorer, and Relate's own CLI and MCP server for the recipes and the bench's baseline.
+- **Relate:** the embedded Python package `relate-db` 1.6.0 (one `.rl` file per store, Cypher, uniqueness constraints, full-text indexes with posting lists, exact vector indexes, rank fusion in plain Cypher, `ALL SHORTEST` with relationship predicates, transactions, read-only opens, in-memory databases), `@relate/relate-wasm` 1.6.0 for the browser explorer, and Relate's own CLI and MCP server, at 1.6.0, for compaction, the recipes and the bench's baseline.
 - **Third-party tools:** [Ratchet](https://pypi.org/project/ratchet-authz-core/) (`ratchet-authz-core`), Manideep's own open-source authorization library, written before the hackathon and used unchanged as a dependency; [fastembed](https://github.com/qdrant/fastembed) with the `BAAI/bge-small-en-v1.5` model for local embeddings; the [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk); [Typer](https://typer.tiangolo.com/) for the command line; pydantic, PyYAML, NumPy and websockets; and, for the bench only, the Anthropic Python SDK.
 - **AI tools:** AI coding tools were used throughout. An AI coding agent wrote most of the code, the tests, the demo data, world v1's 20 questions and the code that generates world v2's 60 test and 30 dev questions, working from a plan and design that Manideep directed, milestone by milestone, with every decision and deviation recorded in `docs/DESIGN.md`. Manideep reviewed each milestone, made the product and research decisions, and writes the questions for the private bench on his own data himself.
 - **Built during the hackathon:** started Dec 1, 2026, in a new repository; everything here was written during the hackathon. The status UI's look is inspired by the graph view of Manideep's earlier project, Nexus; no Nexus code is used.

@@ -143,7 +143,7 @@ Edgewise/
 
 | Package | Version | Use |
 |---|---|---|
-| `relate-db` | 1.5.0 | the store (`relate.connect(path)`, `db.execute(cypher, params)`) |
+| `relate-db` | 1.6.0 (1.5.0 until Dec 10) | the store (`relate.connect(path)`, `db.execute(cypher, params)`) |
 | `ratchet-authz-core` | 0.1.0 | grants and audit (`ratchet_core`) |
 | `mcp` | 2.3.0 | MCP server (in 2.x the server class is `MCPServer`; streamable HTTP is stateless JSON) |
 | `pydantic` | 2.x | models and tool schemas |
@@ -168,6 +168,8 @@ Pin exact versions in `pyproject.toml` once they work. If `fastembed` is a probl
 - `vector.similarity.cosine(a, b)` uses the same `(1 + cos) / 2` scale as the vector `SCORE`.
 
 **Where `find` fuses (updated Dec 2).** `find` fuses the vector ranking and the keyword ranking with RRF, k = 60, as section 9 says, and since Dec 2 it does so inside Relate. Where it is exact, with Relate's own `COMBINE ... USING WRRF`: one meaning and one keyword source on one label, a match filter in each source (a join outside does not narrow `COMBINE` sources in 1.5.0), and the `hybrid-search` preview admitted at open. Since Dec 2 no store turns that preview on (Relate is hiding it, and a hidden name in a store's `relate.yaml` fails the open), so `COMBINE` runs only with `RELATE_PREVIEW=hybrid-search`, and by default `find` fuses the other way, to the same result. Everywhere else, with one plain Cypher statement (`CALL { ... UNION ALL ... }`), because ranking may only use properties the scope shows, so indexes are per property (section 6) and one label can have several sources of each kind, which `COMBINE` would rank one by one instead of merging by value first. Python RRF stays as the fallback. All three give equal rankings; the evidence, the tie rule and the timing are in `docs/specs/regions-and-protocol-v2.md` section 14.
+
+**On Relate 1.6.0 (Dec 10).** Edgewise pins `relate-db` 1.6.0. Relate 1.6.0 removed the `hybrid-search` preview and `SEARCH ... COMBINE`, so the `combine` path above is gone: `find` fuses with the plain Cypher statement, and Python stays as the fallback. Two things Edgewise built around 1.5.0 are now native, and Edgewise uses them, with credit to the Relate team: keyword search runs on Relate's own full-text index, which keeps posting lists (relate#1286, relate#1304), with Edgewise's postings behind `EDGEWISE_TEXT=postings`; and `path` runs Relate's own `ALL SHORTEST` with the region as a relationship predicate (relate#1270, relate#1316) wherever it gives the level-by-level search's path, with the levels behind `EDGEWISE_PATH=levels`. Every vector index sets `vector.quantization.enabled: false`, since 1.6.0 quantizes by default. A quoted word the analyzer cuts into several tokens is refused as 1.5.0 refused it. Every check, with its record: `docs/relate.md`, section "Edgewise on Relate 1.6.0".
 
 ---
 
@@ -555,7 +557,7 @@ The method is public and committed before any result (section 12.5). Results com
 - Counts for seed 7: 3 projects, 120 tickets, 40 decisions, 12 people (8 humans, 4 agents), 30 docs, 80 commits, 612 edges.
 - Names: projects have plain descriptive names (Exports and reports, Mobile app, Billing), because the first choices (Quarry, Lantern, Tally) are also real product names; agents have role names (Triage Bot, Research Bot, Docs Bot, Release Bot). `data/NAMES.md` lists every name and how each was checked (each human's full name was searched on the web on Dec 1).
 - Determinism: the same seed gives the same nodes, properties and edges, and a byte-identical markdown mirror. The `.rl` file itself is not byte-identical between runs (its meta node records when it was built). A test checks that the committed `data/demo.rl` and `data/demo-graph/` match seed 7 exactly.
-- Size: `data/demo.rl` is 11 MB, almost all vectors (about 500, at roughly 14 KB each in relate-db 1.5.0's file format; rounding the numbers saves little). There are about three vectors per embedded node because of the per-property vectors in section 6.
+- Size: `data/demo.rl` is 2.2 MB in relate-db 1.6.0's file format. In 1.5.0's it was 11 MB, almost all vectors (about 500, at roughly 14 KB each; rounding the numbers saves little). There are about three vectors per embedded node because of the per-property vectors in section 6.
 - The mirror (`data/demo-graph/<Label>/<key>.md`) has front matter with `_id`, `_label` and every property as JSON, the text, and `## Links` in both directions. `edgewise import markdown data/demo-graph` reads it back into the same graph; other markdown folders import as linked `Doc`s.
 
 ### 12.2 Questions

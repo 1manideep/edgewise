@@ -748,7 +748,7 @@ def _report_added(store: Path, added: list[region.Added], *, refresh: bool) -> N
             if a.region is None:
                 typer.echo(f"{a.file.name}  skipped: {a.note}")
                 continue
-            sizes = _counts(region.by_label(region.members(st, a.region.id), st))
+            sizes = _counts(region.sizes(st, a.region.id))
             if not a.written:
                 typer.echo(f"{a.region.id}  already stored: {a.region.members} nodes ({sizes})")
             elif a.drift is None:
@@ -823,7 +823,7 @@ def region_list(store: StoreOpt = Path("data/demo.rl"), home: HomeOpt = None) ->
                 where = (
                     f"from {', '.join(r.start)}, depth {r.depth}" if r.start else "every node of its labels"
                 )
-                sizes = _counts(region.by_label(region.members(st, r.id), st))
+                sizes = _counts(region.sizes(st, r.id))
                 typer.echo(f"{r.id}  {where}")
                 typer.echo(f"  {r.members} nodes: {sizes}")
                 typer.echo(f"  grants: {', '.join(_users(h, st, r.id)) or 'none'}")

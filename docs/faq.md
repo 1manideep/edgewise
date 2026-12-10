@@ -10,6 +10,10 @@ For a crew on shared data, copies go stale, a file cut by project cannot hide pa
 
 Read-only mode stops writes, and safe mode refuses a `MATCH` read with no `LIMIT` and no aggregate ([what it refuses](relate-read-views-proposal.md)), but the server has one view for every client. Per-agent access control is an open request, [relate#860](https://github.com/relatedb/relate/issues/860). Edgewise is that per-agent view, built from Relate's own parts: each agent's region is computed in Cypher and kept in the same `.rl` file, every read is joined to it, and the agent gets a brief instead of raw rows. The bench gives Relate's server the same instructions as every other way in ([how it was set up](results.md#bench-v2-counted-on-the-test-set-dec-3)).
 
+### Which Relate does Edgewise run on?
+
+Relate 1.6.0: the Python package `relate-db` 1.6.0, and `@relate/relate-wasm` 1.6.0 in the browser explorer. Edgewise uses two things 1.6.0 does natively: posting lists for keyword search, and relationship predicates in shortest paths. Credit to the Relate team. Open a store Edgewise built with a Relate 1.6.0 CLI, since 1.5.0 cannot read it ([what changed, and the checks](relate.md#edgewise-on-relate-160)).
+
 ### Is a per-project key enough?
 
 When the boundary is a whole project, yes. Edgewise is for the boundary inside one: kinds of node, fields and links ([the Pawl simulation](history.md#the-pawl-simulation-is-a-key-enough)).

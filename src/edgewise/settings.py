@@ -467,6 +467,14 @@ def _build_options() -> dict[str, Option]:
             note="Set by $EDGEWISE_INDEX_MAX_MB only.",
         ),
         Option(
+            "text",
+            EnumSpec(("relate", "postings")),
+            "relate",
+            "Which engine reads keyword search: Relate's own full-text index, or Edgewise's postings.",
+            file_ok=False,
+            note="Set by $EDGEWISE_TEXT only; both give the same rows.",
+        ),
+        Option(
             "bench.model",
             TextSpec("a model id", max_len=100),
             "claude-sonnet-5-5",

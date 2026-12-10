@@ -36,10 +36,10 @@ def register(bench_app: typer.Typer) -> None:
     def install_relate_command(
         tools: Annotated[Path, typer.Option(help="The bench tools folder.")] = DEFAULT_TOOLS,
     ) -> None:
-        """Install Relate 1.5.0 for arm R with Relate's official installer.
+        """Install Relate 1.6.0 for arm R with Relate's official installer.
 
         It goes under the tools folder, with its own HOME, nothing in yours. The installer is set to
-        install 1.5.0 rather than the newest release, and still checks a signed SHA256SUMS first."""
+        install 1.6.0 rather than the newest release, and still checks a signed SHA256SUMS first."""
         from .arm_relate import RelateMissingError, install
 
         try:

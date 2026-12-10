@@ -107,7 +107,6 @@ def _old_region_index() -> Any:
     """``OldRegionIndex`` exactly as ``test_find_scale.py`` builds it from its pinned text."""
     import relate
 
-    from edgewise import region_index
     from edgewise.query import QueryError
     from edgewise.region_index import Mask
     from edgewise.schema import IDENT
@@ -126,7 +125,7 @@ def _old_region_index() -> Any:
         "BATCH": BATCH,
         "fulltext_index_ddl": fulltext_index_ddl,
         "vector_index_ddl": vector_index_ddl,
-        "HYBRID_SEARCH": region_index.HYBRID_SEARCH,
+        "HYBRID_SEARCH": None,  # named by the pinned text; every reference here has preview=False
         "Mask": Mask,
         "Rows": Any,
     }
@@ -260,7 +259,7 @@ def ranks_worker(args: argparse.Namespace) -> None:
                         idx._rows,
                         analyzer=idx._analyzer,
                         dimensions=idx._dimensions,
-                        preview=False,
+                        text="postings",
                         mask=idx._mask,
                     )
                     ref = old_index(
@@ -305,7 +304,7 @@ def ranks_worker(args: argparse.Namespace) -> None:
                     ref.close()
                 used = {
                     "own_text": sorted({bool(i._own_text) for i in indexes.values()}),
-                    "preview": sorted({bool(i._preview) for i in indexes.values()}),
+                    "text": sorted({i.text for i in indexes.values()}),
                 }
                 # the region's rows (searched properties only): their digest, so the two versions' stores
                 # are seen to give the same rows, and the crew's for the timing workers
@@ -522,6 +521,11 @@ def _rows_or_error(db: Any, q: str, k: Any = PROBE_K) -> Any:
         return {"error": type(exc).__name__, "message": str(exc)}
 
 
+def _raw_query(terms: Sequence[str]) -> str:
+    """The query ``query.keyword_query`` builds, without its phrase gate: Relate's own reading is measured."""
+    return " ".join(f'"{t}"' for t in terms)
+
+
 def _hits(db: Any, word: str) -> Any:
     """The ids a quoted word finds, sorted, or the error."""
     got = _rows_or_error(db, f'"{word}"')
@@ -673,7 +677,7 @@ def edges_worker(args: argparse.Namespace) -> None:
         out["phrases"] = {
             "docs": pdocs,
             "queries": pqueries,
-            "rows": [_rows_or_error(db, query.keyword_query(q)) for q in pqueries],
+            "rows": [_rows_or_error(db, _raw_query(q)) for q in pqueries],
         }
     finally:
         db.close()
@@ -682,7 +686,7 @@ def edges_worker(args: argparse.Namespace) -> None:
     db = _index_of([("o1", "ab cd"), ("o2", "ab")], calibrate=False)
     try:
         out["parser"] = {
-            "terms": [_rows_or_error(db, query.keyword_query(t), 10) for t in ODD_TERMS],
+            "terms": [_rows_or_error(db, _raw_query(t), 10) for t in ODD_TERMS],
             "limits": [_rows_or_error(db, '"ab"', k) for k in ODD_LIMITS],
         }
     finally:

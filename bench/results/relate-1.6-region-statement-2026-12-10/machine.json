@@ -1,0 +1,10 @@
+{
+ "platform": "Linux-6.12.118+deb13-cloud-amd64-x86_64-with-glibc2.41",
+ "chip": "Intel(R) Xeon(R) CPU @ 2.80GHz",
+ "cpus": 16,
+ "memory_gb": 63,
+ "python": {
+  "relate 1.6.0": "3.13.5"
+ },
+ "shared": "a cloud machine shared with other jobs while this ran (the run waited for a machine-wide slot); load averages are recorded per run"
+}

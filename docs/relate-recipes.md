@@ -1,6 +1,6 @@
 # Relate recipes: ask the store with the `relate` CLI
 
-Edgewise keeps what an owner needs to check inside the store itself: the graph, and every region as an `EwRegion` node with a `SEES` link to each of its members. So the `relate` CLI (Relate 1.5.0) answers the owner's questions with no Edgewise code running: how big the graph is, what one agent's grant reads through, who can see a node, and whether a stored region is what its scope file says.
+Edgewise keeps what an owner needs to check inside the store itself: the graph, and every region as an `EwRegion` node with a `SEES` link to each of its members. So the `relate` CLI (Relate 1.6.0, the version of `relate-db`) answers the owner's questions with no Edgewise code running: how big the graph is, what one agent's grant reads through, who can see a node, and whether a stored region is what its scope file says.
 
 Every recipe opens world v2's store `data/demo-v2.rl` read only, from the repository root. `edgewise demo` builds it on first use, or `edgewise demo --download` fetches it; it is git-ignored. The output under each recipe is what it prints today on a store that holds six regions (section 2). `edgewise demo` stores the region of each scope file in `scopes/v2` the first time it runs, so your store may hold more regions, and then sections 2, 4 and 5 show more rows. `tests/test_relate_recipes.py` runs every recipe on this page and compares its output with the page character for character, so the page cannot drift from the store; it skips when `data/demo-v2.rl` is not there.
 
@@ -11,7 +11,7 @@ The `relate` command is not in the `relate-db` Python package, which is the libr
 ```console
 $ command -v relate >/dev/null || echo "No relate CLI. Get it with: curl -sSfL https://relatedb.ai/install.sh | bash (installs to ~/.local/bin)"
 $ relate --version
-Relate v1.5.0
+Relate v1.6.0
 License: Apache 2.0 (binary)
 $ export RELATE_TELEMETRY=0
 ```

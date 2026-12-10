@@ -11,11 +11,19 @@ Of several shortest paths, the one picked is the same on every run: it starts at
 sorts first, then takes the next node that sorts first and the link that sorts first, each a link
 ``(from id, type, to id)``. That is the path whose node ids, then links, sort first, as ``min`` over every
 shortest path gives it.
+
+On Relate 1.6.0 the walker's ``path`` asks the store for every shortest path in one statement
+(``query.path_native``) when the call may follow each of its types both ways, and picks among them with
+``first``: the same path, as ``tests/test_path_native.py`` checks. The owner's questions do the same
+(``region._shortest``, ``query.shortest_native``), as ``tests/test_owner_native.py`` checks. This search
+still answers the other calls (a one-way type, a long bound, a large region, many shortest paths) and every
+call under ``EDGEWISE_PATH=levels``. ``EDGEWISE_PATH`` names the engine for both (``engine``), and ``paths``
+checks every row a native statement returns.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -58,6 +66,26 @@ class Expand(Protocol):
 Template = Callable[..., str]
 Run = Callable[[str, dict[str, Any]], list[dict[str, Any]]]
 
+# Which engine finds shortest paths, for the walker's ``path`` and the owner's questions alike. "native":
+# Relate's own ``ALL SHORTEST`` in one statement wherever it gives the levels' path exactly, the levels
+# otherwise. "levels": the level-by-level search here, for every search. Unset or empty is "native".
+ENGINE_ENV = "EDGEWISE_PATH"
+ENGINES = ("native", "levels")
+
+
+def engine(value: str) -> str:
+    """The engine ``value`` (the ``EDGEWISE_PATH`` setting) names: "native" when it is empty. Any other
+    value but "native" or "levels" raises ``ValueError``, with a sentence for the owner."""
+    if value == "":
+        return "native"
+    if value not in ENGINES:
+        raise ValueError(engine_bad(value))
+    return value
+
+
+def engine_bad(value: object) -> str:
+    return f"{ENGINE_ENV} must be native or levels, not {value!r}."
+
 
 def expander(
     run: Run,
@@ -78,6 +106,7 @@ def expander(
     the ``_id`` index. An ``Expand`` holds those ids, so it serves one search on one open store."""
     out_types, in_types = sorted(set(out)), sorted(set(into))
     wanted = sorted(set(labels)) if labels is not None else None
+    allowed = frozenset(wanted) if wanted is not None else None
     own: dict[str, Any] = {}  # node id to the store's own id, with by_id
 
     def expand(frontier: Sequence[str], *, back: bool, first: bool) -> list[Row]:
@@ -85,6 +114,13 @@ def expander(
         leave, arrive = (in_types, out_types) if back else (out_types, in_types)
         if not (leave or arrive):
             return []
+        if back and allowed is not None:
+            # Grown back, a step lands on the frontier node, so the statement tests its label (``h``). A
+            # node of another label takes no step: it is left out here, before a template that knows only
+            # the allowed labels is asked to name its label.
+            frontier = [node_id for node_id in frontier if label_of(node_id) in allowed]
+            if not frontier:
+                return []
         if by_id and not first:
             cypher = template(None, leave, arrive, wanted, back=back, first=False, ids=True)
             params: dict[str, Any] = {}
@@ -200,3 +236,48 @@ def _route(a: _End, b: _End) -> Route:
         nodes.append(here)
         edges.append(edge)
     return Route(nodes, edges)
+
+
+def paths(
+    rows: Iterable[dict[str, Any]],
+    starts: Collection[str],
+    target: str,
+    types: Collection[str],
+    bound: int,
+    lands: Callable[[str], bool],
+) -> list[tuple[list[str], list[Edge]]] | None:
+    """The paths a native statement returned, each row ``nodes`` (node ids) and ``edges`` (links as
+    ``[from id, type, to id]``), once every row is checked: it runs from a node of ``starts`` to
+    ``target`` in 1 to ``bound`` links, each of a type of ``types`` between the two nodes it joins, and
+    every node after the first is one ``lands`` accepts. None when any row fails, since the statement
+    should never return one: the caller then runs the levels."""
+    found: list[tuple[list[str], list[Edge]]] = []
+    for row in rows:
+        nodes = [str(n) for n in row["nodes"]]
+        edges = [(str(e[0]), str(e[1]), str(e[2])) for e in row["edges"]]
+        if not (
+            1 <= len(edges) <= bound
+            and len(nodes) == len(edges) + 1
+            and nodes[0] in starts
+            and nodes[-1] == target
+            and all(lands(n) for n in nodes[1:])
+            and all(
+                rel in types and {start, end} == {here, there}
+                for here, (start, rel, end), there in zip(nodes, edges, nodes[1:], strict=False)
+            )
+        ):
+            return None
+        found.append((nodes, edges))
+    return found
+
+
+def first(paths: Iterable[tuple[Sequence[str], Sequence[Edge]]]) -> Route | None:
+    """Of ``paths``, each node ids and links, the shortest, and of those the one whose node ids, then
+    links, sort first; None when there is none. Given every shortest path, it is the path ``shortest``
+    returns."""
+    best: tuple[int, list[str], list[Edge]] | None = None
+    for nodes, edges in paths:
+        key = (len(edges), list(nodes), list(edges))
+        if best is None or key < best:
+            best = key
+    return None if best is None else Route(best[1], best[2])

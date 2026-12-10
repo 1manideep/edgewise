@@ -1,0 +1,834 @@
+{
+ "fences_run": {
+  "base": "4ff223a",
+  "dirty": false,
+  "finished": "2026-12-10T09:32:04Z",
+  "format": "edgewise-prove-relate16/1",
+  "head": "263f749131ec5d867c606709b38b1691321cc5da",
+  "parts": [
+   "fences"
+  ],
+  "pass": true,
+  "pythons": {
+   "py15": {
+    "edgewise_from": "/var/tmp/relate16-v5b/prove-relate16-14_xn6j7/base/src/edgewise/__init__.py",
+    "python": "/home/mani/work/edgewise/.venv/bin/python",
+    "relate": "1.5.0"
+   },
+   "py16": {
+    "edgewise_from": "/var/tmp/relate16-lead/wt/src/edgewise/__init__.py",
+    "python": "/home/mani/work/lanes/RELATE16-venv16/bin/python",
+    "relate": "1.6.0"
+   }
+  },
+  "started": "2026-12-10T09:17:26Z",
+  "stores_untouched": true
+ },
+ "main_run": {
+  "base": "4ff223a",
+  "dirty": false,
+  "finished": "2026-12-10T09:40:43Z",
+  "format": "edgewise-prove-relate16/1",
+  "head": "b601aff7649aa6a3d49e52c537a5b9c07744acb8",
+  "parts": [
+   "leaks-relate",
+   "fences",
+   "briefs",
+   "relate-briefs",
+   "calls",
+   "leaks-v2",
+   "clone"
+  ],
+  "pass": false,
+  "pythons": {
+   "py15": {
+    "edgewise_from": "/var/tmp/relate16-v5/prove-relate16-xz12pax3/base/src/edgewise/__init__.py",
+    "python": "/home/mani/work/edgewise/.venv/bin/python",
+    "relate": "1.5.0"
+   },
+   "py16": {
+    "edgewise_from": "/home/mani/work/lanes/RELATE16/src/edgewise/__init__.py",
+    "python": "/home/mani/work/lanes/RELATE16-venv16/bin/python",
+    "relate": "1.6.0"
+   }
+  },
+  "started": "2026-12-10T09:11:38Z",
+  "stores": {
+   "ref-relate": {
+    "bytes": 135630848,
+    "matches_SHA256SUMS": true,
+    "path": "/home/mani/work/lanes/RELATE16-ref15/relate-repo.rl",
+    "sha256": "68191ff9c7d26d95b4ea1f5a1f6ed2b0d9e5d8c19e9f8b632077b6931dc5094a",
+    "unchanged_after": true
+   },
+   "ref-v1": {
+    "bytes": 11169792,
+    "matches_SHA256SUMS": true,
+    "path": "/home/mani/work/lanes/RELATE16-ref15/demo.rl",
+    "sha256": "3c520a6d903d422d6a55beda06db5d7ad95785bcbbd2d50146f453d108c35011",
+    "unchanged_after": true
+   },
+   "ref-v2": {
+    "bytes": 119369728,
+    "matches_SHA256SUMS": true,
+    "path": "/home/mani/work/lanes/RELATE16-ref15/demo-v2.rl",
+    "sha256": "8e11c874832b8ce8d2187a43e3780d0dd13bc0a37cb2e4210e3c93d2d5417a59",
+    "unchanged_after": true
+   },
+   "relate": {
+    "bytes": 19206144,
+    "path": "/home/mani/work/lanes/RELATE16/data/relate-repo.rl",
+    "sha256": "013c37d2cf42780c73491f668076ba65acc61f8a5741210b8b96388ff35345e3",
+    "unchanged_after": true
+   },
+   "v1": {
+    "bytes": 2203648,
+    "path": "/home/mani/work/lanes/RELATE16/data/demo.rl",
+    "sha256": "cd32fc39fa000227a0e94073571f32234b3032618b5ae0942544aa5f10fdef92",
+    "unchanged_after": true
+   },
+   "v2": {
+    "bytes": 11309056,
+    "path": "/home/mani/work/lanes/RELATE16/data/demo-v2.rl",
+    "sha256": "d4b598d8c67e9bc03bac0cbe8e6838d22b89179544e18b1f5022458321605f27",
+    "unchanged_after": true
+   }
+  },
+  "stores_untouched": true
+ },
+ "results": {
+  "briefs": {
+   "check_relate_16": {
+    "briefs": {
+     "hashed/crew": {
+      "compared": 30,
+      "identical": 30
+     },
+     "hashed/open": {
+      "compared": 30,
+      "identical": 30
+     },
+     "real/crew": {
+      "compared": 30,
+      "identical": 30
+     },
+     "real/open": {
+      "compared": 30,
+      "identical": 30
+     }
+    },
+    "real_build_s": 67.0,
+    "relate": "1.6.0"
+   },
+   "freeze": {
+    "base": {
+     "command": "PYTHONPATH=src /home/mani/work/edgewise/.venv/bin/python scripts/freeze_brief_digests.py --check --real-store <copy>",
+     "exit": 1,
+     "lines": [
+      "life-freeze-v2.json: /golden_files/report_v2_readme.md new",
+      "life-freeze-v2.json: /golden_files/tool_tokens_life.json new"
+     ],
+     "seconds": 168.4,
+     "verdict": "2 difference(s)"
+    },
+    "briefs": {
+     "hashed/crew": {
+      "compared": 30,
+      "identical": 30
+     },
+     "hashed/open": {
+      "compared": 30,
+      "identical": 30
+     },
+     "real/crew": {
+      "compared": 30,
+      "identical": 30
+     },
+     "real/open": {
+      "compared": 30,
+      "identical": 30
+     }
+    },
+    "lane": {
+     "command": "PYTHONPATH=src /home/mani/work/lanes/RELATE16-venv16/bin/python scripts/freeze_brief_digests.py --check --real-store <copy>",
+     "exit": 1,
+     "lines": [
+      "life-freeze-v2.json: /golden_files/report_v2_readme.md new",
+      "life-freeze-v2.json: /golden_files/tool_tokens_life.json new"
+     ],
+     "seconds": 127.8,
+     "verdict": "2 difference(s)"
+    },
+    "new_golden_files": [
+     {
+      "added_in": "e3a74cb 2026-12-04",
+      "file": "tests/golden/report_v2_readme.md",
+      "unchanged_since_base": true
+     },
+     {
+      "added_in": "df61df7 2026-12-04",
+      "file": "tests/golden/tool_tokens_life.json",
+      "unchanged_since_base": true
+     }
+    ]
+   },
+   "line": "120 of 120 world v2 briefs identical to the 1.5.0 freeze on the lane's store; freeze check 2 difference(s) on the lane, 2 difference(s) on base 4ff223a under 1.5.0, the same lines (2 golden files added after the freeze); check_relate_16 briefs 120 of 120",
+   "pass": true,
+   "seconds": 168.7
+  },
+  "calls": {
+   "frozen": {
+    "compared": 657,
+    "identical": 657,
+    "lines": []
+   },
+   "hashed": {
+    "by_key": {
+     "crew/answer": {
+      "calls_15": 33,
+      "calls_16": 33,
+      "different": [],
+      "identical": 33
+     },
+     "crew/find": {
+      "calls_15": 36,
+      "calls_16": 36,
+      "different": [],
+      "find_differences": [],
+      "identical": 36
+     },
+     "crew/path": {
+      "calls_15": 29,
+      "calls_16": 29,
+      "different": [],
+      "identical": 29
+     },
+     "crew/walk": {
+      "calls_15": 64,
+      "calls_16": 64,
+      "different": [],
+      "identical": 64
+     },
+     "crew/why": {
+      "calls_15": 31,
+      "calls_16": 31,
+      "different": [],
+      "identical": 31
+     },
+     "open/answer": {
+      "calls_15": 33,
+      "calls_16": 33,
+      "different": [],
+      "identical": 33
+     },
+     "open/find": {
+      "calls_15": 36,
+      "calls_16": 36,
+      "different": [],
+      "find_differences": [],
+      "identical": 36
+     },
+     "open/path": {
+      "calls_15": 29,
+      "calls_16": 29,
+      "different": [],
+      "identical": 29
+     },
+     "open/walk": {
+      "calls_15": 63,
+      "calls_16": 63,
+      "different": [],
+      "identical": 63
+     },
+     "open/why": {
+      "calls_15": 31,
+      "calls_16": 31,
+      "different": [],
+      "identical": 31
+     }
+    },
+    "relate": [
+     "1.5.0",
+     "1.6.0"
+    ],
+    "totals": {
+     "calls": 385,
+     "find": 72,
+     "find_identical": 72,
+     "identical": 385,
+     "other": 313,
+     "other_identical": 313
+    }
+   },
+   "line": "world v2 hashed 72 of 72 find and 313 of 313 other calls identical; world v2 real store 386 of 386; world v1 store 273 of 273; frozen call digests 657 of 657",
+   "pass": true,
+   "real_store": {
+    "by_key": {
+     "crew/answer": {
+      "calls_15": 33,
+      "calls_16": 33,
+      "different": [],
+      "identical": 33
+     },
+     "crew/find": {
+      "calls_15": 36,
+      "calls_16": 36,
+      "different": [],
+      "find_differences": [],
+      "identical": 36
+     },
+     "crew/path": {
+      "calls_15": 30,
+      "calls_16": 30,
+      "different": [],
+      "identical": 30
+     },
+     "crew/walk": {
+      "calls_15": 64,
+      "calls_16": 64,
+      "different": [],
+      "identical": 64
+     },
+     "crew/why": {
+      "calls_15": 31,
+      "calls_16": 31,
+      "different": [],
+      "identical": 31
+     },
+     "open/answer": {
+      "calls_15": 33,
+      "calls_16": 33,
+      "different": [],
+      "identical": 33
+     },
+     "open/find": {
+      "calls_15": 36,
+      "calls_16": 36,
+      "different": [],
+      "find_differences": [],
+      "identical": 36
+     },
+     "open/path": {
+      "calls_15": 29,
+      "calls_16": 29,
+      "different": [],
+      "identical": 29
+     },
+     "open/walk": {
+      "calls_15": 63,
+      "calls_16": 63,
+      "different": [],
+      "identical": 63
+     },
+     "open/why": {
+      "calls_15": 31,
+      "calls_16": 31,
+      "different": [],
+      "identical": 31
+     }
+    },
+    "graph_digest": {
+     "base": "sha256:fb42acb1d9805046ac4407b3735e57435bb1ef3a81999d2d92cd49cf592abd2e",
+     "lane": "sha256:fb42acb1d9805046ac4407b3735e57435bb1ef3a81999d2d92cd49cf592abd2e"
+    },
+    "totals": {
+     "calls": 386,
+     "find": 72,
+     "find_identical": 72,
+     "identical": 386,
+     "other": 314,
+     "other_identical": 314
+    }
+   },
+   "same_world": {
+    "real_graph_digest_same": true,
+    "real_questions_same": true,
+    "real_receipts_same": true,
+    "v1_graph_digest_same": true,
+    "v1_questions_same": true,
+    "v1_receipts_same": true
+   },
+   "seconds": 127.9,
+   "v1_store": {
+    "by_key": {
+     "no-people/answer": {
+      "calls_15": 9,
+      "calls_16": 9,
+      "different": [],
+      "identical": 9
+     },
+     "no-people/find": {
+      "calls_15": 13,
+      "calls_16": 13,
+      "different": [],
+      "find_differences": [],
+      "identical": 13
+     },
+     "no-people/path": {
+      "calls_15": 17,
+      "calls_16": 17,
+      "different": [],
+      "identical": 17
+     },
+     "no-people/walk": {
+      "calls_15": 23,
+      "calls_16": 23,
+      "different": [],
+      "identical": 23
+     },
+     "no-people/why": {
+      "calls_15": 7,
+      "calls_16": 7,
+      "different": [],
+      "identical": 7
+     },
+     "one-project/answer": {
+      "calls_15": 9,
+      "calls_16": 9,
+      "different": [],
+      "identical": 9
+     },
+     "one-project/find": {
+      "calls_15": 13,
+      "calls_16": 13,
+      "different": [],
+      "find_differences": [],
+      "identical": 13
+     },
+     "one-project/path": {
+      "calls_15": 17,
+      "calls_16": 17,
+      "different": [],
+      "identical": 17
+     },
+     "one-project/walk": {
+      "calls_15": 23,
+      "calls_16": 23,
+      "different": [],
+      "identical": 23
+     },
+     "one-project/why": {
+      "calls_15": 7,
+      "calls_16": 7,
+      "different": [],
+      "identical": 7
+     },
+     "open/answer": {
+      "calls_15": 9,
+      "calls_16": 9,
+      "different": [],
+      "identical": 9
+     },
+     "open/find": {
+      "calls_15": 13,
+      "calls_16": 13,
+      "different": [],
+      "find_differences": [],
+      "identical": 13
+     },
+     "open/path": {
+      "calls_15": 17,
+      "calls_16": 17,
+      "different": [],
+      "identical": 17
+     },
+     "open/walk": {
+      "calls_15": 22,
+      "calls_16": 22,
+      "different": [],
+      "identical": 22
+     },
+     "open/why": {
+      "calls_15": 7,
+      "calls_16": 7,
+      "different": [],
+      "identical": 7
+     },
+     "project-only/answer": {
+      "calls_15": 9,
+      "calls_16": 9,
+      "different": [],
+      "identical": 9
+     },
+     "project-only/find": {
+      "calls_15": 13,
+      "calls_16": 13,
+      "different": [],
+      "find_differences": [],
+      "identical": 13
+     },
+     "project-only/path": {
+      "calls_15": 17,
+      "calls_16": 17,
+      "different": [],
+      "identical": 17
+     },
+     "project-only/walk": {
+      "calls_15": 21,
+      "calls_16": 21,
+      "different": [],
+      "identical": 21
+     },
+     "project-only/why": {
+      "calls_15": 7,
+      "calls_16": 7,
+      "different": [],
+      "identical": 7
+     }
+    },
+    "graph_digest": {
+     "base": "sha256:e1fdbfcb378d91f2ea478a299911e1767a979a1ef8313d4db3e9afe632a6825f",
+     "lane": "sha256:e1fdbfcb378d91f2ea478a299911e1767a979a1ef8313d4db3e9afe632a6825f"
+    },
+    "totals": {
+     "calls": 273,
+     "find": 52,
+     "find_identical": 52,
+     "identical": 273,
+     "other": 221,
+     "other_identical": 221
+    }
+   }
+  },
+  "clone": {
+   "built_line": "Built world v2 in 45s: data/demo-v2.rl, 30 MB. From now on it starts at once.",
+   "checks": {
+    "compact_build_compacted": true,
+    "compact_build_digest_is_frozen": true,
+    "demo_served": true,
+    "digest_is_frozen": true,
+    "edgewise_from_the_clone": true,
+    "relate_1_6_0": true,
+    "repository_records_it": true,
+    "the_build_checked_its_digest": true
+   },
+   "compact_build": {
+    "cli": "/home/mani/work/lanes/RELATE16-tools/home/.local/bin/relate",
+    "compacted": true,
+    "digest": "sha256:fb42acb1d9805046ac4407b3735e57435bb1ef3a81999d2d92cd49cf592abd2e",
+    "exit": 0,
+    "store_bytes": 11309056
+   },
+   "compacted": false,
+   "demo_ready": true,
+   "demo_s": 58.1,
+   "digest": "sha256:fb42acb1d9805046ac4407b3735e57435bb1ef3a81999d2d92cd49cf592abd2e",
+   "edgewise_from": "/var/tmp/relate16-v5/prove-relate16-xz12pax3/clone/edgewise/src/edgewise/__init__.py",
+   "head": "b601aff7649aa6a3d49e52c537a5b9c07744acb8",
+   "line": "clone of b601aff, uv sync --frozen (relate-db 1.6.0), edgewise demo built 30 MB and served; its graph digest sha256:fb42acb1d980... is the frozen one; with the 1.6.0 CLI it compacted to 11 MB, digest the same",
+   "pass": true,
+   "recorded": "sha256:fb42acb1d9805046ac4407b3735e57435bb1ef3a81999d2d92cd49cf592abd2e",
+   "relate": "1.6.0",
+   "seconds": 191.7,
+   "store_bytes": 30257152,
+   "uv_sync_s": 90.0,
+   "venv": "uv sync --frozen in the clone"
+  },
+  "fences": {
+   "checks": {
+    "both_gates_ran": true,
+    "gates_and_fence_tests_unedited": true,
+    "no_failure_or_error": true,
+    "no_gate_may_differ": true,
+    "pytest_exit_0": true,
+    "ran_tests": true
+   },
+   "conftest_unedited": true,
+   "counts": {
+    "errors": 0,
+    "failed": 0,
+    "passed": 626,
+    "skipped": 1,
+    "tests": 627
+   },
+   "failed": [],
+   "files": [
+    "tests/test_fence_attack.py",
+    "tests/test_fences.py",
+    "tests/test_fences_as_walls.py",
+    "tests/test_fences_followup.py",
+    "tests/test_life_regression.py",
+    "tests/test_life_security.py",
+    "tests/test_lifted_fences.py",
+    "tests/test_region.py",
+    "tests/test_region_native.py",
+    "tests/test_region_rank.py",
+    "tests/test_region_select.py",
+    "tests/test_region_write_chunked.py",
+    "tests/test_runner_fence.py",
+    "tests/test_scope.py",
+    "tests/test_tiles_region.py",
+    "tests/test_ui_regions.py"
+   ],
+   "gate_cases": {
+    "tests/test_life_regression.py": 15,
+    "tests/test_life_security.py": 35
+   },
+   "line": "626 passed, 0 failed, 0 errors, 1 skipped in 16 files (both gates included); 15 of 15 gate, fence and golden paths unedited since 4ff223a; region test files that differ: tests/test_region_native.py, tests/test_region_rank.py",
+   "may_differ": {
+    "tests/test_region_native.py": "new in this lane: tests Relate's own region walks against the levels",
+    "tests/test_region_rank.py": "drops the COMBINE way of fusing, removed with the hybrid-search preview"
+   },
+   "pass": true,
+   "pytest_tail": "................................. [ 57%]\n........................................................................ [ 68%]\n........................................................................ [ 80%]\n........................................................................ [ 91%]\n...................................................                      [100%]\n626 passed, 1 skipped in 870.99s (0:14:30)",
+   "seconds": 873.3,
+   "skip_reasons": {
+    "needs the shortcut builder (spec section 9, lane F)": 1
+   },
+   "unedited": {
+    "tests/golden": true,
+    "tests/test_fence_attack.py": true,
+    "tests/test_fences.py": true,
+    "tests/test_fences_as_walls.py": true,
+    "tests/test_fences_followup.py": true,
+    "tests/test_life_regression.py": true,
+    "tests/test_life_security.py": true,
+    "tests/test_lifted_fences.py": true,
+    "tests/test_region.py": true,
+    "tests/test_region_native.py": false,
+    "tests/test_region_rank.py": false,
+    "tests/test_region_select.py": true,
+    "tests/test_region_write_chunked.py": true,
+    "tests/test_runner_fence.py": true,
+    "tests/test_scope.py": true,
+    "tests/test_tiles_region.py": true,
+    "tests/test_ui_regions.py": true
+   }
+  },
+  "leaks-relate": {
+   "checks": {
+    "control_reaches_some": true,
+    "exit_0": true,
+    "four_grants": true,
+    "no_planted_item_reached": true,
+    "report_ok": true
+   },
+   "control_reached": 27,
+   "grants": {
+    "contributor": {
+     "calls": 14817,
+     "members": 7890,
+     "planted_forbidden": 15,
+     "planted_forbidden_reached": [],
+     "region": "contributor@7de91ddecc93",
+     "unreached_seeds": 0
+    },
+    "maintainer": {
+     "calls": 15389,
+     "members": 7896,
+     "planted_forbidden": 9,
+     "planted_forbidden_reached": [],
+     "region": "maintainer@81cf15d03694",
+     "unreached_seeds": 0
+    },
+    "release-manager": {
+     "calls": 11708,
+     "members": 5826,
+     "planted_forbidden": 12,
+     "planted_forbidden_reached": [],
+     "region": "release-manager@2c68d48503a1",
+     "unreached_seeds": 0
+    },
+    "security-reviewer": {
+     "calls": 2223,
+     "members": 15,
+     "planted_forbidden": 6,
+     "planted_forbidden_reached": [],
+     "region": "security-reviewer@40944ed2a3ec",
+     "unreached_seeds": 0
+    }
+   },
+   "line": "0 planted private items reached in 44,137 calls under 4 role grants; the control without the fences reached 27",
+   "pass": true,
+   "relate": "1.6.0",
+   "seconds": 1738.0,
+   "totals": {
+    "calls": 44137,
+    "calls_by_tool": {
+     "answer": 7677,
+     "find": 13381,
+     "path": 5555,
+     "walk": 9844,
+     "why": 7680
+    },
+    "grants": 4,
+    "planted_forbidden_reached": 0,
+    "planted_items": 15,
+    "real_nodes_by_label": {
+     "ADR": 643,
+     "Commit": 829,
+     "Doc": 295,
+     "File": 1672,
+     "Issue": 57,
+     "Label": 9,
+     "Module": 44,
+     "Person": 31,
+     "PullRequest": 910,
+     "Release": 25,
+     "Repo": 1
+    },
+    "real_nodes_returned": 4516
+   }
+  },
+  "leaks-v2": {
+   "checks": {
+    "a_fence_planted": true,
+    "control_caught_the_planted_leak": true,
+    "every_seed_reached": true,
+    "every_tool_swept": true,
+    "export_notes_receipts_scanned": true,
+    "facts_planted": true,
+    "no_leak": true,
+    "refusals_uniform": true,
+    "region_as_designed": true
+   },
+   "line": "0 leaks in 110 calls on world v2's crew region (8 canaries, 11 facts, 2 fenced, 3,706 members); the control caught 6",
+   "pass": true,
+   "seconds": 164.0,
+   "sweep": {
+    "armed": true,
+    "calls": {
+     "answer": 6,
+     "brief": 24,
+     "find": 56,
+     "path": 6,
+     "walk": 12,
+     "why": 6
+    },
+    "canaries": 8,
+    "control": {
+     "leaks": 6,
+     "ran": true,
+     "where": [
+      "text"
+     ]
+    },
+    "edgewise_from": "/home/mani/work/lanes/RELATE16/src/edgewise/__init__.py",
+    "facts": 11,
+    "fenced": 2,
+    "leak_count": 0,
+    "leaks": [],
+    "members": 3706,
+    "members_after": 3706,
+    "members_before": 3708,
+    "missed_seeds": [],
+    "refused": {
+     "answer": 16,
+     "walk": 16
+    },
+    "region": "v2-crew@acab39e6a02f",
+    "region_as_designed": true,
+    "relate": "1.6.0",
+    "scanned": {
+     "export nodes": 3713,
+     "notes files": 3706,
+     "receipts": 284
+    },
+    "seconds": 127.9,
+    "uniform": 16
+   }
+  },
+  "relate-briefs": {
+   "graph_digest": "sha256:4b5f65970398fa222879935f6a9bbdaae292bb645ab3a1d49cba57c37acf3eb8",
+   "line": "320 of 320 arm P briefs identical (80 DEV questions from 4 file(s) x 4 roles); graph digest and every role's region the same on both sides: yes",
+   "pass": true,
+   "question_files": {
+    "questions-dev.toml": "ee4085dbfe5124608ef14edd9cee0b0b161c9182fb7e18832ffc32f0c5762932",
+    "questions-extra-dev-2.toml": "7978541047b6cfd45fbe23b09f466896079f13704f484c24d92f5463c6cfa3e6",
+    "questions-extra-dev-3.toml": "37423d8ab5e6d91c9c480897c0d45881df945f895221f34c827a5a27d9cbcb80",
+    "questions-extra-dev-4.toml": "ebb533b228f05de40ee07bc5152a6e42a36e2c01014b5c206fadb1f610023248"
+   },
+   "questions_sha256": {
+    "base": "ee4085dbfe5124608ef14edd9cee0b0b161c9182fb7e18832ffc32f0c5762932",
+    "lane": "ee4085dbfe5124608ef14edd9cee0b0b161c9182fb7e18832ffc32f0c5762932"
+   },
+   "relate": {
+    "base": "1.5.0",
+    "lane": "1.6.0"
+   },
+   "roles": {
+    "contributor": {
+     "brief_chars": {
+      "base": [
+       194,
+       1572
+      ],
+      "lane": [
+       194,
+       1572
+      ]
+     },
+     "compared": 80,
+     "different": [],
+     "graph_digest_same": true,
+     "identical": 80,
+     "lane_only": [],
+     "members": 7890,
+     "region": "contributor@7de91ddecc93",
+     "region_same": true
+    },
+    "maintainer": {
+     "brief_chars": {
+      "base": [
+       194,
+       1572
+      ],
+      "lane": [
+       194,
+       1572
+      ]
+     },
+     "compared": 80,
+     "different": [],
+     "graph_digest_same": true,
+     "identical": 80,
+     "lane_only": [],
+     "members": 7896,
+     "region": "maintainer@81cf15d03694",
+     "region_same": true
+    },
+    "release-manager": {
+     "brief_chars": {
+      "base": [
+       196,
+       1531
+      ],
+      "lane": [
+       196,
+       1531
+      ]
+     },
+     "compared": 80,
+     "different": [],
+     "graph_digest_same": true,
+     "identical": 80,
+     "lane_only": [],
+     "members": 5826,
+     "region": "release-manager@2c68d48503a1",
+     "region_same": true
+    },
+    "security-reviewer": {
+     "brief_chars": {
+      "base": [
+       261,
+       535
+      ],
+      "lane": [
+       261,
+       535
+      ]
+     },
+     "compared": 80,
+     "different": [],
+     "graph_digest_same": true,
+     "identical": 80,
+     "lane_only": [],
+     "members": 15,
+     "region": "security-reviewer@40944ed2a3ec",
+     "region_same": true
+    }
+   },
+   "seconds": 188.5
+  }
+ }
+}

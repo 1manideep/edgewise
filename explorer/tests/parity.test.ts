@@ -1,7 +1,7 @@
 // The page and the Python engine, side by side: same store, same scopes, same calls, same output.
 //
-// The Python side runs `python -m edgewise.explorer_export parity` on data/demo.rl (relate-db 1.5.0).
-// The page side loads explorer/public/demo.bundle.json into Relate's WebAssembly build (1.5.0) and runs
+// The Python side runs `python -m edgewise.explorer_export parity` on data/demo.rl (relate-db 1.6.0).
+// The page side loads explorer/public/demo.bundle.json into Relate's WebAssembly build (1.6.0) and runs
 // the TypeScript port. Only random ids (as placeholders) and timings are left out of the comparison.
 
 import assert from "node:assert/strict";
