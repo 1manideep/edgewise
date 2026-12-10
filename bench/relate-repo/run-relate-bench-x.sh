@@ -154,12 +154,41 @@ confirm() { # stage
   fi
 }
 
-# The exhaustive fence check of the export runs here, once it exists.
+# The fence proof of the export (edgewise bench region-fence): its ids, every property value, its counts,
+# its vectors, exactly the region by an independent walk, everything Relate's own server shows of it, and
+# its raw bytes. A pass is kept in the scratch folder under the export's sha256, so a later stage on the
+# same file, against the same shared store, does not redo it; a new export has a new sha256 and is checked
+# again, and so is the same export against a store that changed. The leak sweep through
+# every Edgewise tool (about 20 minutes) runs too when RELATE_BENCH_FENCE_SWEEP=1.
 fence_check() {
-  # >>> REGION FENCE HOOK: the lead wires `edgewise bench region-fence` (an exhaustive fence proof of the
-  # >>> export) into this function. Until then it only says so; the export stage's own check stands.
-  echo "fence check: not wired yet (edgewise bench region-fence goes here)"
-  # <<< REGION FENCE HOOK
+  local sha stamp store="${RELATE_BENCH_STORE:-data/relate-repo.rl}" sweep=(--no-sweep)
+  sha="$(sha256sum "$REGION" | cut -d' ' -f1)"
+  stamp="$SCRATCH/region-fence-$sha.json"
+  mkdir -p "$SCRATCH"
+  [ "${RELATE_BENCH_FENCE_SWEEP:-0}" != 1 ] || sweep=()
+  if [ -f "$stamp" ] && [ "${#sweep[@]}" = 1 ] && "$PY" - "$stamp" "$sha" "$store" <<'PYEOF'
+import hashlib, json, sys
+body = json.load(open(sys.argv[1], encoding="utf-8"))
+prov = body.get("provenance", {})
+with open(sys.argv[3], "rb") as f:
+    store = hashlib.file_digest(f, "sha256").hexdigest()
+fresh = prov.get("export_sha256_before") == prov.get("export_sha256_after") == sys.argv[2]
+same_store = prov.get("store_sha256_before") == prov.get("store_sha256_after") == store
+ok = body.get("format") == "edgewise-region-fence/1" and body.get("verdict") == "pass"
+sys.exit(0 if ok and fresh and same_store else 1)
+PYEOF
+  then
+    echo "fence check: passed before on this export (sha256 ${sha:0:12}, $stamp)"
+    return 0
+  fi
+  heading "fence check of $REGION (edgewise bench region-fence)"
+  rm -f "$stamp"
+  bench region-fence "$REGION" --store "$store" \
+    --scope "scopes/relate/$ROLE.toml" --world relate-repo \
+    --manifest "${RELATE_BENCH_MANIFEST:-data/relate-repo/manifest.json}" \
+    --relate-tools "${RELATE_BENCH_TOOLS:-.bench-tools}" "${sweep[@]}" --json "$stamp.part" \
+    || { rm -f "$stamp.part"; die "the region export failed the fence check: see above"; }
+  mv "$stamp.part" "$stamp"
 }
 
 stage_export() {

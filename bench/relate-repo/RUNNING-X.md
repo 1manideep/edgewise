@@ -31,7 +31,7 @@ place of `x`, so a paired set never mixes with an X set.
 | Stage | What it does | Spends money |
 |---|---|---|
 | `preflight` | Prints the estimate, then checks the store, Relate 1.5.0, both question files, the region export and the key (presence only). | no |
-| `export` | Writes `.bench-regions/contributor.rl` if it is missing, then checks it as X checks it before it starts. The exhaustive fence check is wired in here. | no |
+| `export` | Writes `.bench-regions/contributor.rl` if it is missing, then checks it as X checks it before it starts. Then `edgewise bench region-fence` proves the fence on it (below). A pass is kept in the scratch folder under the file's sha256, so later stages on the same file skip it. | no |
 | `dry` | X with no model on both question files, scored, checked and reported in a scratch folder outside the repository. Then it checks X's transcripts: the first tool calls reach Relate's server on the export, return rows, and hand over 0 private items. | no |
 | `smoke` | The first 2 dev questions, 1 run, in the scratch folder. | yes |
 | `dev` | The dev file, 1 run, into `bench/results/relate-repo-x-dev-<date>/`. | yes |
@@ -66,6 +66,24 @@ region. `OUT_DIR` must lie outside the repository.
 Two exports of the same region differ in file bytes, because the export records when it was made.
 Their content digest is the same. That is why the content digest is pinned and the file sha256 is
 recorded per set.
+
+## The fence check
+
+`edgewise bench region-fence` reads the export and the shared store and passes only if all of these hold:
+
+- **ids:** no node of the export is a private item, and no link has a private end;
+- **text:** no property value, property name, label or link type holds a private item's id, key, title
+  or the first sentence of its text (a form that also occurs in public text is dropped and listed);
+- **counts:** every value an agent can count with covers members only;
+- **vectors:** every vector equals the shared store's vector of a property the grant shows;
+- **region:** an independent walk of the grant's rule on the shared store gives exactly the export's
+  nodes, links and property values, nothing more and nothing less;
+- **mcp:** everything Relate's own server shows of the export (every node and link, paged, the schema
+  and the catalog procedures) passes the ids and text checks;
+- **raw:** no form is in the file's bytes, with the shared store as the control that finds them.
+
+Set `RELATE_BENCH_FENCE_SWEEP=1` to add the leak sweep: every Edgewise tool under the same grant, on the
+export, with the private items' own words as probes. It takes about 20 minutes.
 
 ## The estimate
 
