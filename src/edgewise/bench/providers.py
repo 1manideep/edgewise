@@ -172,21 +172,29 @@ class AnthropicProvider:
         """Input tokens of a system prompt and tool list, with a one-character question (the endpoint
         needs a message). Token counting is free; it does not run the model."""
         counter = cast(Any, self._client.messages)
-        result = counter.count_tokens(
-            model=self.model,
-            system=system,
-            **(
-                {
-                    "tools": [
-                        {"name": t.name, "description": t.description, "input_schema": t.input_schema}
-                        for t in tools
-                    ]
-                }
-                if tools
-                else {}
-            ),
-            messages=[{"role": "user", "content": "?"}],
-        )
+        try:
+            result = counter.count_tokens(
+                model=self.model,
+                system=system,
+                **(
+                    {
+                        "tools": [
+                            {"name": t.name, "description": t.description, "input_schema": t.input_schema}
+                            for t in tools
+                        ]
+                    }
+                    if tools
+                    else {}
+                ),
+                messages=[{"role": "user", "content": "?"}],
+            )
+        except Exception as e:
+            # The first call a set makes (while it freezes, before any conversation): a refused account
+            # stops here the same way it stops a conversation, with nothing written.
+            why = stop_reason(e) if self.stop_on_account_errors else None
+            if why is not None:
+                raise RunStopped(why) from e
+            raise
         return int(result.input_tokens)
 
 

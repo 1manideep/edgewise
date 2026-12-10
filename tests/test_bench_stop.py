@@ -143,3 +143,55 @@ def test_a_relate_set_stops_records_nothing_for_the_refused_call_and_resumes(
     for n in range(1, 6):
         assert conversation_path(root, 1, "A", f"ph-{n}").exists()
     assert "finished" in json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+
+
+def test_a_refused_account_stops_the_token_count_a_set_makes_first(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A set counts each arm's prompt tokens while it freezes, before any conversation: with a real key the
+    # API refused the account there first (found by running the smoke stage with a made-up key).
+    monkeypatch.setenv("ANTHROPIC_API_KEY", FAKE_KEY)
+    refused = api_error(anthropic.AuthenticationError, 401, "invalid x-api-key")
+
+    class Refusing:
+        def count_tokens(self, **_: Any) -> Any:
+            raise refused
+
+    for opt_in, expected in ((True, RunStopped), (False, anthropic.AuthenticationError)):
+        provider = providers.AnthropicProvider("claude-sonnet-5-5", stop_on_account_errors=opt_in)
+        monkeypatch.setattr(provider._client, "messages", Refusing())
+        with pytest.raises(expected) as caught:
+            provider.count_tokens("system", [])
+        assert FAKE_KEY not in str(caught.value)
+
+
+def test_a_set_refused_while_it_freezes_writes_nothing_and_resumes(
+    tiny: tuple[Path, Path], tmp_path: Path
+) -> None:
+    world = world_for(tiny, "contributor")
+    questions = write_questions(
+        tmp_path / "q.toml", "contributor", [placeholder(1, "fact", [public_item(world)])]
+    )
+    scripted = ScriptedProvider(
+        lambda question, tools: lambda q, history: "Placeholder answer.", model="scripted"
+    )
+
+    class RefusedAtCount(_StopsAfter):
+        def count_tokens(self, system: str, tools: Sequence[ToolSpec]) -> int:
+            raise RunStopped("the API refused the account (AuthenticationError, HTTP 401)")
+
+    common: dict[str, Any] = {
+        "out": tmp_path / "sets",
+        "set_id": "frozen",
+        "kind": "pilot",
+        "question_files": [questions],
+        "arms": ["A"],
+        "jobs": 1,
+        "setup": setup_for(tiny),
+        "repo": ROOT,
+    }
+    with pytest.raises(RunStopped, match="AuthenticationError"):
+        wr.run_set(role="contributor", provider=RefusedAtCount(scripted, after=99), **common)
+    root = tmp_path / "sets" / "frozen"
+    assert not (root / "manifest.json").exists()
+    wr.run_set(role="contributor", provider=scripted, **common)
+    assert conversation_path(root, 1, "A", "ph-1").exists()
+    assert "finished" in json.loads((root / "manifest.json").read_text(encoding="utf-8"))
