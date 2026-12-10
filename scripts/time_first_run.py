@@ -18,6 +18,7 @@ Installers:
   pip     ``<python> -m venv .venv``, ``.venv/bin/pip install -e .``, ``.venv/bin/edgewise demo``
   uv      ``uv venv --python 3.13``, ``uv pip install -e .``, ``.venv/bin/edgewise demo``
   uv-run  ``uv run --python 3.13 edgewise demo``: venv, install and demo in one command
+          (both take their Python from ``--uv-python``, default 3.13)
 
 The demo phase ends when both MCP links have answered the README's question (which tickets block
 QRY-49?) through the virtual environment's own MCP client; the scoped link is also asked ``brief`` when
@@ -237,12 +238,12 @@ class Run:
             self.phase("venv", [a.python, "-m", "venv", ".venv"], self.clone)
             self.phase("pip install -e .", [str(venv_bin / "pip"), "install", "-e", "."], self.clone)
         elif a.installer == "uv":
-            self.phase("uv venv --python 3.13", [uv, "venv", "--python", "3.13"], self.clone)
+            self.phase(f"uv venv --python {a.uv_python}", [uv, "venv", "--python", a.uv_python], self.clone)
             flags = ["--compile-bytecode"] if a.compile_bytecode else []
             name = " ".join(["uv pip install", *flags, "-e ."])
             self.phase(name, [uv, "pip", "install", *flags, "-e", "."], self.clone)
         else:
-            demo = [uv, "run", "--python", "3.13", "edgewise", "demo"]
+            demo = [uv, "run", "--python", a.uv_python, "edgewise", "demo"]
         self.demo(demo)
         total = sum(p["seconds"] for p in self.phases if not p["phase"].endswith("until the UI answers"))
         if a.again:
@@ -252,6 +253,7 @@ class Run:
         ).stdout.strip()
         report = {
             "installer": a.installer,
+            "uv_python": a.uv_python if a.installer in ("uv", "uv-run") else None,
             "ref": a.ref,
             "commit": subprocess.run(  # noqa: S603
                 [GIT, "rev-parse", "HEAD"], cwd=self.clone, capture_output=True, text=True, check=False
@@ -311,6 +313,9 @@ def main() -> None:
         "--python", default="python3", help="Python that makes the pip venv (found on the run's PATH)."
     )
     ap.add_argument("--uv", help="The uv binary (default: uv on the run's PATH).")
+    ap.add_argument(
+        "--uv-python", default="3.13", help="Python for the uv and uv-run installers (default 3.13)."
+    )
     ap.add_argument("--path-extra", action="append", default=[], help="A folder put before the system PATH.")
     ap.add_argument(
         "--again", action="store_true", help="Then time a second edgewise demo in the same clone."
