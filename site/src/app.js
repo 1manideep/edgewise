@@ -1840,7 +1840,7 @@ async function feedTick() {
     if (gen !== FEED.gen) return;
     FEED.fails++;
     FEED.state = 'down';
-    wait = err.retry ? err.retry * 1000 : Math.min(60000, FEED_EVERY * 2 ** FEED.fails);
+    wait = FEED.wait = err.retry ? err.retry * 1000 : Math.min(60000, FEED_EVERY * 2 ** FEED.fails);
     if (FEED.box.querySelector('.lv-list')) feedNote(); else feedPaint();
   } finally {
     clearTimeout(stop);
