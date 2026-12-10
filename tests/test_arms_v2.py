@@ -1,6 +1,6 @@
 """Bench v2 arms F, A, R, E and B on world v2 (docs/specs/bench-v2.md section 4).
 
-Arm R's tests need Relate 1.5.0 in the bench tools folder (``edgewise bench install-relate``) and are
+Arm R's tests need Relate 1.6.0 in the bench tools folder (``edgewise bench install-relate``) and are
 skipped without it.
 """
 
@@ -320,16 +320,16 @@ def test_the_installer_is_set_to_install_the_pinned_release_and_nothing_else_cha
     from edgewise.bench import arm_relate
 
     changed = arm_relate.pinned(_INSTALLER).decode()
-    assert "0) tag=v1.5.0 ;;" in changed
+    assert "0) tag=v1.6.0 ;;" in changed
     assert "latest_tag" not in changed
-    assert changed.replace("0) tag=v1.5.0 ;;", "0) tag=$latest_tag ;;") == _INSTALLER.decode()
+    assert changed.replace("0) tag=v1.6.0 ;;", "0) tag=$latest_tag ;;") == _INSTALLER.decode()
 
 
 @pytest.mark.parametrize("script", [b"#!/bin/sh\n", _INSTALLER + _INSTALLER])
 def test_an_installer_that_cannot_be_pinned_is_refused(script: bytes) -> None:
     from edgewise.bench import arm_relate
 
-    with pytest.raises(RelateMissingError, match=r"has changed, so it cannot be set to install 1\.5\.0"):
+    with pytest.raises(RelateMissingError, match=r"has changed, so it cannot be set to install 1\.6\.0"):
         arm_relate.pinned(script)
 
 
@@ -339,7 +339,7 @@ def test_install_writes_the_pinned_installer_and_runs_it(tmp_path: Path) -> None
     with pytest.raises(RelateMissingError):  # the stand-in installs nothing, so there is no binary to find
         arm_relate.install(tmp_path / "tools", fetch=lambda _url: _INSTALLER)
     written = (tmp_path / "tools/install.sh").read_text()
-    assert "0) tag=v1.5.0 ;;" in written
+    assert "0) tag=v1.6.0 ;;" in written
     assert "latest_tag" not in written
 
 
