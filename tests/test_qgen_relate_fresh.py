@@ -180,8 +180,12 @@ def test_a_fresh_draw_reuses_no_excluded_anchor(ctx: fr.Context, excluded: list[
         f"variant:{g.variant}|{g.params.get('target', '')}" for g in d.questions if "names-no-item" in g.tags
     }
     assert asked_before
-    assert asked_now
     assert not asked_now & asked_before
+    # The tiny world's names-no-item cells are too thin for the cap to draw from, so check the pool the
+    # draw picks from: it holds such anchors, and none asks a superlative or title word again.
+    nn = [(v, k) for picks in fr.pool(ctx, banned).by_cell.values() for v, k in picks if v.names_no_item]
+    assert nn
+    assert not {f"variant:{v.name}|{k[1] or ''}" for v, k in nn} & asked_before
     # Within the draw, no item is named twice.
     named: list[str] = []
     for g in d.questions:
@@ -227,7 +231,9 @@ def test_the_fresh_rule_leaves_out_what_an_old_question_needed_not_only_what_it_
             found = ctx.found[v.name][key]
             for item in (*found.answer, *found.via):
                 assert q._exempt(item, ctx.private) or item in x.needed, (e["id"], item)
-    assert fr.banned_by(excluded) < fr.banned_by(excluded, needed=True)
+    # People are named but exempt, under either rule; everything else named is also left out as needed.
+    named = {i for i in fr.banned_by(excluded) if not q._exempt(i, ctx.private)}
+    assert named < fr.banned_by(excluded, needed=True)
 
 
 def test_an_old_answer_or_in_between_item_is_never_a_fresh_anchor(
@@ -315,7 +321,10 @@ def test_a_short_cell_fills_from_its_class_and_the_shortfall_is_counted(ctx: fr.
         if fr.cell_class(c) == "fact-1" and 0 < found.count(c) < plan.room["fact-1"] - 1
     )
     ask = found.count(cell) + 1
-    d = fr.fresh_test(ctx, [], seed="tiny fill", mix={cell: ask})
+    # Uncapped: the tiny world's cells are too thin for the fresh test's cap to leave a fill any room
+    # (the cap's own tests are below); the fill and its counts are the same code either way.
+    questions, tally = fr.draw_cells(ctx, {cell: ask}, seed="tiny fill", banned=(), id_prefix=fr.FRESH_PREFIX)
+    d = fr.Draw("fresh-test", "tiny fill", None, (), fr.FRESH_PREFIX, questions, tally)
     assert d.tally.drawn[cell] <= found.count(cell)
     assert sum(d.tally.filled.values()) >= 1
     assert all(fr.cell_class(c) == "fact-1" for c in d.tally.filled)

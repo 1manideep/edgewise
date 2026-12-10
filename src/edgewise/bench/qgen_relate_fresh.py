@@ -499,7 +499,8 @@ def draw_cells(
         for group in groups:
             room = missing
             if cap:
-                room = min(missing, eligible.count(group[0]) // 2 - drawn.get(group[0], 0) - filled[group[0]])
+                given = drawn.get(group[0], 0) + filled.get(group[0], 0)
+                room = min(missing, eligible.count(group[0]) // 2 - given)
             if room <= 0:
                 continue
             variants, found = _restricted(ctx, group)
