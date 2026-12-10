@@ -64,7 +64,9 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 HOME = Path.home()
-BASE = "4ff223a"  # integ-dec9: the last commit on Relate 1.5.0
+BASE = (
+    "e58838f"  # the final build of Dec 10 (integ-dec10b), the last commit on Relate 1.5.0; --base changes it
+)
 PY15 = HOME / "work/edgewise/.venv/bin/python"
 PY16 = HOME / "work/lanes/RELATE16-venv16/bin/python"
 REF15 = HOME / "work/lanes/RELATE16-ref15"
@@ -1219,6 +1221,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--parts", default=",".join(PARTS), help=f"comma-separated, of: {', '.join(PARTS)}; or 'fast'"
     )
+    ap.add_argument("--base", default=BASE, help=f"the reference commit, run under 1.5.0 (default {BASE})")
     ap.add_argument("--py15", type=Path, default=PY15, help="a Python with Relate 1.5.0 (never written into)")
     ap.add_argument("--py16", type=Path, default=PY16, help="a Python with Relate 1.6.0")
     ap.add_argument("--v2-store", type=Path, default=ROOT / "data/demo-v2.rl", help="world v2 under 1.6.0")
@@ -1245,6 +1248,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--arg", help=argparse.SUPPRESS)
     ap.add_argument("--result", help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
+    global BASE
+    BASE = subprocess.run(
+        ["git", "rev-parse", "--short", f"{a.base}^{{commit}}"],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
     if a.worker:
         worker_main(a.worker, a.arg, a.result)
         return 0
