@@ -405,7 +405,7 @@ def machine() -> dict[str, Any]:
     }
 
 
-def summary(r: dict[str, Any]) -> str:
+def summary(r: dict[str, Any], leaks: dict[str, Any] | None = None) -> str:
     o, p15, p16 = r["open"], r["preview"]["1.5.0"], r["preview"]["1.6.0"]
     v15, v16 = r["vectors"]["1.5.0"], r["vectors"]["1.6.0"]
     b, c = r["briefs"]["1.6.0"], r["calls"]
@@ -443,6 +443,18 @@ def summary(r: dict[str, Any]) -> str:
     def combine(p: dict[str, Any]) -> str:
         return "runs" if p["combine"]["ran"] else f"is refused (`` {p['combine']['error']} ``)"
 
+    leak_lines = []
+    if leaks is not None:
+        reached = sum(len(c["planted_forbidden_reached"]) for c in leaks["control"])
+        leak_lines = [
+            "- Leak sweep on Relate's own repository under 1.6.0, on the same store as the 1.5.0 record"
+            " ([data/relate-repo/leak-check.md](../../../data/relate-repo/leak-check.md)):"
+            f" {leaks['totals']['calls']:,} tool calls under {leaks['totals']['grants']} role grants"
+            f" reached {leaks['totals']['planted_forbidden_reached']} of the planted private items outside"
+            " each grant."
+            f" With the fences taken out, the same sweep reached {reached}, so the check still catches a leak"
+            " ([the record](leak-check-relate-1.6.0.md)).",
+        ]
     lines = [
         "# Relate 1.6.0 against 1.5.0, for Edgewise",
         "",
@@ -466,6 +478,7 @@ def summary(r: dict[str, Any]) -> str:
         f" and 1.5.0 gave {vec(v15['quantization_off'])}.",
         f"- The `hybrid-search` preview: 1.5.0 {opened(p15)}; 1.6.0 {opened(p16)}.",
         f"- `SEARCH ... COMBINE`: on 1.5.0 with the preview it {combine(p15)}; on 1.6.0 it {combine(p16)}.",
+        *leak_lines,
         "- A store written by 1.5.0: 1.6.0 opened it read-only"
         + (" and left its bytes unchanged" if ro_same else ", and its bytes changed")
         + ", and opened it read-write. After the read-write open, 1.5.0 "
@@ -542,6 +555,13 @@ def summary(r: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def leak_record(out: Path) -> dict[str, Any] | None:
+    """The relate-repo leak sweep under 1.6.0, when its record sits beside the results (it runs apart: about
+    20 minutes; see leak-check-command.txt)."""
+    f = out / "leak-check-relate-1.6.0.json"
+    return json.loads(f.read_text(encoding="utf-8")) if f.exists() else None
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", default="bench/results/relate-1.6-upgrade-2026-12-09")
@@ -560,7 +580,7 @@ def main() -> None:
     out = ROOT / a.out
     if a.summary_only:
         res = json.loads((out / "results.json").read_text(encoding="utf-8"))
-        (out / "summary.md").write_text(summary(res), encoding="utf-8")
+        (out / "summary.md").write_text(summary(res, leak_record(out)), encoding="utf-8")
         return
     r: dict[str, Any] = {
         "date": time.strftime("%Y-%m-%d", time.gmtime()),
@@ -589,7 +609,7 @@ def main() -> None:
     (out / "results.json").write_text(json.dumps(r, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     (out / "machine.json").write_text(json.dumps(r["machine"], indent=1) + "\n", encoding="utf-8")
     (out / "command.txt").write_text(r["command"] + "\n", encoding="utf-8")
-    (out / "summary.md").write_text(summary(r), encoding="utf-8")
+    (out / "summary.md").write_text(summary(r, leak_record(out)), encoding="utf-8")
     print(f"wrote {out}")
 
 
