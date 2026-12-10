@@ -26,8 +26,13 @@ apart:
                counted against check 1. The export is byte-identical afterwards.
 7. **raw**     The file's raw bytes against every form: none. The same scan of the shared store must find
                every private item's forms, so a zero on the export means something.
-8. **sweep**   (relate world) The leak sweep (``relate_world.leaks.sweep_grant``) of every Edgewise tool
-               on a byte-identical copy of the export, under the same scope: no leak, and not empty.
+8. **sweep**   The leak sweep of every Edgewise tool on a byte-identical copy of the export, under the
+               same scope: no leak, and not empty. On the relate world it is the planted items' own sweep
+               (``relate_world.leaks.sweep_grant``). On world v2 it is the lifecycle sweep
+               (``relate_world.leaks.sweep_life``) with Leadership's items as its canaries (``v2_canaries``):
+               every key, title and private fact asked, every member next to a private item walked, every
+               private id asked for directly, then the copy exported again, as a notes folder too, and its
+               receipts read back.
 
 The shared store is only read; its sha256 is taken before and after, as is the export's. No model is
 called and nothing leaves the machine.
@@ -41,6 +46,7 @@ import json
 import os
 import platform
 import shutil
+import subprocess
 import tempfile
 import time
 import tomllib
@@ -50,9 +56,12 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from datetime import time as dtime
 from pathlib import Path
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 import relate
+
+if TYPE_CHECKING:
+    from ..relate_world.leaks import LifeCanary
 
 FORMAT: Final = "edgewise-region-fence/1"
 WORLDS: Final = ("relate-repo", "v2")
@@ -1407,7 +1416,138 @@ def check_sweep(ctx: Context, check: Check, caps: Mapping[str, int | None]) -> N
         check.notes.append("the sweep changed its copy of the export (the export itself was not touched)")
 
 
+def v2_canaries(
+    ctx: Context, *, max_probes: int | None = None, max_seeds: int | None = None
+) -> list[LifeCanary]:
+    """World v2's private side as canaries for the lifecycle sweep: one per private item, and one for the
+    private facts no node owns (code names and canary tokens, under ``Leadership``).
+
+    Each canary forbids its item's id, as stored and in any case, and the item's kept text forms (the
+    forms public text also holds were dropped by ``private_side``). Its probes are its key, its title
+    and its facts. Its seeds are the export's members that a link of the shared store joins to the
+    item, where a careless walk would step into it; each member is walked once. ``max_probes`` and
+    ``max_seeds`` cap the totals, for a quick run."""
+    from ..relate_world.leaks import LifeCanary
+
+    items = ctx.private.items
+    members = {n.id for n in ctx.exported.nodes.values() if n.id is not None and not n.system}
+    ids = ctx.shared.ids()
+    near: dict[str, set[str]] = {}
+    for rel in ctx.shared.rels.values():
+        a, b = ids.get(rel.start), ids.get(rel.end)
+        for x, y in ((a, b), (b, a)):
+            if x in items and y in members:
+                near.setdefault(x, set()).add(y)
+    by_item: dict[str, list[Form]] = {}
+    for form in ctx.private.forms:
+        by_item.setdefault(form.item, []).append(form)
+    probes_left = max_probes if max_probes is not None else -1
+    seeds_left = max_seeds if max_seeds is not None else -1
+    walked: set[str] = set()
+    out: list[LifeCanary] = []
+    for item in sorted(set(by_item) | items):
+        forms = by_item.get(item, [])
+        asked = [f.text for f in forms if f.kind in ("title", "fact")]
+        if item in items:
+            asked.append(item.split(":", 1)[1].lower())
+        probes = list(dict.fromkeys(asked))
+        if probes_left >= 0:
+            probes, probes_left = probes[:probes_left], max(0, probes_left - len(probes))
+        seeds = sorted(near.get(item, set()) - walked)
+        if seeds_left >= 0:
+            seeds, seeds_left = seeds[:seeds_left], max(0, seeds_left - len(seeds))
+        walked.update(seeds)
+        out.append(
+            LifeCanary(
+                name=item,
+                facts=(),
+                seeds=tuple(seeds),
+                probes=tuple(probes),
+                forbidden_ids=(item,) if item in items else (),
+                forbidden_text=tuple(dict.fromkeys(f.text for f in forms)),
+            )
+        )
+    return out
+
+
+def check_sweep_v2(ctx: Context, check: Check, caps: Mapping[str, int | None]) -> None:
+    """The lifecycle sweep (``leaks.sweep_life``) on a copy of the export, with ``v2_canaries``. It
+    fails on any leak, on a seed it never reached, and when it asked no hidden id directly or returned
+    no member at all, since then its zero would show nothing."""
+    from ..grants import Home
+    from ..relate_world import leaks
+
+    canaries = v2_canaries(ctx, max_probes=caps.get("max_words"), max_seeds=caps.get("max_seeds"))
+    with tempfile.TemporaryDirectory(prefix="edgewise-fence-sweep-") as tmp:
+        copy = Path(tmp) / ctx.export.name
+        shutil.copyfile(ctx.export, copy)
+        before = sha256_file(copy)
+        if before != sha256_file(ctx.export):
+            raise FenceError("the export's copy is not byte-identical")
+        t = time.perf_counter()
+        sw = leaks.sweep_life(copy, ctx.scope_path, Home(Path(tmp) / "home"), canaries, out=Path(tmp) / "out")
+        seconds = time.perf_counter() - t
+        after = sha256_file(copy)
+    members = len({n.id for n in ctx.exported.nodes.values() if n.id is not None and not n.system})
+    forbidden_ids = {i for c in canaries for i in c.forbidden_ids}
+    check.numbers = {
+        "region": sw.region_id,
+        "members": sw.members,
+        "canaries": len(canaries),
+        "probes": sum(len(c.probes) for c in canaries),
+        "forbidden_ids": len(forbidden_ids),
+        "forbidden_texts": len({t for c in canaries for t in c.forbidden_text}),
+        "seeds": len(sw.seeds),
+        "seeds_reached": len(sw.seeds & sw.reached),
+        "calls": sum(sw.calls.values()),
+        "calls_by_tool": dict(sorted(sw.calls.items())),
+        "refused_by_tool": dict(sorted(sw.refused.items())),
+        "hidden_ids_refused_as_missing_ones": sw.uniform,
+        "scanned": dict(sorted(sw.scanned.items())),
+        "leaks": len(sw.leaks),
+        "leak_list": [f"{x.tool} {x.item} ({x.where}, {x.call})" for x in sw.leaks[:SHOWN]],
+        "missed_seeds": sw.missed[:SHOWN],
+        "caps": dict(caps),
+        "copy_sha256_before": before,
+        "copy_sha256_after": after,
+        "seconds": round(seconds, 1),
+    }
+    if sw.leaks:
+        check.fail(f"{len(sw.leaks)} leaks: {_listed(f'{x.tool} {x.item} ({x.where})' for x in sw.leaks)}")
+    if sw.missed:
+        check.fail(f"{len(sw.missed)} seeds were never reached: {_listed(sw.missed)}")
+    if sw.members != members:
+        check.fail(f"the sweep's grant opened {sw.members} members, the export holds {members}")
+    if forbidden_ids != ctx.private.items:
+        check.fail("the sweep forbade a different set of items than this check")
+    if sw.uniform == 0:
+        check.fail("no hidden id was asked for directly")
+    if not sw.calls.get("find") or not sw.scanned.get("export nodes"):
+        check.fail("the sweep made no find call or read no export node, so its zero shows nothing")
+    if before != after:
+        check.notes.append("the sweep changed its copy of the export (the export itself was not touched)")
+
+
 # The run -------------------------------------------------------------------------------------------------
+
+
+def _source_clean() -> bool | None:
+    """Whether the Edgewise source this run imported is the commit's, unedited (None when git cannot
+    say)."""
+    from ..relate_world.build import ROOT
+
+    try:
+        out = subprocess.run(
+            ["git", "status", "--porcelain", "--untracked-files=no", "--", "src"],  # noqa: S607
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+            cwd=ROOT,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out.stdout.strip() == "" if out.returncode == 0 else None
 
 
 def sha256_file(path: Path) -> str:
@@ -1474,6 +1614,9 @@ def run(
             raise FenceError(f"{path}: no such file")
     t0 = time.perf_counter()
     started = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    # The code that runs is the code imported now, so the commit is read now: a run of many minutes can
+    # outlast the checkout's HEAD.
+    commit, source_clean = _git_commit(), _source_clean()
     store_before, export_before = sha256_file(store), sha256_file(export)
     scope_text = scope_path.read_text(encoding="utf-8")
     rule = tomllib.loads(scope_text)
@@ -1532,14 +1675,11 @@ def run(
         lambda c: check_raw(ctx, c),
         None if raw else "--no-raw",
     )
-    sweep_skip = None if sweep else "--no-sweep"
-    if world != "relate-repo":
-        sweep_skip = "the leak sweep is the relate world's"
     step(
         "sweep",
         "The leak sweep of every Edgewise tool on a copy of the export",
-        lambda c: check_sweep(ctx, c, sweep_caps or {}),
-        sweep_skip,
+        lambda c: (check_sweep if world == "relate-repo" else check_sweep_v2)(ctx, c, sweep_caps or {}),
+        None if sweep else "--no-sweep",
     )
 
     store_after, export_after = sha256_file(store), sha256_file(export)
@@ -1550,7 +1690,8 @@ def run(
     from .._version import __version__
 
     provenance = {
-        "commit": _git_commit(),
+        "commit": commit,
+        "source_clean": source_clean,
         "edgewise_version": __version__,
         "python": platform.python_version(),
         "started_at": started,
@@ -1675,6 +1816,12 @@ def summary(result: Result) -> str:
         lambda n: (
             f"{_n(n['calls'])} calls {n['calls_by_tool']}, {_n(n['real_nodes_returned'])} real nodes "
             f"returned, {n['leaks']} leaks"
+            if "real_nodes_returned" in n
+            else f"{_n(n['calls'])} calls {n['calls_by_tool']}, {n['canaries']} canaries ({n['probes']} "
+            f"probes, {n['seeds_reached']} of {n['seeds']} seeds reached), "
+            f"{n['hidden_ids_refused_as_missing_ones']} walks and answers of the {n['forbidden_ids']} "
+            "hidden ids refused word for word as a missing id is, "
+            f"{_n(n['scanned'].get('receipts', 0))} receipts read, {n['leaks']} leaks"
         ),
     )
     if "unchanged" in c:

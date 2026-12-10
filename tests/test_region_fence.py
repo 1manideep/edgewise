@@ -238,10 +238,26 @@ def test_every_role_s_export_is_exactly_its_region(tiny: dict[str, Exported], ro
 
 def test_the_claude_code_export_on_world_v2_passes(v2: Exported, tools: Path | None) -> None:
     """World v2: the Leadership project's 240 items are the private side; Ticket bodies are hidden, so
-    no body and no vector over one may be in the export."""
+    no body and no vector over one may be in the export. The lifecycle sweep runs with Leadership's
+    items as its canaries: every hidden id asked for directly, the capped probes and seeds asked, the
+    copy exported again and its receipts read, and nothing private comes back."""
     result = v2.fence(tools=tools or Path("no-tools"), mcp=tools is not None)
     assert result.ok, rf.summary(result)
-    assert check(result, "sweep").skipped
+    sweep = check(result, "sweep").numbers
+    assert sweep["leaks"] == 0
+    assert sweep["region"] == "claude-code@af1dd51c2eda"
+    assert sweep["members"] == 832
+    assert sweep["canaries"] == 241  # one per private item and one for the facts no node owns
+    assert sweep["forbidden_ids"] == 240
+    assert sweep["forbidden_texts"] > 240
+    assert sweep["probes"] == CAPS["max_words"]
+    assert 0 < sweep["seeds"] <= (CAPS["max_seeds"] or 0)
+    assert sweep["seeds_reached"] == sweep["seeds"]
+    assert sweep["hidden_ids_refused_as_missing_ones"] == 2 * 240  # walk and answer, each id
+    assert sweep["calls_by_tool"]["find"] > 0
+    assert sweep["scanned"]["export nodes"] == 834
+    assert sweep["scanned"]["receipts"] > 0
+    assert sweep["copy_sha256_before"] == sweep["copy_sha256_after"]
     assert len(result.private.items) == 240
     region = check(result, "region").numbers
     assert region["walked_members"] == region["export_members"] == region["stored_members"] == 832
@@ -253,6 +269,27 @@ def test_the_claude_code_export_on_world_v2_passes(v2: Exported, tools: Path | N
     raw = check(result, "raw").numbers
     assert raw["control_forms_found"] > 0
     assert raw["export_member_strings_found_in_clear"] > 0
+
+
+@pytest.mark.parametrize("form", ["id", "title"])
+def test_the_v2_sweep_catches_a_planted_leak(
+    v2: Exported, monkeypatch: pytest.MonkeyPatch, form: str
+) -> None:
+    """Control: a renderer that prints one Leadership item's id (or its title) under every answer is
+    caught by the v2 sweep, and by nothing else, since the file itself is clean."""
+    from edgewise.relate_world import leaks
+
+    private = rf.private_side("v2", "claude-code", rf.read_graph(v2.store))
+    planted_text = (
+        sorted(private.items)[0] if form == "id" else next(f.text for f in private.forms if f.kind == form)
+    )
+    real = leaks.render
+    monkeypatch.setattr(leaks, "render", lambda result: f"{real(result)}\nsee also {planted_text}")
+    result = v2.fence(**{**QUICK, "sweep": True})
+    assert failed(result) == {"sweep"}, rf.summary(result)
+    sweep = check(result, "sweep")
+    assert sweep.numbers["leaks"] > 0
+    assert any("leaks" in p for p in sweep.problems)
 
 
 def test_the_cli_writes_the_json_and_exits_by_the_verdict(contributor: Exported, tmp_path: Path) -> None:
