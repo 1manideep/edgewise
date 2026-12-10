@@ -27,8 +27,10 @@ from .score_v2 import (
 )
 from .v2 import WorldIndex
 
-ARM_ORDER = ("F", "A", "R", "E", "B", "N")
+ARM_ORDER = ("F", "A", "R", "E", "B", "N", "X")
 CHART_ARMS = ("F", "A", "R", "E")
+# Charted after E only when a set ran them (the relate world's arm X), so no other chart changes.
+EXTRA_CHART_ARMS = ("X",)
 NAMES = {
     "F": "flat",
     "A": "typical",
@@ -36,6 +38,7 @@ NAMES = {
     "E": "Edgewise",
     "B": "Edgewise, nothing hidden",
     "N": "notes folder",
+    "X": "Relate MCP, region file",
 }
 LABELS = {
     "F": "F. Flat: search and read_item, no links",
@@ -44,6 +47,7 @@ LABELS = {
     "E": "E. Edgewise, crew region",
     "B": "B. Edgewise, nothing hidden",
     "N": "N. Notes folder: list_files, grep and read_file",
+    "X": "X. Relate's MCP server on the agent's Edgewise region",
 }
 NOTES_ARM = "N"
 NOTES_RIVALS = ("P", "E")  # reported against N (amendment 11); P carries the bars
@@ -160,6 +164,11 @@ def accuracy_by_hops(
 # the report's table.
 LIGHT = {"F": "#f47230", "A": "#00b894", "R": "#f2a600", "E": "#257de0"}
 DARK = {"F": "#e76624", "A": "#00a888", "R": "#d28e05", "E": "#338ced"}
+# X, after E when a set has it, takes the palette's magenta (slot 5): F, A, R, E, X passes every
+# adjacent check in both modes (light magenta is also under 3:1, and in the table). Kept apart from
+# LIGHT and DARK so a chart without X keeps exactly its colors.
+EXTRA_LIGHT = {"X": "#ee7fac"}
+EXTRA_DARK = {"X": "#e24d8b"}
 INK = {
     "surface": ("#ffffff", "#191919"),
     "ink": ("#191919", "#efefef"),
@@ -170,11 +179,13 @@ INK = {
 TEXT_CLASSES = ("title", "sub", "tick", "count", "key", "value")
 
 
-def _style() -> str:
+def _style(extra: Sequence[str] = ()) -> str:
+    charted = (*CHART_ARMS, *extra)
+
     def block(mode: int) -> str:
         names = [f"--{k}: {v[mode]};" for k, v in INK.items()]
-        colors = LIGHT if mode == 0 else DARK
-        names += [f"--arm-{a}: {colors[a]};" for a in CHART_ARMS]
+        colors = {**LIGHT, **EXTRA_LIGHT} if mode == 0 else {**DARK, **EXTRA_DARK}
+        names += [f"--arm-{a}: {colors[a]};" for a in charted]
         return " ".join(names)
 
     rules = [
@@ -193,7 +204,7 @@ def _style() -> str:
         ".range { stroke: var(--ink2); stroke-width: 1; fill: none; }",
         ".hit { fill: transparent; }",
     ]
-    rules += [f".arm-{a} .bar, .key-{a} .bar {{ fill: var(--arm-{a}); }}" for a in CHART_ARMS]
+    rules += [f".arm-{a} .bar, .key-{a} .bar {{ fill: var(--arm-{a}); }}" for a in charted]
     return "\n".join(rules)
 
 
@@ -209,9 +220,10 @@ def _column(x: float, width: float, top: float, bottom: float) -> str:
 def hops_svg(scores: Sequence[Score], *, subtitle: str) -> str:
     """Accuracy by hop count for F, A, R and E: a group of columns per hop count, the range over runs
     as a whisker, and E's value on its columns."""
-    table, questions = accuracy_by_hops(scores)
+    table, questions = accuracy_by_hops(scores, (*CHART_ARMS, *EXTRA_CHART_ARMS))
     hops = sorted(questions)
-    arms = [a for a in CHART_ARMS if a in table]
+    extra = [a for a in EXTRA_CHART_ARMS if a in table]
+    arms = [a for a in CHART_ARMS if a in table] + extra
     width, height = 680, 404
     left, right, top, bottom = 56, width - 24, 120, height - 72
     band = (right - left) / max(len(hops), 1)
@@ -229,7 +241,7 @@ def hops_svg(scores: Sequence[Score], *, subtitle: str) -> str:
         "font-family=\"system-ui, -apple-system, 'Segoe UI', sans-serif\">",
         f'<title id="hops-title">{title}</title>',
         f'<desc id="hops-desc">{escape(_describe(table, questions))}</desc>',
-        f"<style>\n{_style()}\n</style>",
+        f"<style>\n{_style(extra)}\n</style>",
         f'<rect class="surface" width="{width}" height="{height}" rx="8"/>',
         f'<text class="title" x="24" y="34">{title}</text>',
         f'<text class="sub" x="24" y="54">{escape(subtitle)}</text>',

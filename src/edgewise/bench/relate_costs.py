@@ -33,6 +33,7 @@ ARM_NAMES: Final = {
     "E": "Edgewise brief tool",
     "R": "Relate's own MCP server",
     "A": "Search and read",
+    "X": "Relate's MCP server on the agent's Edgewise region",
 }
 
 
@@ -50,6 +51,12 @@ PROFILE_SOURCES: Final[dict[str, tuple[tuple[str, str], ...]]] = {
     "R": (("pilot-dev-2-after-2026-12-02", "R"),),
 }
 FIELDS: Final = ("uncached_input", "cache_write", "cache_read", "output_tokens", "turns", "seconds")
+# Arm X (Relate's MCP server on the role's region export) runs R's server with R's prompt, tools and turn
+# cap on a smaller file, so its profile is R's real conversations on the relate world itself: tokens by
+# kind and seconds only, read from the two sets that ran on 2026-12-10. When X is in an estimate, R (its
+# same-day control) is priced from the same conversations, so the two arms stand on one basis.
+RELATE_WORLD_SOURCES: Final = (("relate-repo-2026-12-10", "R"), ("relate-repo-dev-2026-12-10", "R"))
+RELATE_WORLD_ARMS: Final = ("X", "R")
 
 
 # Prices ---------------------------------------------------------------------------------------------------
@@ -147,6 +154,19 @@ def load_profiles(results: Path = RESULTS) -> dict[str, Profile]:
     return found
 
 
+def load_relate_world_profiles(results: Path = RESULTS) -> dict[str, Profile]:
+    """X's profile, and R's beside it, from R's conversations on the relate world
+    (``RELATE_WORLD_SOURCES``). Only the token counts and seconds of those rows are read."""
+    rows: list[Mapping[str, Any]] = []
+    for folder, letter in RELATE_WORLD_SOURCES:
+        data = json.loads((results / folder / "metrics-v2.json").read_text(encoding="utf-8"))
+        rows += [{f: r.get(f) for f in FIELDS} for r in data if r.get("arm") == letter]
+    if not rows:
+        raise ValueError(f"no conversations of arm R in {', '.join(f for f, _ in RELATE_WORLD_SOURCES)}")
+    folders = [f for f, _ in RELATE_WORLD_SOURCES]
+    return {arm: profile_from_rows(arm, rows, folders) for arm in RELATE_WORLD_ARMS}
+
+
 # The estimate ---------------------------------------------------------------------------------------------
 
 
@@ -203,8 +223,13 @@ def estimate(
     wall time is the summed conversation seconds divided by ``jobs``, with no allowance for rate limits."""
     if questions < 0 or runs < 1 or jobs < 1:
         raise ValueError("questions must be 0 or more; runs and jobs 1 or more")
-    have = dict(profiles) if profiles is not None else load_profiles(results)
     chosen = list(arms)
+    if profiles is not None:
+        have = dict(profiles)
+    elif "X" in chosen:
+        have = {**load_profiles(results), **load_relate_world_profiles(results)}
+    else:
+        have = load_profiles(results)
     missing = [a for a in chosen if a not in have]
     if missing:
         raise ValueError(f"no profile for arm {', '.join(missing)}; profiles exist for {', '.join(have)}")
@@ -249,7 +274,23 @@ def render_estimate(e: Estimate, label: str = "") -> str:
     return "\n".join(lines)
 
 
-def basis_note() -> str:
+def basis_note(arms: Iterable[str] = ()) -> str:
+    chosen = set(arms)
+    if "X" in chosen:
+        folders = ", ".join(f for f, _ in RELATE_WORLD_SOURCES)
+        others = sorted(chosen - set(RELATE_WORLD_ARMS))
+        also = (
+            f" The other arms ({', '.join(others)}) come from bench v2's dev pilots on world v2."
+            if others
+            else ""
+        )
+        return (
+            f"Basis: arm R's real conversations on the relate world ({folders}), tokens by kind and "
+            "seconds. X runs R's server with R's prompt, tools and turn cap on a smaller file, so it is "
+            f"priced as R; R, run beside it as a control, is priced from the same conversations.{also} "
+            f"The high figure is the 90th percentile conversation times {HEADROOM}. Prices: {price_note()}. "
+            "Wall time counts conversation seconds only (not arm start-up, and no rate-limit waits)."
+        )
     folders = ", ".join(sorted({f for s in PROFILE_SOURCES.values() for f, _ in s}))
     return (
         f"Basis: bench v2's dev pilots on world v2 ({folders}). "
@@ -312,7 +353,7 @@ def dollars_per_1000(set_dir: Path) -> dict[str, ArmCost]:
 
 
 def _arm_key(arm: str) -> tuple[int, str]:
-    order = "PERA"
+    order = "PERXA"
     return (order.index(arm) if arm in order else 9, arm)
 
 
