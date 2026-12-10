@@ -88,7 +88,7 @@ edgewise client add chatgpt     --display "ChatGPT"     --scope scopes/v2/produc
 edgewise client add gemini      --display "Gemini"      --scope scopes/v2/contractor.toml  --store data/demo-v2.rl --write --link
 ```
 
-Until Dec 10 the ChatGPT and Gemini lines named scope files of their own, with the ids `chatgpt` and `gemini`. Those two files were removed: `scopes/v2/product.toml` and `scopes/v2/contractor.toml` hold the same rules (appendix B). A region id's digest leaves the scope's id out, so the digests in section 7.1 still hold; only the id before the @ is now `product` or `contractor`. The scopes two real clients, Codex CLI and Gemini CLI, ran on are `scopes/v2/exports-mobile.toml` and `scopes/v2/billing.toml` ([examples/three-clients/](../../examples/three-clients/)).
+Until Dec 10 the ChatGPT and Gemini lines named scope files of their own, with the ids `chatgpt` and `gemini`. Those two files were removed: `scopes/v2/product.toml` and `scopes/v2/contractor.toml` hold the same rules (appendix B). A region id's digest leaves the scope's id out, so the digests in section 7.1 still hold; only the id before the @ is now `product` or `contractor`. The scopes two real clients, Codex CLI and Gemini CLI, ran on are `examples/three-clients/exports-mobile.toml` and `scopes/v2/billing.toml` ([examples/three-clients/](../../examples/three-clients/)).
 
 Each AI gets its own link. On the client side, the forms the repo already uses:
 

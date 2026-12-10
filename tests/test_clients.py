@@ -49,7 +49,7 @@ THREE_CLIENTS = {
         ROOT / "bench" / "v2" / "scope-crew.toml",
         "v2-crew",
     ),
-    "codex": (V2_SCOPES / "exports-mobile.toml", "codex-code"),
+    "codex": (RUN_RECORD / "exports-mobile.toml", "codex-code"),
     "gemini-cli": (V2_SCOPES / "billing.toml", "gemini-billing"),
 }
 TRANSCRIPT = {"claude-code": "claude", "codex": "codex", "gemini-cli": "gemini"}
@@ -132,17 +132,19 @@ def test_chatgpt_needs_its_exclude(v2_store_path: Path) -> None:
 
 def test_the_v2_scopes_are_the_clients_the_agents_and_the_three_client_run() -> None:
     """scopes/v2 holds the scopes of two clients of their own (claude and claude-code),
-    the three demo agents' scopes, the two scopes Codex CLI and Gemini CLI ran on in
-    examples/three-clients/, and no others."""
+    the three demo agents' scopes, the scope Gemini CLI ran on in examples/three-clients/,
+    and no others. The scope Codex CLI ran on is kept in examples/three-clients/: the demo
+    stores the region of every scope in scopes/v2, and that scope's exclude reaches crew
+    projects the demo's public links show."""
     assert sorted(p.stem for p in V2_SCOPES.glob("*.toml")) == [
         "billing",
         "claude",
         "claude-code",
         "contractor",
-        "exports-mobile",
         "product",
         "qa",
     ]
+    assert (RUN_RECORD / "exports-mobile.toml").is_file()
 
 
 @pytest.fixture(scope="module")

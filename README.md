@@ -181,7 +181,7 @@ The first run downloads the local embedding model (64 MiB, once) and the demo gr
   checking the graph against the digest the repository records...
 Downloaded world v2 in 1s: data/demo-v2.rl, 47 MB. From now on it starts at once.
 Two demo agents walked 6 questions in 6s (first run only).
-Stored the regions of 7 scopes in scopes/v2, so grant issue on them works while the demo runs (first run only).
+Stored the regions of 6 scopes in scopes/v2, so grant issue on them works while the demo runs (first run only).
 Edgewise demo, world v2: 3,949 nodes, seven crew projects and the owner's private Leadership project, on http://127.0.0.1:7470  (Ctrl+C to stop)
   UI           http://127.0.0.1:7470/
   MCP, open    http://127.0.0.1:7470/mcp/open
@@ -363,16 +363,15 @@ RETURN g.id AS region, count(p) AS people ORDER BY region
 ```
 
 ```text
-region                       people
-billing@bf76c6924cec         0
-claude-code@af1dd51c2eda     0
-claude@7a1b4d3bd36e          0
-contractor@69a2cf697008      0
-exports-mobile@1b31331bc019  0
-product@5f7e86b2d480         0
-qa@af1dd51c2eda              0
-v2-crew@acab39e6a02f         31
-v2-open@b76e7a643162         32
+region                    people
+billing@bf76c6924cec      0
+claude-code@af1dd51c2eda  0
+claude@7a1b4d3bd36e       0
+contractor@69a2cf697008   0
+product@5f7e86b2d480      0
+qa@af1dd51c2eda           0
+v2-crew@acab39e6a02f      31
+v2-open@b76e7a643162      32
 ```
 
 The demo stored a region for every scope in `scopes/v2`, so each is listed; only the two links' regions hold people: `v2-crew` (the scoped link) and `v2-open` (the open link). `edgewise crew who-can-read Person` asks the same of the crew's roles alone and prints the Cypher it runs. For one node, `edgewise who-can-see` adds the grants and the path from a start node, and `edgewise why-not` names the rule that keeps it out. The demo's Who can see screen shows the same for a private ticket: 1 of 5 readers has it.
@@ -403,7 +402,7 @@ A grant can also pin a budget: calls per tool in a sliding window, the UTC hours
 
 ### Three real clients, one file
 
-On Dec 10, three real MCP clients asked the same 2 questions of one copy of world v2, each over its own link, with its own grant on its own region. The grant used with Claude Code holds the crew's region; Codex CLI's, the tickets and commits of the Exports and Mobile projects ([scopes/v2/exports-mobile.toml](scopes/v2/exports-mobile.toml)); Gemini CLI's, Billing's tickets and the tickets they block or are blocked by ([scopes/v2/billing.toml](scopes/v2/billing.toml)). Asked which tickets block QRY-49, each named only the blockers inside its own region. Asked to walk from the private ticket LDR-13, each was refused with "Unknown node id", and the ledger shows that no client was shown a node of the owner's private project.
+On Dec 10, three real MCP clients asked the same 2 questions of one copy of world v2, each over its own link, with its own grant on its own region. The grant used with Claude Code holds the crew's region; Codex CLI's, the tickets and commits of the Exports and Mobile projects ([examples/three-clients/exports-mobile.toml](examples/three-clients/exports-mobile.toml)); Gemini CLI's, Billing's tickets and the tickets they block or are blocked by ([scopes/v2/billing.toml](scopes/v2/billing.toml)). Asked which tickets block QRY-49, each named only the blockers inside its own region. Asked to walk from the private ticket LDR-13, each was refused with "Unknown node id", and the ledger shows that no client was shown a node of the owner's private project.
 
 The model in Claude Code was `claude-haiku-5-5`. Codex CLI and Gemini CLI ran on free accounts: Codex's files do not name its model, and Gemini CLI's name `gemini-3.8-flash` and `gemini-3.5-flash-lite`. Each client answered each question once. The transcripts, the ledger queries and the scripts to run it again, which read keys only from the environment: [examples/three-clients](examples/three-clients/README.md).
 

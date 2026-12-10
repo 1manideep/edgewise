@@ -1,9 +1,11 @@
-# scopes/v2/exports-mobile.toml: for stores built with world-v2.schema.toml (edgewise demo generate --world v2)
+# examples/three-clients/exports-mobile.toml: for stores built with world-v2.schema.toml (edgewise demo generate --world v2)
 # The tickets of Exports (QRY) and Mobile (LNT), what blocks them inside those two projects, and the
 # commits that fix them. The other five crew projects are fenced off, so a "blocked by" question has an
 # answer inside Exports and Mobile only.
 # Codex CLI ran on it (examples/three-clients/). That run recorded it under the id "codex-code", with
 # the same rules: the region digest leaves the id out, so the region was codex-code@1b31331bc019 there.
+# It is kept here, not in scopes/v2: the demo stores the region of every scope there, and this exclude
+# reaches five crew projects that the demo's public links show, so those links would be refused.
 id = "exports-mobile"
 description = "Code: the tickets in Exports and Mobile, what blocks them inside those two projects (a blocker in another project stays outside), and the commits that fix them. No people, no decisions."
 

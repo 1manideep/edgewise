@@ -50,7 +50,7 @@ export EW
 
 # The scope file of each client's grant, and the agent and display name it runs as.
 export SCOPE_CLAUDE=$ROOT/bench/v2/scope-crew.toml      # region v2-crew
-export SCOPE_CODEX=$ROOT/scopes/v2/exports-mobile.toml  # region exports-mobile
+export SCOPE_CODEX=$ROOT/examples/three-clients/exports-mobile.toml  # region exports-mobile
 export SCOPE_GEMINI=$ROOT/scopes/v2/billing.toml        # region billing
 
 if [ -f "$SECRETS/links.env" ]; then

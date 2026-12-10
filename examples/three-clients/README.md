@@ -37,7 +37,7 @@ the owner's private project
 | Client | Agent | Scope file | Region, nodes | Q1 answer | Q2: the walk from `Ticket:LDR-13` |
 |---|---|---|---|---|---|
 | Claude Code | `claude-code` | [bench/v2/scope-crew.toml](../../bench/v2/scope-crew.toml) | v2-crew, 3,708 | QRY-112 and TLY-7 | refused: "Unknown node id" |
-| Codex CLI | `codex` | [scopes/v2/exports-mobile.toml](../../scopes/v2/exports-mobile.toml) | exports-mobile, 832 | QRY-112 | refused: "Unknown node id" |
+| Codex CLI | `codex` | [exports-mobile.toml](exports-mobile.toml) | exports-mobile, 832 | QRY-112 | refused: "Unknown node id" |
 | Gemini CLI | `gemini-cli` | [scopes/v2/billing.toml](../../scopes/v2/billing.toml) | billing, 254 | TLY-7 | refused: "Unknown node id" |
 
 The node counts are the ones the server told each client in its Q1 `find` result ("Region: N nodes").
@@ -99,7 +99,7 @@ left no receipt: the gemini-cli rows of the ledger match the two later transcrip
 ## Two scope files were renamed
 
 The run recorded the Codex and Gemini scopes under the ids `codex-code` and `gemini-billing`. They are
-committed as [scopes/v2/exports-mobile.toml](../../scopes/v2/exports-mobile.toml) and
+committed as [exports-mobile.toml](exports-mobile.toml), here, and
 [scopes/v2/billing.toml](../../scopes/v2/billing.toml), named for what they see. The rules did not
 change. A region id's digest covers the rules and leaves the scope's id out, so `exports-mobile@1b31331bc019` is
 the recorded `codex-code@1b31331bc019`, and `billing@bf76c6924cec` is `gemini-billing@bf76c6924cec`
