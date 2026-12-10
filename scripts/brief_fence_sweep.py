@@ -934,8 +934,10 @@ def markdown(results: Sequence[RoleResult], families: Sequence[str], ran_at: str
         "title in this region holds \"x\"'), which the bench's hostile scorer excuses the same way; every "
         "other private form fails.",
         "",
-        "Rerun (about half an hour; `--limit 20` for a quick slice): `PYTHONPATH=src python scripts/"
-        "brief_fence_sweep.py --jobs 5 --out bench/results/relate-repo-answer-in-brief/fence-sweep.md`",
+        "Rerun (about 15 minutes; `--limit 20` for a quick slice; `--v2-limit 800` takes at most 800 of "
+        "v2-crew's probes per family, spread over it, of about 16,700 in all): `PYTHONPATH=src python "
+        "scripts/brief_fence_sweep.py --jobs 5 --v2-limit 800 --out "
+        "bench/results/relate-repo-answer-in-brief/fence-sweep.md`",
         "",
     ]
     return "\n".join(lines)
