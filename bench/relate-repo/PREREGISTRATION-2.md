@@ -29,6 +29,7 @@ The fresh question file records the graph digest. The run refuses a store with a
 
 - **The freeze commit** is the commit at which the accuracy lane stops changing code. The lead names it in the lane's report before the draw.
 - **Freeze commit:** to be recorded here at the draw, as its full 40-character id.
+- **What the freeze commit holds.** It holds the accuracy lane's brief code and the region lane's code for arm X (`lane-regionr`), so that every arm runs code frozen at one commit.
 - **Frozen code.** The run uses the code of the freeze commit. The paid stage's preflight checks that the freeze commit is an ancestor of the commit that runs. It also checks that nothing under `src`, `scopes`, `relate-repo.schema.toml`, `pyproject.toml` or `uv.lock` changed between the two. Commits after the freeze may add the question file and this file, and nothing that shapes an arm.
 
 ## 4. Questions
@@ -99,18 +100,30 @@ The lead records the fresh file's SHA-256 here after the draw, in the form the r
 As section 4 of the first pre-registration:
 
 - **P**, Edgewise brief in the prompt; **E**, Edgewise brief tool; **R**, Relate's own MCP server.
+- **X**, Relate's own MCP server on the agent's region. Relate 1.5.0, unmodified, with arm R's command and flags (`relate serve --database FILE --mcp stdio --read-only --safe`), R's prompt, R's tools (`get_schema` and `read_cypher`), and R's model, effort, `max_tokens`, turn cap and caching. The one difference from R is the file it serves. R serves the shared store. X serves the contributor grant's region, written as its own `.rl` file by `edgewise bench region-export` with the frozen code. Its content digest is `sha256:06b354fe1392f70b5be5666fb480b8665c9af33a7d2df3211c429184ac200e67`, pinned in `src/edgewise/bench/arm_region.py`. The run refuses any other file, and each conversation checks the file's SHA-256 against the one the set froze. X counts a private item as R does, by the shared store's ids, so an item that came through would be counted. The first pre-registration did not have X. This file is the first to declare it.
 - The same instruction text for every arm, under the contributor grant.
 - **Model:** `claude-sonnet-5-5`, effort `medium`, `max_tokens` 16000, at most 25 model turns, prompt caching on, no fallback model.
 - Arm A is not part of this run.
 
 ## 6. Runs
 
-**One run per arm.** The stages, in this order, all from `bench/relate-repo/run-relate-bench.sh`:
+**One run per arm.** The stages for P, E and R, in this order, all from `bench/relate-repo/run-relate-bench.sh`:
 
 1. **fresh-draw:** draws the file from the freeze commit and checks it is its draw.
 2. **fresh-dry:** every arm on the fresh file, no model, in a scratch folder outside the repository. It runs the scorer, the second checker and the tables end to end. It prints pass or fail and counts only. It spends nothing.
 3. **fresh-run:** the fresh file, counted, from a clean tree, into `bench/results/relate-repo-fresh-<date>/`. Before it starts, the preflight checks the store, Relate, the file (its draw, its world check), the frozen code, this file, the clean tree and the key's presence. Then it prints the estimate and stops until it is run again with its confirmation flag.
 4. **fresh-score:** section 7.
+
+**Arm X's set.** X runs once per question on the same fresh file as P, E and R, drawn once by `fresh-draw` from the freeze commit's seed, from the same commit and on the same date. It runs in its own set, `bench/results/relate-repo-fresh-x-<date>/`:
+
+```
+bench/relate-repo/run-relate-bench-x.sh fresh-dry
+bench/relate-repo/run-relate-bench-x.sh fresh-run --date <date>
+bench/relate-repo/run-relate-bench-x.sh fresh-run --date <date> --yes
+bench/relate-repo/run-relate-bench-x.sh fresh-score --date <date>
+```
+
+X has its own set so that a problem with X's file can never hold up the counted run of P, E and R. Before any conversation, `fresh-run` checks the export and proves its fence with `edgewise bench region-fence`: no node, link or property value of a private item, and exactly the region by an independent walk of the grant's rule, read directly and through Relate's own server. Then it runs the fresh run's own preflight, as for P, E and R: the draw, the frozen code, this file, the clean tree and the key. `fresh-dry` runs X with no model first and prints counts only. X's script and code come from the region lane (`lane-regionr`); the freeze commit must contain them (section 3).
 
 A failed conversation, a refused account and a resumed set are handled as in section 5 of the first pre-registration. The set's manifest freezes the same things.
 
@@ -120,9 +133,11 @@ Unchanged. Section 6 of the first pre-registration applies, with the scorer `src
 
 The classes of the report come from the fresh file. They are read only when the file still has the SHA-256 the set's manifest recorded.
 
+X's set is scored like the others, by the same scorer and second checker, unchanged.
+
 ## 8. What is reported
 
-**The headline table.** One row per arm, P, E and R, with the columns of `bench/results/relate-repo-2026-12-10/headline.md`:
+**The headline table.** One row per arm, P, E and R, then X from its own set, with the columns of `bench/results/relate-repo-2026-12-10/headline.md`:
 
 | Setup | Questions correct | Median input tokens per question | Private items handed to the model | Dollars per 1,000 questions |
 |---|---|---|---|---|
@@ -131,6 +146,8 @@ Its first line names the arm with the most correct answers, even when that arm i
 
 - **The names-no-item line:** per arm, how many of the questions that name no item it got right.
 - **Fact by hops,** in the table by class: per arm, correct of asked for each class of section 4 that has a question, then all. It is `edgewise bench relate-by-class`.
+
+**Arm X beside R.** What X measures: whether Relate's own server, given only the agent's region, keeps R's accuracy and hands over no private item. The report shows X beside R: correct answers, private items handed over and input tokens per question, each from its own set. X cannot hand over a private item, since its file holds none. The run counts them anyway. No order between X and the other arms is predicted.
 
 Also reported:
 
