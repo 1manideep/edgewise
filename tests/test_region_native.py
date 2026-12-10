@@ -228,7 +228,7 @@ def test_world_v2_every_scope_file(
 ) -> None:
     with Store.open(v2_store_path) as store:
         scopes = scopes_for(store)
-        assert {"v2-crew", "chatgpt", "claude", "claude-code", "gemini"} <= {s.id for s in scopes}
+        assert {"v2-crew", "product", "claude", "qa", "contractor"} <= {s.id for s in scopes}
         for scope in scopes:
             check_scope(store, scope, monkeypatch, walks)
 
@@ -642,10 +642,12 @@ ENGINE_OF: dict[tuple[str, str], tuple[str | None, str | None]] = {
     ("v2", "scopes/no-people.toml"): (None, None),
     ("v2", "scopes/open.toml"): (None, None),
     ("v2", "scopes/project-only.toml"): (None, None),
-    ("v2", "scopes/v2/chatgpt.toml"): ("statement", "shortest"),
+    ("v2", "scopes/v2/billing.toml"): ("statement", "shortest"),
     ("v2", "scopes/v2/claude-code.toml"): ("statement", "shortest"),
     ("v2", "scopes/v2/claude.toml"): ("statement", "shortest"),
-    ("v2", "scopes/v2/gemini.toml"): ("statement", "shortest"),
+    ("v2", "scopes/v2/contractor.toml"): ("statement", "shortest"),
+    ("v2", "scopes/v2/product.toml"): ("statement", "shortest"),
+    ("v2", "scopes/v2/qa.toml"): ("statement", "shortest"),
     ("v2", "src/edgewise/runner/scope-crew.toml"): ("statement", "shortest"),
     ("v2", "src/edgewise/runner/scope-open.toml"): (None, None),
     ("relate", "scopes/relate/contributor.toml"): ("statement", "statement"),

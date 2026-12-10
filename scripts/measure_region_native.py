@@ -294,7 +294,7 @@ def step_cases(key: str, cases: list[Case]) -> Iterator[Case]:
     """Regions the quantified pattern ``STEP`` is asked for: rules without an exclude, one per kind."""
     wanted = {
         "v1": ("scopes/open.toml from Project:LNT, 3 steps",),
-        "v2": ("scopes/v2/gemini.toml", "crew from its first start node, no start cap"),
+        "v2": ("scopes/v2/contractor.toml", "crew from its first start node, no start cap"),
         "relate": (),
     }[key]
     for case in cases:

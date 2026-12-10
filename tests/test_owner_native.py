@@ -192,7 +192,7 @@ def scope_files() -> list[Path]:
 
 def test_the_examples_name_scopes_the_repo_holds() -> None:
     files = scope_files()
-    assert (ROOT / "scopes" / "v2" / "gemini.toml").resolve() in files
+    assert (ROOT / "scopes" / "v2" / "contractor.toml").resolve() in files
     assert all(f.exists() for f in files)
 
 

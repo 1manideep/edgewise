@@ -651,6 +651,8 @@ CLIENT_LINES: tuple[tuple[str, str], ...] = (
     ("site/src/page.html", "*Your agents reach Edgewise over MCP: Claude Code, Claude desktop*"),
     ("site/public/index.html", "*Your agents reach Edgewise over MCP: Claude Code, Claude desktop*"),
     ("tests/test_memory_property.py", 'AGENTS = ("claude-code", "claude", "chatgpt", "gemini")'),
+    # the hosted link's client scope, which stays beside qa.toml: its region walk's engine
+    ("tests/test_region_native.py", '("v2", "scopes/v2/claude-code.toml"): ("statement", "shortest"),'),
     (
         "tests/test_clients.py",
         'assert sorted(p.stem for p in V2_SCOPES.glob("*.toml")) == '
