@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .. import region
+from .. import idlist, region
 from ..demo.generate_v2 import graph_digest
 from ..embed import Embedder
 from ..graphio import Workspace, canonical
@@ -436,12 +436,15 @@ def _fenced_items(store: Store, fenced: list[str]) -> set[str]:
     through IN_TEAM, and the issues of a fenced team's cycles."""
     if not fenced:
         return set()
-    rows = store.run(
+    rows = idlist.run_chunked(  # one row per piece of the team keys; the union is taken below
+        store.run,
         "MATCH (t:Team) WHERE t.key IN $keys "
         "MATCH (n)-[:IN_TEAM]->(t) "
         "OPTIONAL MATCH (m)-[:IN_CYCLE]->(n) "
         "RETURN collect(DISTINCT n._id) + collect(DISTINCT m._id) + collect(DISTINCT t._id) AS ids",
-        {"keys": fenced},
+        {},
+        "keys",
+        fenced,
     )
     return {i for row in rows for i in row["ids"] if i}
 

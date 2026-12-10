@@ -177,6 +177,7 @@ SAFE = {
     ("query.py", "$f"): "template only: shortest.expander runs it through run_chunked",
     ("bench/arms.py", "$ids"): "baseline arm: search hits and one node's neighbours, tens of ids",
     ("relate_world/timing.py", "$ids"): "the few ids a timed walk chose",
+    ("linear/build.py", "$keys"): "chunked: run_chunked in _fenced_items (team keys)",
 }
 
 
