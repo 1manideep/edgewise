@@ -719,6 +719,12 @@ _CHART = (
 
 # Every writer of a store, and what it writes in place. Node content is written only into a new file.
 WRITERS: dict[tuple[str, str], str] = {
+    ("adopt.py", "adopt"): (
+        "a store Edgewise did not build, made one: an _id on each node of a keyed label that has none (no"
+        " region holds a node without one), the indexes, and the EdgewiseMeta node last; no property, label"
+        " or link it had is changed, and a copy is made first. On a store it adopted before, only nodes"
+        " added since get an _id; the write changes the store file's stamp"
+    ),
     ("bench/tool_surface.py", "_flat_and_typical"): _NEW_FILE,
     ("export.py", "_copy"): _NEW_FILE,
     ("graphio.py", "write_store"): _NEW_FILE,
