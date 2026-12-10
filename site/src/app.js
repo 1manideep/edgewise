@@ -1571,7 +1571,7 @@ const SCREENS = {
   } },
 
   ledger: { title: 'Ledger', group: 'Agents', icon: 'ledger', render(main) {
-    main.innerHTML = head('Ledger', 'The receipts mirrored into a Relate graph, beside the org chart. What each role used, set against what it was allowed, the last 30 days.') + `
+    main.innerHTML = head('Ledger', 'The receipts mirrored into a Relate graph, beside the org chart. These are the org chart example’s scripted calls, no model. What each role used, set against what it was allowed, the last 30 days.') + `
       <p class="scroll-hint" aria-hidden="true">Scroll sideways for every column<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></p>
       <div class="scroll"><table class="table">
         <thead><tr><th>Role</th><th class="r">Questions</th><th class="r">Calls</th><th class="r">Refused</th><th style="min-width:200px">Items seen, of its region</th><th class="r">Tools</th><th class="r">Kinds</th><th class="r">Links</th></tr></thead>
