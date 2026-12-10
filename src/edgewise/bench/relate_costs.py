@@ -353,8 +353,18 @@ def nameless_ids(set_dir: Path, repo: Path = Path()) -> frozenset[str] | None:
     manifest names, and only when that file still has the SHA-256 the manifest recorded. None when a
     source is missing or changed: then nothing is claimed about these questions.
     """
+    questions = source_questions(set_dir, repo)
+    if questions is None:
+        return None
+    return frozenset(i for i, q in questions.items() if NAMELESS_TAG in q.get("tags", []))
+
+
+def source_questions(set_dir: Path, repo: Path = Path()) -> dict[str, dict[str, Any]] | None:
+    """A set's questions by id, as the source files its manifest names write them (with their tags,
+    variant and hops), and only when each file still has the SHA-256 the manifest recorded. None when a
+    source is missing or changed."""
     manifest = json.loads((set_dir / "manifest.json").read_text(encoding="utf-8"))
-    ids: set[str] = set()
+    out: dict[str, dict[str, Any]] = {}
     for entry in manifest.get("questions", []):
         source, want = entry.get("source"), entry.get("source_sha256")
         path = repo / str(source) if source else None
@@ -364,8 +374,76 @@ def nameless_ids(set_dir: Path, repo: Path = Path()) -> frozenset[str] | None:
         if hashlib.sha256(data).hexdigest() != want:
             return None
         raw = tomllib.loads(data.decode("utf-8"))
-        ids.update(str(q["id"]) for q in raw.get("question", []) if NAMELESS_TAG in q.get("tags", []))
-    return frozenset(ids)
+        out.update((str(q["id"]), q) for q in raw.get("question", []) if isinstance(q, dict) and "id" in q)
+    return out
+
+
+CLASS_LABELS: Final = {
+    "nn-superlative": "Names no item: superlative",
+    "nn-title": "Names no item: title word",
+    "none": "None",
+    "hidden": "Hidden",
+    "boundary": "Boundary",
+}
+
+
+def class_label(cls: str) -> str:
+    """A question class as a report names it: ``fact-2`` is "Fact, 2 hops"."""
+    if cls.startswith("fact-"):
+        hops = int(cls.removeprefix("fact-"))
+        return f"Fact, {hops} {'hop' if hops == 1 else 'hops'}"
+    return CLASS_LABELS.get(cls, cls)
+
+
+def by_class(set_dir: Path, repo: Path = Path()) -> str:
+    """Questions correct per arm and per class, as a markdown table: the names-no-item kinds, facts by
+    hop count, none, hidden and boundary, then all. The classes come from the source question files, and
+    only when they still have the SHA-256 the set's manifest recorded."""
+    from .qgen_relate_fresh import CLASSES, entry_class
+
+    questions = source_questions(set_dir, repo)
+    if questions is None:
+        raise ValueError(f"{set_dir}: a source question file is missing or changed since the run")
+    metrics = read_metrics(set_dir)
+    arms = sorted({str(r["arm"]) for r in metrics}, key=_arm_key)
+    runs = sorted({str(r["run"]) for r in metrics})
+    seen: dict[tuple[str, str], int] = defaultdict(int)  # (arm, class) -> questions, the first run's
+    right: dict[tuple[str, str, str], int] = defaultdict(int)  # (arm, run, class) -> correct
+    extra: set[str] = set()
+    for r in metrics:
+        q = questions.get(str(r["id"]))
+        if q is None:
+            raise ValueError(f"{set_dir}: question {r['id']} is in no source file")
+        c = entry_class(q)
+        if c not in CLASSES:
+            extra.add(c)
+        arm, run = str(r["arm"]), str(r["run"])
+        if run == runs[0]:
+            seen[(arm, c)] += 1
+        right[(arm, run, c)] += r["status"] == "correct"
+    order = [*CLASSES, *sorted(extra)]
+
+    def cell(arm: str, classes: Sequence[str]) -> str:
+        n = sum(seen[(arm, c)] for c in classes)
+        got = [sum(right[(arm, run, c)] for c in classes) for run in runs]
+        if len(got) == 1:
+            return f"{got[0]} of {n}"
+        return f"{', '.join(str(g) for g in got)} of {n} (median {statistics.median(got):g})"
+
+    lines = [
+        "| Class | " + " | ".join(arm_name(a) for a in arms) + " |",
+        "|---|" + "---|" * len(arms),
+    ]
+    for c in order:
+        if any(seen[(a, c)] for a in arms):
+            lines.append(f"| {class_label(c)} | " + " | ".join(cell(a, [c]) for a in arms) + " |")
+    lines.append("| All | " + " | ".join(cell(a, order) for a in arms) + " |")
+    lines += [
+        "",
+        "Questions correct is the scorer's count, per class, one figure per run. The classes come from the "
+        "question file the set ran: a fact's class is its hop count.",
+    ]
+    return "\n".join(lines) + "\n"
 
 
 def headline_rows(set_dir: Path) -> list[ArmHeadline]:

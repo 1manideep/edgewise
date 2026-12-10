@@ -26,8 +26,10 @@ DEV = Path("bench/relate-repo/questions-dev.toml")
 TEST = Path("bench/relate-repo/questions-test.toml")
 ROLE = "contributor"
 KEY = "ANTHROPIC_API_KEY"
-Level = Literal["dry", "smoke", "counted", "dev", "all"]
-LEVELS = ("dry", "smoke", "counted", "dev", "all")
+Level = Literal["dry", "smoke", "counted", "dev", "all", "fresh"]
+LEVELS = ("dry", "smoke", "counted", "dev", "all", "fresh")
+# What a fresh test run needs unchanged since the code freeze commit: the code, the grants, the schema.
+FROZEN_PATHS = ("src", "scopes", "relate-repo.schema.toml", "pyproject.toml", "uv.lock")
 SMOKE_QUESTIONS = 2
 SHA_LINE = re.compile(r"^- `([^`]+)`: SHA-256 `([0-9a-f]{64})`", re.M)
 
@@ -156,8 +158,8 @@ def run_preflight(
     from .arm_relate import DEFAULT_TOOLS, RelateMissingError, locate
 
     environ = os.environ if environ is None else environ
-    need_test = level in ("dry", "counted", "all")
-    need_dev = True
+    need_test = level in ("dry", "counted", "all", "fresh")
+    need_dev = level != "fresh"  # the fresh run asks its test file alone
     paid = level != "dry"
     out = [Check("python environment", True, f"Python {sys.version.split()[0]}, edgewise {__version__}")]
 
@@ -181,8 +183,8 @@ def run_preflight(
     except (RelateMissingError, OSError) as e:
         out.append(Check("Relate for arm R", False, str(e)))
 
-    files = {"dev": dev, "test": test}
-    wanted = {k: p for k, p in files.items() if (k == "dev" and need_dev) or (k == "test" and need_test)}
+    files = {"fresh test": test} if level == "fresh" else {"dev": dev, "test": test}
+    wanted = {k: p for k, p in files.items() if (k == "dev" and need_dev) or (k != "dev" and need_test)}
     texts: str | None = None
     ids: dict[str, set[str]] = {}
     for label, qpath in wanted.items():
@@ -215,7 +217,9 @@ def run_preflight(
         both = sorted(ids["dev"] & ids["test"])
         out.append(Check("question ids", False, f"dev and test share ids: {', '.join(both[:5])}"))
 
-    if level in ("counted", "all"):
+    if level == "fresh":
+        out += check_fresh(repo, test, world.store if world is not None else None)
+    if level in ("counted", "all", "fresh"):
         out += check_preregistration(repo, prereg, files)
         code, dirty = _git(repo, "status", "--porcelain", "--untracked-files=no")
         if code != 0:
@@ -232,6 +236,51 @@ def run_preflight(
     if paid:
         ok, detail = key_present(env_file, environ)
         out.append(Check(f"{KEY}", ok, detail))
+    return out
+
+
+def check_fresh(repo: Path, fresh: Path, store: Path | None) -> list[Check]:
+    """The fresh test file, as its run needs it: exactly the draw its header describes (the seed the
+    SHA-256 of the freeze commit, each excluded file as recorded, the same bytes again), and no code,
+    grant or schema changed between the freeze commit and the commit checked out."""
+    from ..store import Store
+    from . import qgen_relate_fresh as fr
+
+    if not fresh.is_file():
+        return [Check("fresh draw", False, f"{fresh} does not exist")]
+    if store is None:
+        return [Check("fresh draw", False, f"{fresh} not checked: the store did not load")]
+    try:
+        header = fr.read_header(fresh.read_text(encoding="utf-8"))
+        with Store.open(store, read_only=True) as opened:
+            problems = fr.verify(fresh, fr.load(opened), repo)
+    except (ValueError, OSError, KeyError, tomllib.TOMLDecodeError) as e:
+        return [Check("fresh draw", False, f"{fresh}: {e}")]
+    if header.draw != "fresh-test":
+        problems.append(f"{fresh} is a {header.draw} draw, not the fresh test")
+    if problems:
+        return [Check("fresh draw", False, "; ".join(problems))]
+    commit = header.commit or ""
+    out = [
+        Check(
+            "fresh draw",
+            True,
+            f"{fresh} is the draw its header describes: seed SHA-256 of {commit[:12]}, "
+            f"{len(header.excluded)} files excluded as recorded",
+        )
+    ]
+    paths = ", ".join(FROZEN_PATHS)
+    if _git(repo, "merge-base", "--is-ancestor", commit, "HEAD")[0] != 0:
+        out.append(Check("code frozen", False, f"the freeze commit {commit[:12]} is not an ancestor of HEAD"))
+        return out
+    code, changed = _git(repo, "diff", "--name-only", commit, "HEAD", "--", *FROZEN_PATHS)
+    if code != 0:
+        out.append(Check("code frozen", False, f"git diff against {commit[:12]} failed"))
+    elif changed:
+        n = len(changed.splitlines())
+        out.append(Check("code frozen", False, f"{n} file(s) under {paths} changed since {commit[:12]}"))
+    else:
+        out.append(Check("code frozen", True, f"nothing under {paths} changed since {commit[:12]}"))
     return out
 
 
@@ -301,7 +350,10 @@ def register(bench_app: typer.Typer) -> None:
 
     @bench_app.command("relate-preflight")
     def relate_preflight_command(
-        level: Annotated[str, typer.Option("--for", help="dry, smoke, counted, dev or all.")] = "all",
+        level: Annotated[
+            str,
+            typer.Option("--for", help="dry, smoke, counted, dev, all or fresh (--test is the fresh file)."),
+        ] = "all",
         dev: Annotated[Path, typer.Option(help="The dev question file.")] = DEV,
         test: Annotated[Path, typer.Option(help="The test question file.")] = TEST,
         prereg: Annotated[Path, typer.Option(help="The pre-registration.")] = PREREGISTRATION,
@@ -342,9 +394,15 @@ def register(bench_app: typer.Typer) -> None:
         if not no_estimate and level != "dry":
             try:
                 typer.echo("")
+                fresh = level == "fresh"
                 typer.echo(
                     stage_estimates(
-                        question_count(dev), question_count(test), runs, jobs, ["P", "E", "R"], "all"
+                        0 if fresh else question_count(dev),
+                        question_count(test),
+                        runs,
+                        jobs,
+                        ["P", "E", "R"],
+                        "counted" if fresh else "all",
                     )
                 )
             except (OSError, ValueError, tomllib.TOMLDecodeError):
@@ -406,6 +464,19 @@ def register(bench_app: typer.Typer) -> None:
         try:
             typer.echo(headline(root), nl=False)
         except (OSError, ValueError, KeyError) as e:
+            _fail(str(e))
+
+    @bench_app.command("relate-by-class")
+    def relate_by_class_command(
+        root: Annotated[Path, typer.Argument(help="A scored set folder.")],
+    ) -> None:
+        """Questions correct per arm and per class: the questions that name no item (superlative, title
+        word), facts by hop count, none, hidden and boundary, then all."""
+        from .relate_costs import by_class
+
+        try:
+            typer.echo(by_class(root), nl=False)
+        except (OSError, ValueError, KeyError, tomllib.TOMLDecodeError) as e:
             _fail(str(e))
 
     @bench_app.command("relate-cost")
