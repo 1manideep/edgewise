@@ -3,9 +3,11 @@
 Task B6 of the hosted lane. Run on 2026-12-09 against the live service (`python -m edgewise.runner live`) on
 this machine, over real HTTP. Every number below is in `summary.json`.
 
-Verdict: the leak checks, the error checks, the limit check and the Leadership check pass. The latency
-check does not: with 8 clients asking at once, p95 of first asks is 1,075.7 ms, over the 1 s target. The
-cause is below. No limit, threshold or service code was changed.
+Verdict: the leak checks, the error checks, the limit check and the Leadership check pass in all four
+runs. The latency check is borderline with 8 clients asking at once with no pause: p95 of first asks was
+1,075.7 ms in the main run (over the 1 s target) and 863.1 ms in a rerun on a less busy machine (under it).
+With 1 client it passes by a wide margin (313.5 ms and 197.5 ms). The cause is below. No limit, threshold or
+service code was changed.
 
 ## What was run
 
@@ -96,7 +98,8 @@ answered in the limit phase), 61 visitors (50 + 10 + 1), 41 naming Leadership, 8
 
 ## Done-when, line by line
 
-1. p95 of first asks under 1 s: **fails**, 1,075.7 ms with 8 clients. See the cause below.
+1. p95 of first asks under 1 s: **borderline with 8 clients**: fails in the main run (1,075.7 ms), passes in
+   the rerun (863.1 ms). Passes with 1 client (313.5 ms, rerun 197.5 ms). See the cause below.
 2. 0 errors: passes. No 5xx and no timeout. The only 400s are the 4 junk strings the rules refuse. The only
    429s are the 80 of the limit phase.
 3. 0 private items on the scoped side: passes. 0 in 616 answers, held to a crew region the harness
@@ -124,6 +127,26 @@ The client-side times are mostly waiting in that queue.
 
 Possible fixes, not made here: a second comparison thread (a Relate connection is per thread, so each would
 open its own read-only connection), or faster closest-match search.
+
+## Reruns by the lane lead, kept in `rerun-8-clients/` and `rerun-1-client/`
+
+The same harness, with the same 500 questions (`questions.json` had the same sha256 in every run, so the reruns
+do not repeat it), was run again on Dec 10 to check the numbers above. Before those runs its file was only
+reflowed for the repo's lint; its Python syntax tree is the same as the one that made the main run.
+
+| Run | Load average before | First asks p50 | p95 | p99 | max | Every other check |
+|---|---|---|---|---|---|---|
+| Main, 8 clients (Dec 9 23:53Z) | 14.69 | 601.0 | 1,075.7 | 1,345.0 | 1,615.2 | passes |
+| `concurrency-1/`, 1 client (Dec 9 23:54Z) | 16.18 | 11.5 | 313.5 | 364.5 | 418.8 | passes |
+| `rerun-1-client/` (Dec 10 00:17Z) | 5.75 | 8.2 | 197.5 | 236.3 | 252.3 | passes |
+| `rerun-8-clients/` (Dec 10 00:29Z) | 11.68 | 454.3 | 863.1 | 1,043.9 | 1,120.3 | passes |
+
+Times are client side, in ms. In both reruns: 0 errors, 0 leaks in 616 answers, 85 of 85 planted questions
+reach Leadership on the open side, 20 answered then 429, 0 question texts in the log or state (498 texts,
+2,047 forms, 15 files), the receipts chain verifies, and the store is unchanged.
+
+So with 8 clients and no pause, p95 sits near 1 s and moves with how busy the machine is. It is not a stable
+pass. Each `summary.json` records its machine's load average before and after.
 
 ## The first run, kept in `first-run/`
 
@@ -170,4 +193,5 @@ returned, which is what its audit log records. None are in an entry of the scope
   number.
 - `summary.json`: every number above.
 - `concurrency-1/`: the same run with 1 client.
+- `rerun-8-clients/`, `rerun-1-client/`: the lane lead's reruns (`results.jsonl` and `summary.json`).
 - `first-run/`: the first run, before the plan-word plant was fixed.
