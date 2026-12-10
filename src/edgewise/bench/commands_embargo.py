@@ -87,7 +87,11 @@ def register(bench_app: typer.Typer) -> None:
             typer.echo(f"REGION {problem}", err=True)
         if result.verdict == "invalid":
             _fail("The control reached no advisory: the sweep cannot tell a fenced grant from an open one.")
-        if not result.triage_ok:
+        if t.leaks or result.region_problems:
             _fail("Triage reached a private item. Stop and treat this as a security finding.")
+        if not result.triage_ok:
+            _fail(
+                f"The triage sweep could not return {len(t.unreached)} of its seeds again; it is incomplete."
+            )
         if not result.reviewer_ok:
             _fail("The security reviewer could not reach every advisory.")

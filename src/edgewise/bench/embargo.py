@@ -654,7 +654,7 @@ def markdown(body: Mapping[str, Any]) -> str:
         ),
         f"- Store sha256 `{prov['store_sha256_before']}` before and `{prov['store_sha256_after']}` after; "
         "the sweeps ran on a copy.",
-        *[f"- Scope `{s['path']}`: `{s['sha256']}`." for s in prov["scopes"].values()],
+        *[f"- Grant `{name}`, `{s['path']}`: `{s['sha256']}`." for name, s in prov["scopes"].items()],
     ]
     return "\n".join(lines) + "\n"
 
