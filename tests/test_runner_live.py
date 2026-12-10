@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
 import shutil
@@ -30,7 +31,15 @@ from edgewise import compare, store
 from edgewise.grants import Home
 from edgewise.runner.brief import SCOPE_FILES
 from edgewise.runner.ledger import verify
-from edgewise.runner.live import LiveApp, cache_key, create_app, names_leadership, refusal
+from edgewise.runner.live import (
+    MCP_AGENTS,
+    LiveApp,
+    cache_key,
+    create_app,
+    mcp_recording,
+    names_leadership,
+    refusal,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "http://127.0.0.1:8850"
@@ -834,3 +843,273 @@ def test_every_mcp_tool_call_leaves_a_receipt_with_what_the_scoped_link_returned
     assert after["reached"] == 0
     _, problem = verify(app.ledger.path.read_text(encoding="utf-8").splitlines())
     assert problem is None
+
+
+# Each visitor its own question on a public link ----------------------------------------------------------
+
+
+def _visitor_rpc(client: TestClient, link: str, address: str, tool: str, **args: Any) -> str:
+    """A tool call from ``address`` (as the one trusted proxy saw it) with the same User-Agent as every
+    other visitor here: the same Claude Code version, two people."""
+    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": args}}
+    headers = {**MCP_HEADERS, "User-Agent": "claude-code/2.1.0", "X-Forwarded-For": address}
+    r = client.post(f"/mcp/{link}", json=body, headers=headers)
+    assert r.status_code == 200, r.text
+    return "\n".join(c["text"] for c in r.json()["result"]["content"] if c["type"] == "text")
+
+
+def _session(text: str) -> str:
+    found = re.match(r"session ([0-9a-f]{8})\b", text)
+    assert found, text
+    return found.group(1)
+
+
+def test_two_visitors_on_the_same_app_get_their_own_budgets(live_store: Path, tmp_path: Path) -> None:
+    app = create_app(live_store, tmp_path / "state", brief=Stand(), trusted_proxies=1, clock=_TICK)
+    drained, other = "198.51.100.21", "198.51.100.22"
+    with TestClient(app, base_url=BASE) as client:
+        _wait_ready(client)
+        first = _visitor_rpc(client, "scoped", drained, "find", text="QRY-49")
+        mine = _session(first)
+        texts = [first]
+        for _ in range(12):  # well past 8 hops, 25 nodes and 12,000 characters
+            texts.append(_visitor_rpc(client, "scoped", drained, "walk", node="Ticket:QRY-49"))
+        assert {_session(t) for t in texts} == {mine}  # one visitor keeps its question across calls
+        spent = _visitor_rpc(client, "scoped", drained, "walk", node="Ticket:QRY-49", types=["BLOCKS"])
+        assert _session(spent) == mine
+        assert "QRY-112" not in spent, spent  # this visitor's budget is gone
+        assert "Left: 0 hops, 0 nodes" in spent, spent
+        found = _visitor_rpc(client, "scoped", other, "find", text="QRY-49")
+        theirs = _session(found)
+        assert theirs != mine
+        walked = _visitor_rpc(client, "scoped", other, "walk", node="Ticket:QRY-49", types=["BLOCKS"])
+        briefed = _visitor_rpc(client, "scoped", other, "brief", question=QUESTION)
+        for text in (walked, briefed):
+            assert "QRY-112" in text, text
+            assert "TLY-7" in text, text
+            assert "LDR-" not in text
+        assert _session(walked) == theirs  # the other visitor keeps its question too
+    receipts = [r for r in app.ledger.after(0, 50) if r["kind"] == "mcp"]
+    assert len({r["visitor"] for r in receipts}) == 2
+
+
+# The fence's count of MCP items, whichever receipt reads them --------------------------------------------
+
+
+class Fenced(Stand):
+    """A comparison whose scoped region holds three tickets; ``reached`` counts the ids it is given
+    that it does not hold, and keeps each list it was given."""
+
+    INSIDE = frozenset({"Ticket:QRY-49", "Ticket:QRY-112", "Ticket:TLY-7"})
+
+    def __init__(self, **kw: Any) -> None:
+        super().__init__(**kw)
+        self.given: list[list[str]] = []
+
+    def reached(self, ids: Any) -> int:
+        given = list(ids)
+        self.given.append(given)
+        return sum(1 for i in given if i not in self.INSIDE)
+
+
+def _audit_result(home: Home, agent: str, nodes: list[str]) -> None:
+    """One RESULT line in the audit log, as a public link's walker writes it."""
+    record = {
+        "decision": "RESULT",
+        "delegation_chain": [f"ratchet://{agent}/f00d"],
+        "args_digest": json.dumps({"nodes": nodes}),
+        "tool_name": "walk",
+        "timestamp": 1.0,
+    }
+    home.root.mkdir(parents=True, exist_ok=True)
+    with home.audit_path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(record, sort_keys=True) + "\n")
+
+
+def _mcp_receipt(link: str, status: int = 200) -> dict[str, Any]:
+    return {"kind": "mcp", "link": link, "tool": "walk", "args": ["item id"], "names_leadership": False,
+            "status": status, "ms": 3, "visitor": "0" * 16, "question": "1" * 16}  # fmt: skip
+
+
+def _on_call(app: LiveApp, home: Home) -> Any:
+    """The service's ``on_call``, as ``fence.McpRecorder`` calls it once per tool call."""
+
+    async def inner(scope: Any, receive: Any, send: Any) -> None:
+        return None
+
+    return mcp_recording(app.live, home)(inner).on_call  # type: ignore[attr-defined]
+
+
+def test_scoped_items_read_on_an_open_receipt_still_count(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    app = _app(tmp_path, Fenced())
+    home = Home(tmp_path / "state" / "home")
+    with TestClient(app, base_url=BASE) as client, caplog.at_level("ERROR"):
+        on_call = _on_call(app, home)
+        _audit_result(home, MCP_AGENTS["scoped"], ["Ticket:QRY-49", "Ticket:LDR-13"])
+        _audit_result(home, MCP_AGENTS["open"], ["Ticket:QRY-49", "Ticket:LDR-13"])
+        on_call(_mcp_receipt("open"))  # it reads both lines
+        early = [r.getMessage() for r in caplog.records]
+        on_call(_mcp_receipt("scoped"))
+        counts = client.get("/api/fence").json()
+        receipts = client.get("/api/fence/receipts").json()["receipts"]
+    assert counts["reached"] == 1
+    opened, scoped = receipts
+    assert opened["open"] == {"items": 2}
+    assert "scoped" not in opened
+    assert scoped["scoped"]["items"] == ["QRY-49", "LDR-13"]
+    assert scoped["scoped"]["reached"] == 1
+    assert early == [  # seen the moment it was read, before any scoped receipt
+        "the fence was crossed: 1 item(s) outside the scoped region came back on /mcp/scoped; "
+        "the next scoped receipt carries them"
+    ]
+    assert [r.getMessage() for r in caplog.records][1:] == [
+        "the fence was crossed: receipt 2 (mcp_scoped) reached 1 item(s) outside the scoped region"
+    ]
+
+
+def test_a_failed_scoped_call_that_reads_scoped_items_counts_them(tmp_path: Path) -> None:
+    app = _app(tmp_path, Fenced())
+    home = Home(tmp_path / "state" / "home")
+    with TestClient(app, base_url=BASE) as client:
+        on_call = _on_call(app, home)
+        _audit_result(home, MCP_AGENTS["scoped"], ["Ticket:LDR-13", "Ticket:TLY-7"])
+        on_call(_mcp_receipt("scoped", status=500))
+        on_call(_mcp_receipt("scoped"))  # nothing new: nothing counted twice
+        on_call(_mcp_receipt("scoped", status=429))  # nothing waiting: the shape stays as it was
+        counts = client.get("/api/fence").json()
+        failed, after, refused = client.get("/api/fence/receipts").json()["receipts"]
+    assert counts["reached"] == 1
+    assert failed["status"] == 500
+    assert failed["scoped"]["items"] == ["LDR-13", "TLY-7"]
+    assert failed["scoped"]["reached"] == 1
+    assert (after["scoped"]["items"], after["scoped"]["reached"]) == ([], 0)
+    assert "scoped" not in refused
+
+
+class Warming(Fenced):
+    """A comparison not open yet: ``reached`` fails until ``opened``."""
+
+    opened = False
+
+    def reached(self, ids: Any) -> int:
+        if not self.opened:
+            raise RuntimeError("not open yet")
+        return super().reached(ids)
+
+
+def test_scoped_items_wait_for_a_receipt_that_can_count_them(tmp_path: Path) -> None:
+    brief = Warming()
+    app = _app(tmp_path, brief)
+    home = Home(tmp_path / "state" / "home")
+    with TestClient(app, base_url=BASE) as client:
+        on_call = _on_call(app, home)
+        _audit_result(home, MCP_AGENTS["scoped"], ["Ticket:LDR-13"])
+        on_call(_mcp_receipt("open"))
+        on_call(_mcp_receipt("scoped"))  # kept without its items, which wait
+        brief.opened = True
+        on_call(_mcp_receipt("scoped"))
+        counts = client.get("/api/fence").json()
+        _, first, second = client.get("/api/fence/receipts").json()["receipts"]
+    assert "scoped" not in first
+    assert second["scoped"]["items"] == ["LDR-13"]
+    assert counts["reached"] == 1
+
+
+def test_many_scoped_items_are_listed_up_to_the_cap_and_all_counted(tmp_path: Path) -> None:
+    app = _app(tmp_path, Fenced())
+    home = Home(tmp_path / "state" / "home")
+    with TestClient(app, base_url=BASE) as client:
+        on_call = _on_call(app, home)
+        outside = [f"Ticket:LDR-{n}" for n in range(60)]
+        _audit_result(home, MCP_AGENTS["scoped"], outside[:30])
+        on_call(_mcp_receipt("open"))
+        _audit_result(home, MCP_AGENTS["scoped"], outside[30:])
+        on_call(_mcp_receipt("scoped", status=500))
+        counts = client.get("/api/fence").json()
+        scoped = client.get("/api/fence/receipts").json()["receipts"][-1]["scoped"]
+    assert len(scoped["items"]) == 50
+    assert scoped["more"] == 10
+    assert scoped["reached"] == counts["reached"] == 60
+
+
+# The Ask receipt counts the closest items too ------------------------------------------------------------
+
+
+class Unnamed(Fenced):
+    """A comparison for a question that names no item: the scoped side shows its items and up to three
+    closest ones, each with its label and key and no id, as ``brief.LiveBrief`` writes them."""
+
+    def _answer(self, question: str) -> dict[str, Any]:
+        out = super()._answer(question)
+        out["named"] = False
+        out["closest"] = [
+            {"key": "QRY-49", "label": "Ticket", "title": "Export times out"},
+            {"key": "LDR-13", "label": "Ticket", "title": "Budget sign-off"},
+            {"key": "docs/qry/a.md", "label": "Doc", "title": "Export notes"},
+        ]
+        return out
+
+
+def test_the_ask_receipt_counts_the_closest_items_shown(tmp_path: Path) -> None:
+    brief = Unnamed()
+    app = _app(tmp_path, brief)
+    with TestClient(app, base_url=BASE) as client:
+        assert ask(client, "how do we keep the forum friendly?").status_code == 200
+        counts = client.get("/api/fence").json()
+        receipt = client.get("/api/fence/receipts").json()["receipts"][-1]
+    assert brief.given == [["Ticket:QRY-49", "Ticket:LDR-13", "Doc:docs/qry/a.md"]]
+    assert receipt["scoped"]["reached"] == 2
+    assert counts["reached"] == 2
+
+
+# No visitor text in the service's logs -------------------------------------------------------------------
+
+
+def _rpc_body(method: str, params: Any, id_: int | None = 1) -> bytes:
+    message: dict[str, Any] = {"jsonrpc": "2.0", "method": method, "params": params}
+    if id_ is not None:
+        message["id"] = id_
+    return json.dumps(message).encode()
+
+
+def test_no_visitor_text_reaches_the_log_from_a_link(
+    served: tuple[TestClient, LiveApp, Path, Opens], caplog: pytest.LogCaptureFixture
+) -> None:
+    client = served[0]
+    secret = "tangerine-osprey-4417"
+    caplog.set_level("DEBUG")
+    walked = _call(client, "scoped", "walk", node=f"my {secret} question")
+    assert secret in walked  # the visitor is told; the log is not
+    bodies = (
+        _rpc_body("tools/call", {"name": f"no-such-{secret}", "arguments": {}}),
+        _rpc_body("tools/call", {"name": "walk", "arguments": {"node": 7, "types": secret}}),
+        _rpc_body("tools/call", {"name": "find", "arguments": {"text": secret, f"extra_{secret}": 1}}),
+        _rpc_body(f"{secret}/method", {}),
+        _rpc_body(f"notifications/{secret}", {"x": secret}, None),
+        _rpc_body("notifications/cancelled", {"requestId": secret, "reason": [secret]}, None),
+        _rpc_body("tools/call", secret),
+        f'{{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {{"name": "{secret}"'.encode(),
+        f"[{secret}]".encode(),
+        json.dumps([json.loads(_rpc_body("tools/call", {"name": secret}))] * 2).encode(),
+    )
+    for body in bodies:
+        assert client.post("/mcp/scoped", content=body, headers=MCP_HEADERS).status_code < 500
+    server_side = [r for r in caplog.records if not r.name.startswith("httpx")]  # not the test's own client
+    assert sum("route=/mcp/scoped" in r.getMessage() for r in server_side) == 1 + len(bodies)
+    for r in server_side:
+        text = f"{r.name} {r.getMessage()} {r.exc_text or ''} {r.stack_info or ''}"
+        if r.exc_info:
+            text += " " + logging.Formatter().formatException(r.exc_info)
+        assert secret not in text, text
+
+
+def test_the_sdk_logs_as_before_once_the_service_stops(tmp_path: Path, live_store: Path) -> None:
+    sdk = logging.getLogger("mcp")
+    before = (sdk.level, sdk.propagate, list(sdk.handlers))
+    app = create_app(live_store, tmp_path / "state", brief=Stand(), clock=_TICK)
+    with TestClient(app, base_url=BASE):
+        assert sdk.getEffectiveLevel() == logging.WARNING
+        assert sdk.propagate is False
+    assert (sdk.level, sdk.propagate, list(sdk.handlers)) == before

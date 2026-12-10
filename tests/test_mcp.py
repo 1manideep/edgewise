@@ -341,3 +341,41 @@ def test_cli_links_and_serve_refusals(store_path: Path, tmp_path: Path) -> None:
     assert "Pass --grant" in no_grant.output
     no_store = runner.invoke(app, ["serve", "--store", str(tmp_path / "none.rl"), *h])
     assert no_store.exit_code == 1
+
+
+def _ctx(request: Any, name: str | None = None) -> Any:
+    """What ``client_of`` reads of a call: the client's name and version, if it gave them, and the
+    request it came in."""
+    from types import SimpleNamespace
+
+    info = None if name is None else SimpleNamespace(client_info=SimpleNamespace(name=name, version="2.1.0"))
+    session = SimpleNamespace(client_params=info)
+    return SimpleNamespace(request_context=SimpleNamespace(session=session, request=request))
+
+
+def test_a_visitor_in_the_requests_state_comes_first_in_the_client_key() -> None:
+    from starlette.requests import Request
+
+    from edgewise.mcp_server import MAX_CLIENT_CHARS, client_of
+
+    def request(agent: str, **state: str) -> Request:
+        scope = {"type": "http", "headers": [(b"user-agent", agent.encode())], "state": dict(state)}
+        return Request(scope)
+
+    # Without a visitor, every way of serving keys a client as it always has.
+    assert client_of(_ctx(None)) == ""
+    assert client_of(_ctx(None, "claude-code")) == "claude-code 2.1.0"
+    assert client_of(_ctx(request("claude-code/2.1.0"))) == "user-agent claude-code/2.1.0"
+    assert client_of(_ctx(request(""))) == ""
+    # With one, two people on the same app and version are two clients.
+    one = client_of(_ctx(request("claude-code/2.1.0", edgewise_visitor="a1" * 8)))
+    two = client_of(_ctx(request("claude-code/2.1.0", edgewise_visitor="b2" * 8)))
+    assert one == f"visitor {'a1' * 8} user-agent claude-code/2.1.0"
+    assert one != two
+    named = client_of(_ctx(request("x", edgewise_visitor="a1" * 8), "claude-code"))
+    assert named == f"visitor {'a1' * 8} claude-code 2.1.0"
+    assert client_of(_ctx(request("", edgewise_visitor="a1" * 8))) == f"visitor {'a1' * 8}"
+    # The cap cuts a long name, never the visitor.
+    long = client_of(_ctx(request("z" * 500, edgewise_visitor="a1" * 8)))
+    assert len(long) == MAX_CLIENT_CHARS
+    assert long.startswith(f"visitor {'a1' * 8} user-agent zzz")
