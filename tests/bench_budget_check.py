@@ -41,7 +41,9 @@ def main(store_src: Path) -> None:
         store = Path(tmp) / "v2.rl"
         shutil.copyfile(store_src, store)
         home = Home(Path(tmp) / "home")
-        grant = grant_for_store(home, store, agent="bench", scope_path=SCOPE, ttl_seconds=86400, budget=BUDGET)
+        grant = grant_for_store(
+            home, store, agent="bench", scope_path=SCOPE, ttl_seconds=86400, budget=BUDGET
+        )
         with Edgewise.open(store, grant=grant, home=home) as ew:
             ew.find("query planner")
         lines = home.audit_path.read_text().splitlines()
