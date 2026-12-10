@@ -420,7 +420,7 @@ def _write(path: Path, header: dict[str, Any], sections: Sequence[tuple[str, str
             count = len(data)
         else:
             arr = np.ascontiguousarray(data, dtype=np.dtype(dtype))
-            view = memoryview(arr).cast("B")
+            view = arr.data.cast("B")  # the array's own buffer, as bytes
             count = len(arr)
         table.append([name, offset, dtype, count])
         views.append(view)
