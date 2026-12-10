@@ -17,17 +17,6 @@ The 0s are the boundary working, not a contest won: an agent cannot be handed wh
 
 Try it: https://edgewise.manideep.info · Code: https://github.com/1manideep/edgewise (Apache-2.0) · For judges: https://github.com/1manideep/edgewise#for-judges
 
-[[K2: keep the next three paragraphs only if HOSTED's K1 link https://edgewise-api.manideep.info/mcp/scoped answers; otherwise delete them]]
-
-**Try it in your own agent in 30 seconds.** In Claude Code, with nothing to install:
-
-```bash
-claude mcp add --transport http edgewise https://edgewise-api.manideep.info/mcp/scoped
-claude -p "Using edgewise, which tickets is QRY-49 blocked by?" --allowedTools "mcp__edgewise"
-```
-
-It answers QRY-112 and TLY-7. A third ticket that blocks QRY-49, LDR-13, belongs to the owner's private Leadership project, and it never reaches your agent. <!-- src: README.md; docs/judge-path.md; site/src/app.js (the compare output) -->
-
 ## Inspiration: the use case
 
 **Who it is for:** an engineer who runs a team of AI agents on one shared Relate graph that holds something some agents must not read: the owner's private project, people's records, a client's files.
@@ -105,11 +94,9 @@ The bars were set before the run ([pre-registration](https://github.com/1manidee
 
 **Relate's own repository, with no model.** Four role grants, 15 private items planted on real nodes. The sweep probed every role with every planted item's key, title and words, walked from every seed, and asked directly for each forbidden item. 44,123 tool calls reached 0 forbidden planted items, and all 171 direct requests were refused. With each role's fence taken out, a lighter sweep, without the single-word probes and the seed walks, reached 27: contributor 14 of 15, maintainer 8 of 9, release-manager 5 of 12. This measures the boundary on real data, not answer quality ([leak check](https://github.com/1manideep/edgewise/blob/main/data/relate-repo/leak-check.md)). <!-- src: data/relate-repo/leak-check.md -->
 
-[[C6: Relate-repository accuracy bench, if it runs tonight]]
-
 ## Honest limits
 
-- **Invented data for accuracy.** Accuracy is measured on an invented team graph; on Relate's own repository only the boundary was measured, with no model. [[C6: if the Relate-repository bench ran, say what it adds here]]
+- **Invented data for accuracy.** Accuracy is measured on an invented team graph; on Relate's own repository only the boundary was measured, with no model.
 - **Not measured:** questions that name no item (the 30 dev questions all name theirs, by key or by title), and the 12 sealed questions, which have not run. The report prints a verdict for the brief tool only; the brief in the prompt was checked against the same bars by hand. <!-- src: docs/results.md; README.md, section "Honest limits" -->
 - **Granted against used is weaker than it looks.** Replayed on the counted bench with no model, the narrower grant drops links, not nodes: learned from all 60 questions, it shrank the region only 1.6% (3,708 to 3,647). Learned from 30 and replayed on the other 30, it kept 24 of them the same. <!-- src: bench/results/ratchet-counted-2026-12-04/summary.md lines 25, 33 and 51; docs/results.md -->
 - **A crew's other tools and its spend are not metered.** Call caps hold only for the tools Edgewise serves, and a model pool counts the characters Edgewise hands the model, not tokens or price. Servers that share a model pool can each go one call over it when they check at the same moment. Edgewise governs what each agent reads through its MCP tools, not a shell or a browser, and cannot stop an agent handed the `.rl` file itself. The crew example's walks are scripted, not model runs. <!-- src: docs/crew-org-chart.md (section "What is not covered"); README.md, section "Honest limits" -->
@@ -128,7 +115,7 @@ The bars were set before the run ([pre-registration](https://github.com/1manidee
 
 AI coding tools were used throughout. An AI coding agent wrote most of the code, tests, demo data and public questions from a design I directed, milestone by milestone, with every decision recorded in `docs/DESIGN.md`.
 
-I reviewed each milestone, made the product and research decisions, and write the questions for the private bench on my own data myself. [[A4: Mani names each AI tool and what it was used for]]
+I reviewed each milestone, made the product and research decisions, and write the questions for the private bench on my own data myself.
 
 ## Challenges I ran into
 
