@@ -111,6 +111,12 @@ def key_of(node_id: str) -> str:
     return node_id.partition(":")[2]
 
 
+def written(node_id: str) -> str:
+    """A member's key as a brief writes it: a key that is a plain number with its ``#`` ("#326")."""
+    key = key_of(node_id)
+    return f"#{key}" if re.fullmatch(r"[0-9]+", key) else key
+
+
 def adjacency(nodes: Iterable[str], links: Iterable[Link], rules: Rules) -> dict[str, set[Step]]:
     """Each node's steps over ``links`` whose two ends are both in ``nodes``, as ``rules`` lets them be
     walked; a link to a node outside ``nodes`` is dropped, never counted."""
@@ -255,7 +261,7 @@ def names_of(members: Iterable[str]) -> dict[str, str]:
     """Each member's written name, as a brief writes it: its bare key, or its whole id when two members
     share that key. Returned as name -> id."""
     by_key = Tally(key_of(m) for m in members)
-    return {(key_of(m) if by_key[key_of(m)] == 1 else m): m for m in members}
+    return {(written(m) if by_key[key_of(m)] == 1 else m): m for m in members}
 
 
 def who(head: str, names: Mapping[str, str]) -> str | None:

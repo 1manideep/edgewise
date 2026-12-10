@@ -250,20 +250,20 @@ def test_an_unclear_voice_counts_both_ways() -> None:
 def test_the_counted_kinds_are_those_after_the_superlative() -> None:
     every = ask("Which pull request is mentioned by the largest number of issues, pull requests and docs?")
     assert "distinct Issue/PullRequest/Doc X with X -MENTIONS-> PullRequest" in every.text
-    assert counts_in(every.text)["20"] == 4
+    assert counts_in(every.text)["#20"] == 4
     issues = ask("Which pull request is mentioned by the most issues?")
-    assert counts_in(issues.text)["20"] == 2
+    assert counts_in(issues.text)["#20"] == 2
     anything = ask("Which pull request is mentioned the most?")
     assert "distinct item X" in anything.text
-    assert counts_in(anything.text)["20"] == 4
+    assert counts_in(anything.text)["#20"] == 4
 
 
 def test_only_the_named_types_count() -> None:
     # PullRequest:20 has links of four types; "mentions" counts MENTIONS alone.
     b = ask("Which pull request mentions the most other issues and pull requests?")
     assert "PullRequest -MENTIONS-> X" in b.text
-    assert counts_in(b.text) == {"22": 4, "20": 1, "21": 1}
-    assert "The most: 22, alone, with 4." in b.text
+    assert counts_in(b.text) == {"#22": 4, "#20": 1, "#21": 1}
+    assert "The most: #22, alone, with 4." in b.text
     # No type named: every link the region allows, either way.
     b = ask("Which file has been changed by the most commits?")
     assert "linked to it by any link, either way" in b.text
@@ -332,7 +332,7 @@ def test_a_title_word_lookup_finds_the_word_in_any_case() -> None:
     b = ask('Which issue has the word "sessions" in its title?')
     assert b.shape == "lookup"
     assert 'Issue titles in this region holding the word "sessions": 1.' in b.text
-    assert "11 (Issue: Sessions drop after a restart)" in b.text
+    assert "#11 (Issue: Sessions drop after a restart)" in b.text
     assert "13" not in b.nodes  # "Multisessions" holds it only inside a word
     b = ask('Only one ADR title contains "observability". Which ADR is it?')
     assert b.nodes == ["ADR:ADR-3"]
@@ -390,7 +390,7 @@ def test_no_count_includes_a_link_to_an_item_outside_the_region() -> None:
         "Which pull request is mentioned by the most issues, pull requests and docs?",
         leave_out=["Issue:11", "Doc:guide.md"],
     )
-    assert counts_in(b.text)["20"] == 2
+    assert counts_in(b.text)["#20"] == 2
     assert "Issue:11" not in b.nodes
     assert "guide.md" not in b.text
 

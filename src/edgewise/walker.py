@@ -2380,12 +2380,14 @@ def _keep_best(best: dict[str, float], rows: Iterable[dict[str, Any]]) -> None:
 
 def _cited(s: Session, cited: object) -> str:
     """The returned id a cite names: the id as written, or the one returned id whose key (the part
-    after the first colon) the cite is. Anything else gets the one refusal, so it says nothing about
-    whether a node is missing, hidden or just not returned yet."""
+    after the first colon) the cite is, or is as a brief writes it (``#326``, ``briefing.written``).
+    Anything else gets the one refusal, so it says nothing about whether a node is missing, hidden or just
+    not returned yet."""
     if isinstance(cited, str):
         if cited in s.seen:
             return cited
-        keyed = sorted(i for i in s.seen if i.partition(":")[2] == cited)
+        key = briefing.unwritten(cited)
+        keyed = sorted(i for i in s.seen if i.partition(":")[2] == key)
         if len(keyed) == 1:
             return keyed[0]
         if keyed:

@@ -109,7 +109,7 @@ def test_two_links_name_every_file_of_the_merge_commit() -> None:
 def test_three_links_from_an_issue_to_the_release_of_its_fix() -> None:
     b = run(graph(pr_world()), "Issue:7", "Release", ["FIXES"])
     assert (
-        b.text == "7 (Issue) <-FIXES- PR-1 (PullRequest) -MERGED_AS-> c1 (Commit) <-INCLUDES- v1 (Release)."
+        b.text == "#7 (Issue) <-FIXES- PR-1 (PullRequest) -MERGED_AS-> c1 (Commit) <-INCLUDES- v1 (Release)."
     )
     assert "v2" not in names(b.text)  # PR-2 only mentions the issue: the named FIXES wins
 
@@ -120,8 +120,8 @@ def test_four_links_to_modules_when_the_question_names_the_route() -> None:
     b = run(graph(pr_world()), "Issue:7", "Module", ["FIXES", "IN_MODULE"])
     assert b.shape == "reach"
     lines = b.text.splitlines()
-    assert lines[0] == "7 (Issue): 2 Modules, 4 links away: cli, core."
-    assert lines[1] == "7 <-FIXES- PR-1 (PullRequest) -MERGED_AS-> c1 (Commit), then:"
+    assert lines[0] == "#7 (Issue): 2 Modules, 4 links away: cli, core."
+    assert lines[1] == "#7 <-FIXES- PR-1 (PullRequest) -MERGED_AS-> c1 (Commit), then:"
     assert lines[2:] == ["  -TOUCHES-> src/a.rs -IN_MODULE-> core", "  -TOUCHES-> src/b.rs -IN_MODULE-> cli"]
 
 
@@ -150,7 +150,7 @@ def test_a_named_type_no_chain_uses_leaves_the_honest_none() -> None:
     ]
     b = run(graph(links), "Issue:8", "Release", ["FIXES"])
     assert b.shape == "none"
-    assert b.text == "8 (Issue): no FIXES link leads to a Release in this region."
+    assert b.text == "#8 (Issue): no FIXES link leads to a Release in this region."
 
 
 def test_a_direct_type_the_anchor_lacks_is_the_answer() -> None:
@@ -360,7 +360,7 @@ def test_the_end_of_a_chain_with_no_kind_asked() -> None:
     # A type the schema does not have joining the anchor's kind to itself is left to the typed walk.
     g = graph([("PullRequest:1", "MERGED_AS", "Commit:c1"), ("PullRequest:2", "MERGED_AS", "Commit:c1")])
     b = run(g, "PullRequest:1", "", ["MERGED_AS"], to_end=True)
-    assert b.text == "1 (PullRequest) -MERGED_AS-> c1 (Commit)"
+    assert b.text == "#1 (PullRequest) -MERGED_AS-> c1 (Commit)"
 
 
 def test_the_next_link_only_when_the_question_does_not_ask_for_the_end() -> None:
