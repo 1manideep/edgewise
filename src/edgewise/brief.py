@@ -60,7 +60,7 @@ import bisect
 import re
 import threading
 import weakref
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import TYPE_CHECKING
@@ -1342,6 +1342,7 @@ class _Out:
     ends: dict[str, int] = field(default_factory=dict)  # a chain's last item to the line that tells it
     status: brief_status.Statuses | None = None  # this brief's statuses; None where no label has one
     unblocked: set[tuple[str, str]] = field(default_factory=set)  # (blocker, blocked) a line has told
+    chains: dict[str, bool] = field(default_factory=dict)  # link types read for making chains (``_chains``)
 
 
 def build(
@@ -1970,7 +1971,7 @@ def _one(
     same: list[tuple[int, int, Entry]] = []
     if kinds and not _is_kind(g, s, kinds, deck):
         ends = [nodes[-1] for nodes, _ in told]
-        same = _same_kind(g, [n for n in ends if _is_kind(g, n, kinds, deck)], kinds, types, deck)
+        same = _same_kind(g, [n for n in ends if _is_kind(g, n, kinds, deck)], kinds, types, deck, out.chains)
     if out.status is not None:  # every item the lines below name, its status read in one call
         walked = [n for w in walks for nodes, _ in w.paths for n in nodes]
         paired = [n for a, b, _ in same for n in (a, b)]
@@ -2396,13 +2397,16 @@ def _same_kind(
     kinds: frozenset[str],
     named: frozenset[str] | None,
     deck: frozenset[str] | None = None,
+    known: dict[str, bool] | None = None,
 ) -> list[tuple[int, int, Entry]]:
     """Links among items of the asked kind, of a type the question did not name, from the items shown,
     up to ``SAME_KIND_STEPS`` away: a newer decision that replaces the one shown. Only a type no item has
-    two links of (``_chain_types``: one replaces one, as SUPERSEDES does) is told; a type that fans out
-    (BLOCKS, RELATES_TO) would list the neighbours of every item found, which the question did not ask.
-    Each as ``(a, b, step)``, the one-link chain ``_one`` tells, in the order it tells them."""
-    chains = _chain_types(g)
+    two links of (``_chains``: one replaces one, as SUPERSEDES does) is told; a type that fans out (BLOCKS,
+    RELATES_TO) would list the neighbours of every item found, which the question did not ask. Whether a
+    type makes chains is asked only of a link every other test let through, so a brief with no such link
+    reads no row for it; ``known`` holds what this brief has read of it (``_Out.chains``). Each as ``(a, b,
+    step)``, the one-link chain ``_one`` tells, in the order it tells them."""
+    known = {} if known is None else known
     out: list[tuple[int, int, Entry]] = []
     told: set[tuple[int, int, str]] = set()
     reached = set(start)
@@ -2415,8 +2419,8 @@ def _same_kind(
                 if (
                     not _is_kind(g, x, kinds, deck)
                     or (named and e.type in named)
-                    or e.type not in chains
                     or (g.p.hub_doors and g.hub[x])
+                    or not _chains(g, e.type, start, known)
                 ):
                     continue
                 a, b = (x, u) if e.back else (u, x)
@@ -2432,35 +2436,39 @@ def _same_kind(
     return out
 
 
-_chain_lock = threading.Lock()
-_chain_cache: dict[int, frozenset[str]] = {}
+def _chains(g: RegionGraph, link_type: str, first: Sequence[int], known: dict[str, bool]) -> bool:
+    """Whether the links of ``link_type`` make chains: some item of the region has one in its stored
+    direction and none has two, so each item replaces (or points to) at most one other. A type some item
+    has two links of fans out. Members only.
 
-
-def _chain_types(g: RegionGraph) -> frozenset[str]:
-    """The link types no item of the region has two links of, in their stored direction: each item
-    replaces (or points to) at most one other, so their links make chains, never fans. Read once per
-    region graph, members only, and dropped with the graph."""
-    key = id(g)
-    with _chain_lock:
-        hit = _chain_cache.get(key)
+    Read when a brief first asks it and kept in ``known`` for that brief alone (``_Out.chains``), never
+    past it: on a tile set a row read here is a row the question cost, so the same question asked again
+    reads the same rows and reports the same tiles. The rows of ``first`` (the items the brief shows, read
+    already) are looked at first, then every member in order, and the reading stops at the second link of
+    the type on one item. A type that makes chains has every member's row read, once a brief."""
+    hit = known.get(link_type)
     if hit is not None:
         return hit
-    seen: set[tuple[int, str]] = set()
-    fans: set[str] = set()
-    every: set[str] = set()
-    for u in range(len(g.ids)):
+    head = dict.fromkeys(first)
+
+    def order() -> Iterator[int]:
+        yield from head
+        yield from (u for u in range(len(g.ids)) if u not in head)
+
+    some = False
+    fans = False
+    for u in order():
+        links = 0
         for e in connect.row(g, u):
-            if e.back:
-                continue
-            every.add(e.type)
-            if (u, e.type) in seen:
-                fans.add(e.type)
-            seen.add((u, e.type))
-    found = frozenset(every - fans)
-    with _chain_lock:
-        if key not in _chain_cache:
-            weakref.finalize(g, _chain_cache.pop, key, None)
-        _chain_cache[key] = found
+            if e.type == link_type and not e.back:
+                links += 1
+                if links > 1:
+                    break
+        some = some or links > 0
+        if links > 1:
+            fans = True
+            break
+    known[link_type] = found = some and not fans
     return found
 
 
