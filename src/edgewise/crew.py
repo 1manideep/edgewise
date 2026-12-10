@@ -65,7 +65,7 @@ import relate
 from pydantic import ValidationError
 
 from . import durable, ledger, ratchet, region
-from .budgets import Budget, ModelBudget, ToolBudget, span_seconds
+from .budgets import SAID_CALLS, SAID_HOURS, SAID_MODEL, Budget, ModelBudget, ToolBudget, span_seconds
 from .grants import (
     AGENT_NAME,
     BRIEF_TOOL,
@@ -2027,6 +2027,8 @@ CALL (r, u, t) {
   OPTIONAL MATCH (x:Entry)
   WHERE x.decision = 'RESULT' AND x.tool = t.name AND x.grant IN r.tokens AND x.reason = 'OVER_BUDGET'
     AND x.ts > $now - coalesce(u.per_ms, 86400000)
+    AND (x.error STARTS WITH $calls_said + t.name + $calls_said_after
+         OR x.error STARTS WITH $hours_said + t.name + $hours_said_after)
   RETURN count(x) AS refused
 }
 WITH c, r, u, t, used, newest, refused,
@@ -2058,6 +2060,7 @@ CALL (tokens, per_ms) {
 CALL (tokens, per_ms) {
   OPTIONAL MATCH (x:Entry)
   WHERE x.decision = 'RESULT' AND x.grant IN tokens AND x.reason = 'OVER_BUDGET' AND x.ts > $now - per_ms
+    AND x.error STARTS WITH $model_said
   RETURN count(x) AS refused
 }
 RETURN c.name AS crew, pool, model.name AS model, roles, calls, max_calls, chars, max_chars, per, refused
@@ -2095,8 +2098,21 @@ class Budgets:
 
 def budget_params(crews: Sequence[str], now: float) -> dict[str, Any]:
     """The values the budget statements are written with: the crews, now in epoch milliseconds (as the
-    ledger's ``Entry.ts``) and the minute of the UTC day now falls in."""
-    return {"crews": list(crews), "now": round(now * 1000), "minute": int(now % 86400 // 60)}
+    ledger's ``Entry.ts``), the minute of the UTC day now falls in, and how the guard's refusals start
+    (``budgets.SAID_*``), so a tool row counts only its own refusals (calls, hours) and a pool row only
+    the model's (model_calls, model_chars)."""
+    calls_said, calls_said_after = SAID_CALLS.split("{tool}")
+    hours_said, hours_said_after = SAID_HOURS.split("{tool}")
+    return {
+        "crews": list(crews),
+        "now": round(now * 1000),
+        "minute": int(now % 86400 // 60),
+        "calls_said": calls_said,
+        "calls_said_after": calls_said_after,
+        "hours_said": hours_said,
+        "hours_said_after": hours_said_after,
+        "model_said": SAID_MODEL,
+    }
 
 
 def budgets(

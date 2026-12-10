@@ -13,6 +13,7 @@ What is proved here, on world v2:
 - walkers spend a tool budget and a model pool until the guard refuses; ``crew budgets`` then reports what
   the guard counts (checked against the guard and a plain recount of the audit log), shows the refusals,
   and names the roles that share the used-up tool; every statement it prints runs as printed;
+- each row counts only its own refusals: a tool's those of its calls and hours, a pool's those of the model;
 - ``crew drift`` counts the refusals, and the ledger check, the audit chain and the ratchet still pass.
 """
 
@@ -31,7 +32,7 @@ from typer.testing import CliRunner
 from edgewise import crew, ledger
 from edgewise.budgets import Budget, BudgetGuard, ModelBudget, OverBudget, ToolBudget, when
 from edgewise.cli import app
-from edgewise.grants import Grant, Home, grant_status, verify_grant
+from edgewise.grants import Gate, Grant, Home, grant_status, load_agent, verify_grant
 from edgewise.store import Store
 from edgewise.walker import Edgewise, EdgewiseOverBudget
 from tests.conftest import ROOT
@@ -503,7 +504,14 @@ def one_round(store: Path, home: Home, role: str, clock: Clock, *, walk: bool) -
 
 
 def recount(home: Home, now: float, tokens: set[str], tool: str | None, per: int) -> tuple[int, int, int]:
-    """Calls, characters and budget refusals in the window, from the audit log alone: no ledger, no Relate."""
+    """Calls, characters and budget refusals in the window, from the audit log alone: no ledger, no Relate.
+    A tool's refusals are those of its own budget (calls or hours); a pool's (``tool`` None) are those of
+    the model's budget. The sentences are written out here, not taken from budgets.py."""
+    said = (
+        (f"This role's budget for {tool} is ", f"This role may call {tool} only between ")
+        if tool is not None
+        else ("This role's budget for its model ",)
+    )
     calls = chars = refused = 0
     for line in home.audit_path.read_text().splitlines():
         e = json.loads(line)
@@ -512,7 +520,7 @@ def recount(home: Home, now: float, tokens: set[str], tool: str | None, per: int
         if tool is not None and e["tool_name"] != tool:
             continue
         if e["reason_code"] == "OVER_BUDGET":
-            refused += 1
+            refused += json.loads(e["args_digest"])["error"].startswith(said)
             continue
         calls += 1
         chars += json.loads(e["args_digest"]).get("chars", 0)
@@ -578,7 +586,8 @@ def test_crew_budgets_reports_what_the_guard_counts(spent: tuple[Path, Home, Clo
     mini = pools["product-crew/gpt-4o-mini"]
     tokens = set(grants["claude-code"].token.chain) | set(grants["gemini"].token.chain)
     calls, chars, refused = recount(home, clock.at, tokens, None, 3600)
-    assert (mini["calls"], mini["chars"], mini["refused"]) == (calls, chars, refused) == (8, chars, 2)
+    # One refusal is the pool's (gemini's); claude-code's refused walk is its tool's, not the pool's.
+    assert (mini["calls"], mini["chars"], mini["refused"]) == (calls, chars, refused) == (8, chars, 1)
     assert chars > 0
     assert mini["roles"] == ["claude-code", "gemini"]
     assert (mini["max_calls"], mini["max_chars"], mini["per"]) == (8, 1_000_000, "1h")
@@ -594,6 +603,64 @@ def test_crew_budgets_reports_what_the_guard_counts(spent: tuple[Path, Home, Clo
     assert [(r["role"], r["tool"], r["shared_with"]) for r in found.shared] == [
         ("claude-code", "walk", ["chatgpt"])  # gemini is not granted walk
     ]
+
+
+KINDS = """
+[agents.chatgpt.budget]
+find = { calls = 5, per = "1h" }
+
+[agents.claude-code.budget]
+find = { calls = 10, per = "1h", hours = "12:40-20:00" }
+walk = { calls = 1, per = "1h" }
+
+[models."gpt-4o-mini"]
+chars = 1000000
+per = "1h"
+
+[models."gpt-4o"]
+calls = 1
+per = "1h"
+"""
+
+
+def test_each_row_counts_only_its_own_refusals(clock: Clock, v2_store_path: Path, tmp_path: Path) -> None:
+    store, home, _ = imported(v2_store_path, tmp_path, KINDS)
+    # hours: at 12:30 claude-code's find is outside its 12:40-20:00.
+    assert one_round(store, home, "claude-code", clock, walk=False) == ["hours"]
+    clock.move(600)
+    # calls: its second walk in the hour.
+    assert one_round(store, home, "claude-code", clock, walk=True) == ["ok", "ok"]
+    assert one_round(store, home, "claude-code", clock, walk=True) == ["ok", "calls"]
+    # model_calls: chatgpt's second find is refused by its pool, not by its find budget (5 per hour).
+    assert one_round(store, home, "chatgpt", clock, walk=False) == ["ok"]
+    assert one_round(store, home, "chatgpt", clock, walk=False) == ["model_calls"]
+    # model_chars: gemini spends the rest of the gpt-4o-mini pool, written as a gate writes any receipt,
+    # and its next find is refused.
+    gemini = roles_of(home)["gemini"]
+    with BudgetGuard(home, gemini) as guard:
+        left = guard.check("find").chars_left
+    assert left is not None
+    assert left > 0
+    Gate(home, gemini, load_agent(home, gemini.agent), gemini.store_id).receipt(
+        "find", {"session_id": "s", "chars": left}, "OK"
+    )
+    assert one_round(store, home, "gemini", clock, walk=False) == ["model_chars"]
+
+    with Store.open(store) as st:
+        found = crew.budgets(home, st, store, crew.crews_on(home, st))
+    tools = {(r["role"], r["tool"]): r["refused"] for r in found.tools}
+    assert tools == {("chatgpt", "find"): 0, ("claude-code", "find"): 1, ("claude-code", "walk"): 1}
+    pools = {r["pool"]: r["refused"] for r in found.pools}
+    assert pools == {"product-crew/gpt-4o": 1, "product-crew/gpt-4o-mini": 1}
+    grants = roles_of(home)
+    for (role, tool), refused in tools.items():
+        assert recount(home, clock.at, set(grants[role].token.chain), tool, 3600)[2] == refused, (role, tool)
+    for pool, roles in (
+        ("product-crew/gpt-4o", ["chatgpt"]),
+        ("product-crew/gpt-4o-mini", ["claude-code", "gemini"]),
+    ):
+        tokens = {t for r in roles for t in grants[r].token.chain}
+        assert recount(home, clock.at, tokens, None, 3600)[2] == pools[pool], pool
 
 
 def test_the_window_frees_the_calls_and_the_report_follows(spent: tuple[Path, Home, Clock]) -> None:
@@ -635,7 +702,7 @@ def test_the_cli_prints_the_budgets_and_the_cypher_it_ran(spent: tuple[Path, Hom
         out
     )
     assert re.search(
-        r"product-crew/gpt-4o-mini\s+claude-code, gemini\s+8 of 8\s+[\d,]+ of 1,000,000\s+1h\s+2", out
+        r"product-crew/gpt-4o-mini\s+claude-code, gemini\s+8 of 8\s+[\d,]+ of 1,000,000\s+1h\s+1\n", out
     )
     assert re.search(r"claude-code used up walk \(3 of 3 calls per 1h\); also granted walk: chatgpt\.", out)
     blocks = re.findall(r"Cypher \(ledger\):\n((?:  .*\n?)+)", out)
