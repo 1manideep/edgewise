@@ -2734,6 +2734,50 @@ document.addEventListener('click', (e) => {
 });
 
 /* ==================================================================================================
+   9a. THE HERO'S TRY LINES (#home): the two lines that add the hosted scoped link to Claude Code and ask it
+   about QRY-49, the same lines as the README's (~/status/handoff/DOCS-to-SITE.md, K2). They are true only
+   while the live service runs (the hosted MCP link is served by it), so with no LIVE_API they are never
+   shown. With one, the pill keeps its room from the first paint and fades in once /api/live/health says
+   ready; a refusal that comes at once gives the room back, a late one leaves it empty, so nothing jumps late.
+   The pill opens the lines in a card above it, so the hero keeps its size and the sky its room.
+   ================================================================================================== */
+
+const TRY_ASK = 'Using edgewise, which tickets is QRY-49 blocked by?';
+function heroTry() {
+  const box = $('#land-try');
+  if (!box || !LIVE_API) return;
+  const lines = [`claude mcp add --transport http edgewise ${LIVE_API}/mcp/scoped`, `claude -p "${TRY_ASK}" --allowedTools "mcp__edgewise"`];
+  const flags = (l) => esc(l).replace(/ (--[a-z][\w-]*|-p)(?= )/g, ' <span class="nw">$1</span>');
+  box.innerHTML = `<button class="land-try-head" type="button" aria-expanded="false" aria-controls="land-try-pop">Try it in your own agent in 30 seconds<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg></button>
+    <div class="land-try-pop" id="land-try-pop" role="group" aria-label="Two lines for Claude Code" hidden>
+      ${lines.map((l, i) => `<div class="land-try-line"><code>${flags(l)}</code><button class="land-try-copy" type="button" data-copy="${esc(l)}" aria-label="Copy the ${i ? 'second' : 'first'} line">Copy</button></div>`).join('')}
+      <p class="land-try-note">It answers <b class="nw">QRY-112</b> and <b class="nw">TLY-7</b>. The private Leadership ticket <em class="nw">LDR-13</em> that also blocks <span class="nw">QRY-49</span> never reaches your agent.</p>
+    </div>`;
+  const head = $('.land-try-head', box), pop = $('#land-try-pop', box);
+  const open = (on) => { pop.hidden = !on; head.setAttribute('aria-expanded', String(on)); };
+  head.addEventListener('click', () => open(pop.hidden));
+  box.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden) { open(false); head.focus(); } });
+  document.addEventListener('pointerdown', (e) => { if (!pop.hidden && !box.contains(e.target)) open(false); });
+  window.addEventListener('hashchange', () => open(false));
+  box.hidden = false;
+  const t0 = performance.now();
+  let warm = 0;
+  const gone = () => { if (performance.now() - t0 < 1500) box.hidden = true; };
+  const ask = () => {
+    const ctl = new AbortController(), cut = setTimeout(() => ctl.abort(), 8000);
+    fetch(LIVE_API + '/api/live/health', { signal: ctl.signal, cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((h) => {
+        if (h && h.ok && h.ready) box.classList.add('on');
+        else if (h && h.ok && ++warm < 6) setTimeout(ask, 5000);   // still warming: ask again
+        else gone();
+      }, gone)
+      .finally(() => clearTimeout(cut));
+  };
+  ask();
+}
+
+/* ==================================================================================================
    9b. HOW IT WORKS (#how): the reading page. The words are in the markup. Here: the field stars, the
    video (VIDEO_URL, at the top of this file), and the figure of the agents' shared region.
    ================================================================================================== */
@@ -4571,6 +4615,7 @@ window.addEventListener('hashchange', go);
 buildSky();
 buildChat();
 buildLand();
+heroTry();
 buildRead();
 buildCrawl();
 connectBoot();
