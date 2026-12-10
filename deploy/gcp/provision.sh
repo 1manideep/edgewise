@@ -10,7 +10,7 @@
 #   ./provision.sh --dry-run   show what would be sent and run, change nothing
 #
 # Run it after create.sh, and after the DNS record exists: Caddy asks Let's Encrypt for the certificate
-# as soon as it starts, and that only works once edgewise.manideep.info points at the VM.
+# as soon as it starts, and that only works once edgewise-api.manideep.info points at the VM.
 
 set -Eeuo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -32,6 +32,11 @@ if [[ "$RUNNER" == on ]]; then
   info "idle stop: $([[ "$IDLE_STOP_MIN" == 0 ]] && echo off || echo "after $IDLE_STOP_MIN idle minutes (first provision only; then ./ops.sh idle-stop)")"
 else
   info "compare runner off"
+fi
+if [[ "$LIVE" == on ]]; then
+  info "live service on: port $LIVE_PORT; Caddy sends it /api/brief*, /api/fence*, /api/live/* and /mcp/*"
+else
+  info "live service off: /mcp/* stays on the relay"
 fi
 if [[ "$DRY_RUN" != 1 ]]; then
   require_login
@@ -65,7 +70,7 @@ vm_scp "$bundle/vm.tar.gz" "/tmp/edgewise-vm.tar.gz"
 settings="DOMAIN='$DOMAIN' ACME_EMAIL='$ACME_EMAIL' APP_PORT='$APP_PORT' SECRET_NAME='$SECRET_NAME' SWAP_MB='$SWAP_MB'"
 settings+=" RUNNER='$RUNNER' RUNNER_PORT='$RUNNER_PORT' RUNNER_SECRET_NAME='$RUNNER_SECRET_NAME' RUNNER_ORIGINS='$RUNNER_ORIGINS'"
 settings+=" IDLE_STOP_MIN='$IDLE_STOP_MIN' CLAUDE_CODE_VERSION='$CLAUDE_CODE_VERSION' CLAUDE_CODE_METHOD='$CLAUDE_CODE_METHOD'"
-settings+=" RELATE_VERSION='$RELATE_VERSION'"
+settings+=" RELATE_VERSION='$RELATE_VERSION' LIVE='$LIVE' LIVE_PORT='$LIVE_PORT' LIVE_ORIGINS='$LIVE_ORIGINS'"
 vm_ssh "set -e; rm -rf /tmp/edgewise-vm && mkdir /tmp/edgewise-vm && tar -xzf /tmp/edgewise-vm.tar.gz -C /tmp/edgewise-vm && sudo env $settings bash /tmp/edgewise-vm/vm/provision.sh && rm -rf /tmp/edgewise-vm /tmp/edgewise-vm.tar.gz"
 ok "the VM is provisioned"
 info "Next:  ./update.sh --store demo=<path to the demo store>"

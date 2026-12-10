@@ -8,10 +8,17 @@
 #     reports a usage window, and at no other time (src/edgewise/runner/admission.py);
 #   - a browser on the site calling the runner: a line in Caddy's access log for GET /api/compare/status or
 #     POST /api/compare/stream or /api/compare/run (or their CORS preflights), whose origin (logged by
-#     runner.caddy) is one of the runner's allowed origins.
-# Not use: scanners and crawlers (any other path, or no site origin), /api/compare/health (the health
-# checks; the VM's own timer calls the runner on loopback and never reaches Caddy at all), and
-# ./ops.sh status, which marks its request with ?probe=ops.
+#     runner.caddy) is one of the runner's allowed origins;
+#   - a browser on the site calling the live service: a line for GET /api/brief (the Ask box, any query),
+#     /api/brief/runs/<id> (a receipt), /api/fence or /api/fence/receipts (or their CORS preflights), whose
+#     origin (logged by live.caddy) is one of the live service's origins: its own three and LIVE_ORIGINS.
+# A request the service refused with 429 still counts: someone on the site sent it.
+# Not use: scanners and crawlers (any other path, or no site origin), /api/compare/health and
+# /api/live/health (the health checks; the VM's own timer calls the services on loopback and never reaches
+# Caddy at all), /mcp/* (MCP clients send no origin, so a scanner could keep the VM on there), a page on
+# localhost or 127.0.0.1 (never the site), and ./ops.sh status, which marks its request with ?probe=ops.
+# On the live service's routes the query is never read (the access log drops the Ask box's question
+# anyway: Caddyfile.tmpl).
 #
 # Stopping from inside is a shutdown: Google marks the VM TERMINATED, the disk and the IP are kept (and
 # still billed), the compute bill stops, and ./ops.sh start brings it all back.
@@ -27,8 +34,8 @@
 # fatal.
 #
 # Paths and commands can be redirected for tests (IDLE_CONF, IDLE_SCHEDULE, IDLE_UPTIME_FILE,
-# IDLE_ACCESS_LOGS, IDLE_RUN_FILES, IDLE_RUNNER_ENV, IDLE_WHO, IDLE_SSH_SESSIONS, IDLE_PYTHON,
-# IDLE_POWEROFF, IDLE_LOG, EDGEWISE_CLOCK_LIB); on the VM none of them is set.
+# IDLE_ACCESS_LOGS, IDLE_RUN_FILES, IDLE_RUNNER_ENV, IDLE_DEPLOY_ENV, IDLE_WHO, IDLE_SSH_SESSIONS,
+# IDLE_PYTHON, IDLE_POWEROFF, IDLE_LOG, EDGEWISE_CLOCK_LIB); on the VM none of them is set.
 set -u
 CONF="${IDLE_CONF:-/etc/edgewise/idle-stop.conf}"
 SCHEDULE="${IDLE_SCHEDULE:-/etc/edgewise/schedule.conf}"
@@ -36,11 +43,14 @@ UPTIME_FILE="${IDLE_UPTIME_FILE:-/proc/uptime}"
 ACCESS_LOGS="${IDLE_ACCESS_LOGS:-/var/log/caddy/access.log /var/log/caddy/access-*.log}"
 RUN_FILES="${IDLE_RUN_FILES:-/var/lib/edgewise-runner/day.json /var/lib/edgewise-runner/usage.json}"
 RUNNER_ENV="${IDLE_RUNNER_ENV:-/etc/edgewise/runner.env /etc/edgewise/runner.local.env}"
+DEPLOY_ENV="${IDLE_DEPLOY_ENV:-/etc/edgewise/deploy.env}"   # provision writes LIVE_ORIGINS there
 WHO="${IDLE_WHO:-who}"
 SSH_SESSIONS="${IDLE_SSH_SESSIONS:-}"
 POWEROFF="${IDLE_POWEROFF:-systemctl poweroff}"
 LOG="${IDLE_LOG:-logger -t edgewise-idle}"
 SITE_ORIGIN="https://edgewise-relate.web.app"   # the runner's own default (src/edgewise/runner/config.py)
+# The live service's own three (SITE_ORIGINS in src/edgewise/runner/live.py).
+LIVE_SITE_ORIGINS="https://edgewise.manideep.info,https://edgewise-relate.web.app,https://edgewise-relate.firebaseapp.com"
 HOLD_BEFORE_GO_LIVE=$((30 * 60))
 
 minutes=0
@@ -86,9 +96,9 @@ for f in $RUN_FILES; do
   if [[ -e "$f" && -n "$(find "$f" -maxdepth 0 -mmin "-$minutes" 2>/dev/null)" ]]; then exit 0; fi
 done
 
-# ---- a browser on the site calling the runner ------------------------------------------------------
-# The allowed origins, as the runner reads them: its default plus EDGEWISE_RUNNER_ALLOWED_ORIGINS (the
-# last file that sets it wins). The files are read, never run.
+# ---- a browser on the site calling the runner or the live service ----------------------------------
+# The runner's allowed origins, as the runner reads them: its default plus EDGEWISE_RUNNER_ALLOWED_ORIGINS
+# (the last file that sets it wins). The files are read, never run.
 origins="$SITE_ORIGIN"
 extra=""
 for f in $RUNNER_ENV; do
@@ -96,6 +106,11 @@ for f in $RUNNER_ENV; do
   [[ -n "$v" ]] && extra="${v#*=}"
 done
 [[ -n "$extra" ]] && origins="$origins,$extra"
+# The live service's origins: its own three plus LIVE_ORIGINS, which provision passes to it as --origin
+# flags and writes into deploy.env. That file is read here, never run.
+live_origins="$LIVE_SITE_ORIGINS"
+v="$(grep -E '^LIVE_ORIGINS=' "$DEPLOY_ENV" 2>/dev/null | tail -n 1)"
+[[ -n "${v#*=}" ]] && live_origins="$live_origins,${v#*=}"
 
 py="${IDLE_PYTHON:-}"
 if [[ -z "$py" ]]; then py="$(command -v python3.13 || command -v python3 || true)"; fi
@@ -106,16 +121,40 @@ fi
 cutoff=$(($(date -u +%s) - minutes * 60))
 # shellcheck disable=SC2086 # ACCESS_LOGS is a list of paths and globs, split and expanded on purpose
 "$py" -I -c '
-import json, os, sys
+import ipaddress, json, os, re, sys
 from datetime import datetime
+from urllib.parse import urlsplit
+
+def local(origin):
+    """A page on localhost, 127.0.0.1 or ::1: a developer'"'"'s, never the site."""
+    try:
+        host = (urlsplit(origin).hostname or "").rstrip(".")
+    except ValueError:
+        return True  # not an origin at all: dropped
+    if host == "localhost" or host.endswith(".localhost"):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return ip.is_loopback or ip.is_unspecified
+
+def site(arg):
+    """A comma list of origins, as a set, less any local one."""
+    return {o for o in (p.strip().rstrip("/") for p in arg.split(",")) if o and not local(o)}
 
 cutoff = float(sys.argv[1])
-origins = {o.strip().rstrip("/") for o in sys.argv[2].split(",") if o.strip()}
-COUNTED = {
+RUNNER_ORIGINS = site(sys.argv[2])
+LIVE_ORIGINS = site(sys.argv[3])
+RUNNER = {
     ("GET", "/api/compare/status"), ("OPTIONS", "/api/compare/status"),
     ("POST", "/api/compare/stream"), ("OPTIONS", "/api/compare/stream"),
     ("POST", "/api/compare/run"), ("OPTIONS", "/api/compare/run"),
 }
+# The live service'"'"'s routes that a page on the site calls. Not /api/live/health (the health checks) and
+# not /mcp/* (MCP clients send no origin).
+LIVE = {(m, p) for m in ("GET", "OPTIONS") for p in ("/api/brief", "/api/fence", "/api/fence/receipts")}
+RECEIPT = re.compile(r"/api/brief/runs/[A-Za-z0-9_-]{1,64}")  # one run id, nothing after it
 OLDER_IN_A_ROW = 500  # lines are written as requests finish, so a few older ones can sit among newer ones
 
 def backwards(path, block=1 << 16):
@@ -153,16 +192,18 @@ def counts(entry):
     method, uri = req.get("method"), req.get("uri")
     if not isinstance(method, str) or not isinstance(uri, str):
         return False
-    path, _, query = uri.partition("?")
-    if (method.upper(), path) not in COUNTED:
-        return False
-    if "probe=ops" in query.split("&"):
-        return False
     origin = entry.get("origin")
-    return isinstance(origin, str) and origin.rstrip("/") in origins
+    if not isinstance(origin, str):
+        return False
+    origin, method, path = origin.rstrip("/"), method.upper(), uri.partition("?")[0]
+    if (method, path) in RUNNER:
+        return origin in RUNNER_ORIGINS and "probe=ops" not in uri.partition("?")[2].split("&")
+    if (method, path) in LIVE or (method in ("GET", "OPTIONS") and RECEIPT.fullmatch(path)):
+        return origin in LIVE_ORIGINS  # the path alone: the query is never read here
+    return False
 
 def found():
-    for path in sys.argv[3:]:
+    for path in sys.argv[4:]:
         try:
             if os.stat(path).st_mtime < cutoff:
                 continue
@@ -193,12 +234,12 @@ try:
     sys.exit(0 if found() else 10)
 except Exception:
     sys.exit(3)  # anything unexpected: the caller keeps the VM on
-' "$cutoff" "$origins" $ACCESS_LOGS 2>/dev/null
+' "$cutoff" "$origins" "$live_origins" $ACCESS_LOGS 2>/dev/null
 case $? in
   0) exit 0 ;;
   10) ;;
   *) $LOG "could not read the access log: staying on"; exit 0 ;;
 esac
 
-$LOG "no SSH session, compare run or visitor on the site's Compare for $minutes minutes: stopping the VM (./ops.sh start brings it back)"
+$LOG "no SSH session, compare run or visitor on the site's Compare or Ask box for $minutes minutes: stopping the VM (./ops.sh start brings it back)"
 $POWEROFF

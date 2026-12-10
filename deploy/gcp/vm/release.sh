@@ -15,9 +15,10 @@
 #
 # The swap is a rename of a symlink, so a request never sees half a release. The service restarts onto it,
 # is checked three ways (liveness, a link's own view, a real MCP call), and on any failure the symlinks go
-# back and the service restarts on what it was running before. The compare runner, when it is enabled,
-# runs the same code: it restarts with the service, must answer its own health check too, and goes back
-# with it.
+# back and the service restarts on what it was running before. The compare runner and the live service,
+# when they are enabled, run the same code: each restarts with the service, must answer its own health
+# check too, and goes back with it. The live service reads the demo store directly, so a store-only
+# release restarts it as well.
 #
 # Paths and commands can be redirected for tests (EDGEWISE_ROOT, EDGEWISE_DATA, SYSTEMCTL, RUN_AS,
 # EDGEWISE_VENV_PREBUILT, SKIP_MODEL_WARM); on the VM none of them is set.
@@ -43,14 +44,16 @@ fi
 : "${DOMAIN:?DOMAIN is not set (provision.sh writes $ENVFILE)}"
 : "${APP_PORT:=8820}"
 : "${RUNNER_PORT:=8840}"
+: "${LIVE_PORT:=8850}"
 BASE="http://127.0.0.1:${APP_PORT}"
 RUNNER_BASE="http://127.0.0.1:${RUNNER_PORT}"
+LIVE_BASE="http://127.0.0.1:${LIVE_PORT}"
 
 log() {
   local line
   line="$(date -u +%Y-%m-%dT%H:%M:%SZ) $*"
   printf '%s\n' "$line" >&2
-  mkdir -p "$(dirname "$LOGFILE")" 2>/dev/null && printf '%s\n' "$line" >>"$LOGFILE" 2>/dev/null || true
+  if mkdir -p "$(dirname "$LOGFILE")" 2>/dev/null; then printf '%s\n' "$line" >>"$LOGFILE" 2>/dev/null || true; fi
 }
 die() { log "FAILED: $*"; exit 1; }
 
@@ -88,7 +91,8 @@ sha256_file() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | c
 
 # ---- health: three ways, all must pass ---------------------------------------------------------------
 wait_healthy() {
-  local deadline=$((SECONDS + ${HEALTH_WAIT_SECONDS:-120}))
+  local start=$SECONDS
+  local deadline=$((start + ${HEALTH_WAIT_SECONDS:-120}))
   until curl -fsS -m 3 -o /dev/null "$BASE/health" 2>/dev/null; do
     if ((SECONDS >= deadline)); then log "no answer from /health after ${HEALTH_WAIT_SECONDS:-120}s"; return 1; fi
     sleep 1
@@ -115,13 +119,26 @@ wait_healthy() {
       sleep 1
     done
   fi
+  # The live service: it loads the store and the embedding model before it says ready, which takes a few
+  # seconds more than the relay. Its own clock: up to LIVE_WAIT_SECONDS from the start of this check.
+  if live_enabled; then
+    local live_deadline=$((start + ${LIVE_WAIT_SECONDS:-90}))
+    ((live_deadline > deadline)) || live_deadline=$deadline
+    until curl -fsS -m 3 -H "Host: $DOMAIN" "$LIVE_BASE/api/live/health" 2>/dev/null | grep -q '"ready": *true'; do
+      if ((SECONDS >= live_deadline)); then log "the live service did not say ready on /api/live/health"; return 1; fi
+      sleep 1
+    done
+  fi
   return 0
 }
 
 runner_enabled() { "$SYSTEMCTL" is-enabled --quiet edgewise-runner.service 2>/dev/null; }
+live_enabled() { "$SYSTEMCTL" is-enabled --quiet edgewise-live.service 2>/dev/null; }
 restart_service() {
   "$SYSTEMCTL" restart edgewise.service || return 1
   if runner_enabled; then "$SYSTEMCTL" restart edgewise-runner.service || return 1; fi
+  if live_enabled; then "$SYSTEMCTL" restart edgewise-live.service || return 1; fi
+  return 0
 }
 
 link_swap() {  # link_swap <target> <link>: point <link> at <target> with one atomic rename
@@ -157,7 +174,7 @@ do_rollback() {
   if wait_healthy; then
     log "rolled back; the service is healthy on $(readlink "$ROOT/current")"
   else
-    log "ROLLBACK DID NOT RECOVER THE SERVICE; look at: journalctl -u edgewise -n 100"
+    log "ROLLBACK DID NOT RECOVER THE SERVICE; look at: journalctl -u edgewise -u edgewise-runner -u edgewise-live -n 100"
     return 1
   fi
 }
@@ -183,13 +200,14 @@ auto_rollback() {
     log "this was the first release, so there is nothing to go back to; the service is stopped"
     "$SYSTEMCTL" stop edgewise.service || true
     if runner_enabled; then "$SYSTEMCTL" stop edgewise-runner.service || true; fi
+    if live_enabled; then "$SYSTEMCTL" stop edgewise-live.service || true; fi
     return 1
   fi
   restart_service || true
   if wait_healthy; then
     log "rolled back; the service is healthy again on $(readlink "$ROOT/current")"
   else
-    log "ROLLBACK DID NOT RECOVER THE SERVICE; look at: journalctl -u edgewise -n 100"
+    log "ROLLBACK DID NOT RECOVER THE SERVICE; look at: journalctl -u edgewise -u edgewise-runner -u edgewise-live -n 100"
     return 1
   fi
 }

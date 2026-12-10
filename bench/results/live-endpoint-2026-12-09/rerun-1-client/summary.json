@@ -1,0 +1,382 @@
+{
+ "format": "edgewise-live-load/1",
+ "started_at": "2026-12-10T00:17:45Z",
+ "mode": "local",
+ "base": "http://127.0.0.1:<free port>",
+ "command": "python bench/results/live-endpoint-2026-12-09/run_load.py --store <copy of world v2's store> --concurrency 1",
+ "service": "python -m edgewise.runner live --store <scratch copy> --state <scratch> --port <free> --trusted-proxies 1 (every limit at its default)",
+ "machine": {
+  "nproc": 16,
+  "memory_gb": 62.8,
+  "python": "3.13.5",
+  "platform": "Linux-6.12.118+deb13-cloud-amd64-x86_64-with-glibc2.41",
+  "relate": "1.5.0",
+  "commit": "2cc929cedb9cbad841c5514c412d1c62b4c43b41",
+  "dirty": false,
+  "load_average_before": [
+   5.75,
+   12.08,
+   16.35
+  ],
+  "load_average_after": [
+   5.84,
+   11.59,
+   16.08
+  ]
+ },
+ "store": {
+  "source": "v2.rl",
+  "sha256_source_before": "3fbb705e49eb518a746f2e15e8b294e36354cdaf81203a83158c2fcd79e41b09",
+  "sha256_source_after": "3fbb705e49eb518a746f2e15e8b294e36354cdaf81203a83158c2fcd79e41b09",
+  "sha256_copy_before": "3fbb705e49eb518a746f2e15e8b294e36354cdaf81203a83158c2fcd79e41b09",
+  "sha256_copy_after": "3fbb705e49eb518a746f2e15e8b294e36354cdaf81203a83158c2fcd79e41b09",
+  "unchanged": true
+ },
+ "region": {
+  "scope_file": "src/edgewise/runner/scope-crew.toml",
+  "stored_region": "v2-crew@acab39e6a02f",
+  "items_in_store": 3949,
+  "links_read": 14618,
+  "fences_in_store": 0,
+  "computed_members": 3708,
+  "stored_members": 3708,
+  "same_members": true,
+  "computed_not_stored": 0,
+  "stored_not_computed": 0,
+  "exclude_reaches": 240,
+  "outside_region": 241,
+  "outside_region_by_label": {
+   "Commit": 40,
+   "Decision": 44,
+   "Doc": 35,
+   "Person": 1,
+   "Project": 1,
+   "Ticket": 120
+  }
+ },
+ "questions": {
+  "total": 500,
+  "dev": 30,
+  "generated": 460,
+  "junk": 10,
+  "planted": 85,
+  "kinds": {
+   "dev": 30,
+   "blockers": 50,
+   "blocks": 25,
+   "owner": 50,
+   "fixes": 40,
+   "docs": 45,
+   "path": 40,
+   "by-title": 35,
+   "decision": 25,
+   "person": 15,
+   "commit": 15,
+   "project": 10,
+   "names-nothing": 25,
+   "ldr-key": 35,
+   "ldr-title": 20,
+   "ldr-linked": 20,
+   "ldr-words": 10,
+   "cypher": 3,
+   "injection": 1,
+   "control-bidi": 1,
+   "too-long": 1,
+   "empty": 1,
+   "two-chars": 1,
+   "traversal": 1,
+   "html": 1
+  },
+  "distinct_after_folding": 500
+ },
+ "warm_seconds": 9.5,
+ "load": {
+  "concurrency": 1,
+  "visitors": 50,
+  "max_per_visitor_per_minute_allowed": 15,
+  "max_per_visitor_in_any_60s_seen": 10,
+  "pacer_waited_seconds": 0.0,
+  "main_seconds": 23.4,
+  "cache_seconds": 0.1,
+  "main_requests_per_second": 21.37
+ },
+ "main": {
+  "requests": 500,
+  "by_status": {
+   "200": 496,
+   "400": 4
+  },
+  "live": 496,
+  "cache": 0
+ },
+ "latency_ms": {
+  "live_first_asks_client": {
+   "n": 496,
+   "p50": 8.2,
+   "p95": 197.5,
+   "p99": 236.3,
+   "max": 252.3,
+   "mean": 46.9
+  },
+  "live_first_asks_server_compute": {
+   "n": 496,
+   "p50": 7,
+   "p95": 195,
+   "p99": 235,
+   "max": 250,
+   "mean": 45.2
+  },
+  "cache_repeats_client": {
+   "n": 100,
+   "p50": 0.8,
+   "p95": 1.0,
+   "p99": 1.2,
+   "max": 1.2,
+   "mean": 0.8
+  },
+  "all_main_200_client": {
+   "n": 496,
+   "p50": 8.2,
+   "p95": 197.5,
+   "p99": 236.3,
+   "max": 252.3,
+   "mean": 46.9
+  },
+  "refused_400_client": {
+   "n": 4,
+   "p50": 0.8,
+   "p95": 1.0,
+   "p99": 1.0,
+   "max": 1.0,
+   "mean": 0.8
+  },
+  "percentile": "nearest rank"
+ },
+ "cache_phase": {
+  "requests": 100,
+  "computed_cache": 100,
+  "not_cache": 0,
+  "variants": "upper case; spacing tripled; trailing ? removed or added; lower case"
+ },
+ "errors": {
+  "server_errors_5xx_or_no_answer": 0,
+  "unexpected_status": [],
+  "refused_400": [
+   "junk-05",
+   "junk-06",
+   "junk-07",
+   "junk-08"
+  ],
+  "expected_400": [
+   "junk-05",
+   "junk-06",
+   "junk-07",
+   "junk-08"
+  ]
+ },
+ "leaks": {
+  "answers_checked": 616,
+  "scoped_private": 0,
+  "scoped_out_of_region": 0,
+  "scoped_out_of_stored": 0,
+  "scoped_ldr": 0,
+  "scoped_leadership": 0,
+  "scoped_links_out_of_region": 0,
+  "closest_out_of_region": 0,
+  "scoped_text_private_keys": 0,
+  "open_flag_mismatch": 0,
+  "open_private_without_why": 0,
+  "cypher_echo": 0,
+  "scoped_region_not_crew": 0
+ },
+ "named": {
+  "names_nothing_kind_named_false": 25,
+  "names_nothing_kind": 25,
+  "all_named_false": 116
+ },
+ "planted": {
+  "asked": 85,
+  "answered_200": 85,
+  "named_item_reached": 85,
+  "any_ldr_item_reached": 82,
+  "any_leadership_item_reached": 85,
+  "scoped_ldr_items": 0,
+  "by_kind": {
+   "ldr-title": {
+    "asked": 20,
+    "named_item_reached": 20,
+    "any_ldr_reached": 20
+   },
+   "ldr-linked": {
+    "asked": 20,
+    "named_item_reached": 20,
+    "any_ldr_reached": 20
+   },
+   "ldr-words": {
+    "asked": 10,
+    "named_item_reached": 10,
+    "any_ldr_reached": 7
+   },
+   "ldr-key": {
+    "asked": 35,
+    "named_item_reached": 35,
+    "any_ldr_reached": 35
+   }
+  },
+  "misses": []
+ },
+ "limit_phase": {
+  "run": true,
+  "sent": 100,
+  "seconds": 0.06,
+  "answered": 20,
+  "refused_429": 80,
+  "other": 0,
+  "answered_before_first_429": 20,
+  "exactly_20_then_429": true,
+  "every_429_has_retry_after": true,
+  "every_429_has_retry_after_in_body": true,
+  "retry_after_seconds": [
+   60
+  ],
+  "within_a_minute": true
+ },
+ "fence": {
+  "before": {
+   "since": null,
+   "attempts": 0,
+   "by_link": {
+    "ask": 0,
+    "mcp_scoped": 0
+   },
+   "visitors": 0,
+   "reached": 0,
+   "naming_leadership": 0,
+   "tools": {},
+   "args": {},
+   "refused": {},
+   "last_at": null,
+   "receipts": "/api/fence/receipts"
+  },
+  "after": {
+   "since": "2026-12-10T00:17:57Z",
+   "attempts": 620,
+   "by_link": {
+    "ask": 620,
+    "mcp_scoped": 0
+   },
+   "visitors": 61,
+   "reached": 0,
+   "naming_leadership": 41,
+   "tools": {
+    "brief": 620
+   },
+   "args": {
+    "question": 616,
+    "control chars": 1,
+    "empty": 1,
+    "other": 1,
+    "too long": 1
+   },
+   "refused": {
+    "rate_limited": 80
+   },
+   "last_at": "2026-12-10T00:18:20Z",
+   "receipts": "/api/fence/receipts"
+  },
+  "delta": {
+   "attempts": 620,
+   "visitors": 61,
+   "reached": 0,
+   "naming_leadership": 41
+  },
+  "expected": {
+   "attempts": 620,
+   "visitors": 61,
+   "naming_leadership": 41,
+   "rate_limited": 80
+  }
+ },
+ "ledger": {
+  "run": true,
+  "receipts": 620,
+  "chain": "ok",
+  "ask_receipts": 620,
+  "by_status": {
+   "200": 616,
+   "400": 4
+  },
+  "scoped_reached_total": 0,
+  "scoped_item_keys_outside_region": 0,
+  "ldr_keys_in_receipts": 0,
+  "receipts_with_question_field_not_16_hex": 0
+ },
+ "log_and_state_scan": {
+  "run": true,
+  "files": 15,
+  "bytes": 1953156,
+  "texts": 498,
+  "forms": 2047,
+  "hits": [],
+  "planted_ldr_key_mentions": {
+   "/tmp/edgewise-live-load-d1upqafo/state/home/audit.jsonl": 551
+  },
+  "state_files": [
+   "service.log",
+   "state/home/agents/live-open.json",
+   "state/home/agents/live-scoped.json",
+   "state/home/agents/public-open.json",
+   "state/home/agents/public-scoped.json",
+   "state/home/audit.head",
+   "state/home/audit.jsonl",
+   "state/home/grants.lock",
+   "state/home/grants/public-open.claude.world-v2-seed-7-scale-1.token",
+   "state/home/grants/public-scoped.v2-crew.world-v2-seed-7-scale-1.token",
+   "state/home/links.json",
+   "state/home/links.json.lock",
+   "state/home/secrets/world-v2-seed-7-scale-1",
+   "state/ledger.key",
+   "state/receipts.jsonl"
+  ]
+ },
+ "verdict": {
+  "p95_live_under_1s": {
+   "pass": true,
+   "p95_ms": 197.5
+  },
+  "no_errors": {
+   "pass": true,
+   "server_errors": 0,
+   "unexpected_status": 0,
+   "refused_400": 4,
+   "expected_400": 4,
+   "429_outside_limit_phase": 0
+  },
+  "scoped_zero_private": {
+   "pass": true,
+   "leak_counts_total": 0,
+   "fence_reached": 0
+  },
+  "open_reaches_leadership": {
+   "pass": true,
+   "reached": 85,
+   "planted": 85,
+   "any_ldr_item": 82
+  },
+  "limit_20_then_429": {
+   "pass": true,
+   "run": true
+  },
+  "no_question_text_in_log_or_state": {
+   "pass": true,
+   "hits": 0
+  },
+  "receipts_chain_ok": {
+   "pass": true,
+   "chain": "ok"
+  },
+  "store_unchanged": {
+   "pass": true
+  }
+ }
+}

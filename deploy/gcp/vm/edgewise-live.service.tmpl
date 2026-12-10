@@ -1,0 +1,84 @@
+# The live service: the Ask box's briefs (/api/brief), the fence counts and receipts (/api/fence), and the
+# public MCP links (/mcp/scoped, /mcp/open), computed by Relate on world v2 for each request. No model, no
+# key, no network: it reads the demo store read-only (the relay holds the same file open read-only too) and
+# the embedding model from the offline cache. Behind Caddy at /api/brief*, /api/fence*, /api/live/* and
+# /mcp/* (vm/live.caddy). It writes only its state folder: a keyed-hash secret, the hash-chained receipts
+# file and its grants. No question text is ever written there or logged.
+# Rendered by vm/provision.sh (the @NAME@ markers are filled in); do not edit the installed copy by hand.
+[Unit]
+Description=Edgewise live service (briefs, fence counts and the public MCP links)
+After=network-online.target
+Wants=network-online.target
+# A crash loop stops after 10 tries in 5 minutes instead of burning the CPU; the health timer then
+# starts it again (vm/edgewise-healthcheck).
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+[Service]
+Type=simple
+# The public service's user and group: the demo store and the model cache are readable by the edgewise
+# group, and nothing here holds a secret another service must not read.
+User=edgewise
+Group=edgewise
+WorkingDirectory=/var/lib/edgewise-live
+Environment=PYTHONPATH=/opt/edgewise/current/app/src
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+# The embedding model is cached on disk by the release step; the service itself never goes to the network.
+Environment=EDGEWISE_MODEL_CACHE=/var/lib/edgewise/models
+Environment=HF_HUB_OFFLINE=1
+# One loopback port. Caddy is the only thing that talks to it.
+#   --store                the live demo store, opened read-only (a release switches the link and restarts this)
+#   --state                its own folder: the keyed-hash secret, the receipts, the grants
+#   --public-host          the one name it answers to; any other Host gets 421
+#   --trusted-proxies 1    Caddy appends the visitor's address to X-Forwarded-For; the limits count per address
+#   --brief-per-minute 20  questions a minute from one address (cached answers count too); more get 429
+#   --mcp-per-minute 60    MCP requests a minute from one address; more get 429
+#   --origin               pages allowed besides the ones the service knows already (LIVE_ORIGINS)
+ExecStart=/opt/edgewise/current/venv/bin/python -m edgewise.runner live \
+  --store /var/lib/edgewise/stores/demo.rl \
+  --state /var/lib/edgewise-live \
+  --host 127.0.0.1 --port @LIVE_PORT@ \
+  --public-host @DOMAIN@ \
+  --trusted-proxies 1 \
+  --brief-per-minute 20 --mcp-per-minute 60@LIVE_ORIGIN_ARGS@
+Restart=always
+RestartSec=3
+# Loading the store and the embedding model takes seconds; it answers health ("ready": false) meanwhile.
+TimeoutStartSec=180
+TimeoutStopSec=15
+# /var/lib/edgewise-live: created by systemd for this user, mode 0700, kept across restarts and releases.
+StateDirectory=edgewise-live
+StateDirectoryMode=0700
+
+# Memory: slowed at MemoryHigh, killed and restarted at MemoryMax, so a leak can never take the machine,
+# Caddy, SSH or the other two services with it (README, "The memory budget").
+MemoryHigh=@LIVE_MEMORY_HIGH@
+MemoryMax=@LIVE_MEMORY_MAX@
+TasksMax=256
+LimitNOFILE=8192
+
+# Sandbox, as the public service's: read-only system, no home, private /tmp, no new privileges, no
+# devices, IP sockets only. The only writable path is its state folder.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

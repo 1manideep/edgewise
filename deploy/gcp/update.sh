@@ -155,6 +155,19 @@ if [[ "$CHECK_PUBLIC" == 1 ]]; then
   else
     warn "https://$DOMAIN did not answer yet. If the DNS record or the certificate is still settling this passes in a minute or two; on the VM:  ./ops.sh logs caddy"
   fi
+  if [[ "$LIVE" == on ]]; then
+    live_code="$(curl -s -m 15 -o "$work/live-health.json" -w '%{http_code}' "https://$DOMAIN/api/live/health" 2>/dev/null || true)"
+    live_body="$(cat "$work/live-health.json" 2>/dev/null || true)"
+    if [[ "$live_code" == 200 && "$live_body" =~ \"ready\":\ *true ]]; then
+      ok "the live service is ready: https://$DOMAIN/api/brief, /api/fence and /mcp/*"
+    elif [[ "$live_code" == 200 ]]; then
+      warn "the live service answers but is still loading its store; ./ops.sh status in a minute"
+    elif [[ "$live_code" == 404 ]]; then
+      warn "the live service's route is not on yet (/mcp/* is still on the relay): run ./provision.sh"
+    else
+      warn "the live service did not answer at https://$DOMAIN/api/live/health ($live_code); ./ops.sh logs live"
+    fi
+  fi
   info "Claude Code:  claude mcp add --transport http edgewise-scoped https://$DOMAIN/mcp/scoped"
   info "              claude mcp add --transport http edgewise-open https://$DOMAIN/mcp/open"
   if [[ "$RUNNER" == on ]]; then

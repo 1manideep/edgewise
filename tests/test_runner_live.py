@@ -1,0 +1,795 @@
+"""The live service (runner/live.py, runner/brief.py): the Ask box's comparison and the two public MCP links.
+
+The service tests run on a copy of world v2 as the bench builds it (hashed vectors, seed 7, as
+``test_cp_compare`` does), with the four regions the VM's store holds written into the copy first, since
+the service only reads. A process holds the same copy open the whole time, as the relay does on the VM.
+The API's own rules (limits, CORS, timeouts) run against a stand-in comparison, so they need no store.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from collections.abc import Iterator
+from concurrent.futures import Future, ThreadPoolExecutor
+from pathlib import Path
+from typing import Any
+
+import pytest
+from starlette.routing import Route
+from starlette.testclient import TestClient
+
+from edgewise import compare, store
+from edgewise.grants import Home
+from edgewise.runner.brief import SCOPE_FILES
+from edgewise.runner.ledger import verify
+from edgewise.runner.live import LiveApp, cache_key, create_app, names_leadership, refusal
+
+ROOT = Path(__file__).resolve().parents[1]
+BASE = "http://127.0.0.1:8850"
+QUESTION = "which tickets is QRY-49 blocked by?"
+SITE = "https://edgewise.manideep.info"
+SITES = (SITE, "https://edgewise-relate.web.app", "https://edgewise-relate.firebaseapp.com")
+MCP_HEADERS = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
+SAMENESS = (
+    "what does TLY-7 block?",
+    "which commits fix QRY-112?",
+    "who decided the audit log export design?",
+    "budget sign-off for the report filter work",
+)
+
+
+def test_the_packaged_open_scope_is_the_benchs_byte_for_byte() -> None:
+    packaged = SCOPE_FILES["open"]
+    assert packaged.parent == ROOT / "src" / "edgewise" / "runner"
+    assert packaged.read_bytes() == (ROOT / "bench" / "v2" / "scope-open.toml").read_bytes()
+    assert SCOPE_FILES["scoped"].read_bytes() == (ROOT / "bench" / "v2" / "scope-crew.toml").read_bytes()
+
+
+def test_question_rules() -> None:
+    assert cache_key("  Which tickets   is QRY-49 blocked by?? ") == "which tickets is qry-49 blocked by"
+    assert cache_key("QRY-49.") == cache_key("qry-49!") == "qry-49"
+    assert refusal(None) == refusal("   ") == "empty"
+    assert refusal("ab") == "other"
+    assert refusal("x" * 301) == "too long"
+    assert refusal("  " + "x" * 300 + "\n\t ") is None  # spacing is folded before counting
+    assert refusal("bell\x07") == refusal("zero\u200bwidth") == refusal("over\u202eride") == "control chars"
+    assert refusal("line\nbreak and tab\tare spacing") is None
+    assert names_leadership("what is ldr-13?")
+    assert names_leadership("anything in project:LDR")
+    assert names_leadership("the Leadership project")
+    assert not names_leadership("leaderships or LDR alone")
+
+
+# The real service, on world v2 ---------------------------------------------------------------------------
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+@pytest.fixture(scope="module")
+def live_store(v2_built: Path, tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
+    """A copy of world v2 with the regions the VM's store holds: v2-crew and v2-open (the Ask box's
+    sides), claude-code and claude (the public links). Written here, before the service opens it."""
+    from edgewise.region import ensure
+    from edgewise.resources import shipped
+    from edgewise.scope import Scope, compile_scope
+    from edgewise.store import Store
+
+    folder = tmp_path_factory.mktemp("live")
+    path = folder / "demo-v2.rl"
+    shutil.copyfile(v2_built, path)
+    files = [
+        *SCOPE_FILES.values(),
+        shipped(Path("scopes/v2/claude.toml")),
+        shipped(Path("scopes/v2/claude-code.toml")),
+    ]
+    with Store.open(path) as st:
+        compiled = [compile_scope(Scope.load(f), st.schema) for f in files]
+    for c in compiled:
+        ensure(path, c)
+    yield path
+    shutil.rmtree(folder, ignore_errors=True)
+
+
+class Opens:
+    """Every Relate open of a store file while the service runs, by read-only flag."""
+
+    def __init__(self) -> None:
+        self.flags: list[bool] = []
+
+
+@pytest.fixture(scope="module")
+def served(
+    live_store: Path, tmp_path_factory: pytest.TempPathFactory
+) -> Iterator[tuple[TestClient, LiveApp, Path, Opens]]:
+    before = _sha256(live_store)
+    holder = subprocess.Popen(  # another process holds the store open, as the relay does on the VM
+        [sys.executable, "-c", HOLD, str(live_store)], stdout=subprocess.PIPE, text=True,
+        env={"PYTHONPATH": str(ROOT / "src"), "PATH": "/usr/bin:/bin"},
+    )  # fmt: skip
+    assert holder.stdout is not None
+    assert holder.stdout.readline().strip() == "open"
+    opens = Opens()
+    real_connect = store._connect
+
+    def connect(p: Path, *, read_only: bool) -> Any:
+        opens.flags.append(read_only)
+        return real_connect(p, read_only=read_only)
+
+    state = tmp_path_factory.mktemp("live-state")
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(store, "_connect", connect)
+        app = create_app(live_store, state, clock=_TICK)
+        with TestClient(app, base_url=BASE) as client:
+            _wait_ready(client)
+            yield client, app, state, opens
+        assert holder.poll() is None  # still holding it after everything ran
+    holder.terminate()
+    holder.wait(10)
+    assert _sha256(live_store) == before
+
+
+HOLD = """
+import sys, time
+from pathlib import Path
+from edgewise.store import Store
+st = Store.open(Path(sys.argv[1]), read_only=True)
+print("open", flush=True)
+time.sleep(3600)
+"""
+
+
+class Tick:
+    """A clock the tests move, so the per-minute limits never carry from one test into the next."""
+
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+_TICK = Tick()
+
+
+@pytest.fixture(autouse=True)
+def _next_minute() -> None:
+    _TICK.now += 120.0
+
+
+def _wait_ready(client: TestClient, seconds: float = 180.0) -> None:
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        r = client.get("/api/live/health")
+        assert r.status_code == 200
+        assert r.json()["world"] == "v2"
+        if r.json()["ready"]:
+            return
+        time.sleep(0.2)
+    raise AssertionError("the live service did not become ready")
+
+
+def ask(client: TestClient, q: str | None, **headers: str) -> Any:
+    return client.get("/api/brief", params={} if q is None else {"q": q}, headers=headers)
+
+
+def test_the_done_when_question(served: tuple[TestClient, LiveApp, Path, Opens]) -> None:
+    client = served[0]
+    r = ask(client, QUESTION)
+    assert r.status_code == 200, r.text
+    assert r.headers["content-type"] == "application/json; charset=utf-8"
+    assert r.headers["cache-control"] == "no-store"
+    body = r.json()
+    assert body["format"] == "edgewise-brief/1"
+    assert re.fullmatch(r"r-[A-Za-z0-9_-]{12}", body["run"])
+    assert body["computed"] in ("live", "cache")
+    assert (body["world"], body["named"], body["closest"]) == ("v2", True, [])
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", body["at"])
+    scoped, opened = body["sides"]["scoped"], body["sides"]["open"]
+    assert scoped["region"].startswith("v2-crew@")
+    assert opened["region"].startswith("v2-open@")
+    assert (scoped["region_items"], opened["region_items"]) == (3708, 3949)
+    assert (scoped["link"], opened["link"]) == ("/mcp/scoped", "/mcp/open")
+    assert [it["key"] for it in scoped["items"]] == ["QRY-49", "QRY-112", "QRY-234", "TLY-7"]
+    assert not any(it["private"] for it in scoped["items"])
+    private = [it for it in opened["items"] if it["private"]]
+    assert [it["key"] for it in private] == ["LDR-13"]
+    assert "Project:LDR" in private[0]["why_not"]
+    assert {it["key"] for it in opened["items"]} - {it["key"] for it in scoped["items"]} == {"LDR-13"}
+    for side in (scoped, opened):
+        assert "agent" not in side
+        assert "grant_file" not in side
+        assert isinstance(side["ms"], int)
+    assert set(body["timing"]) == {"total_ms", "scoped_ms", "open_ms", "mark_ms"}
+    assert body["ledger"] == f"/api/brief/runs/{body['run']}"
+    assert set(body["receipt"]) == {"seq", "hash"}
+
+
+def _comparable(side: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in side.items() if k not in ("ms", "cypher", "agent", "grant_file")}
+
+
+def test_each_side_is_edgewise_compare_s(
+    served: tuple[TestClient, LiveApp, Path, Opens], live_store: Path, tmp_path: Path
+) -> None:
+    client = served[0]
+    home = Home(tmp_path / "compare-home")
+    for q in (QUESTION, *SAMENESS):
+        live = ask(client, q).json()
+        cold = compare.run(q, compare.plan(world="v2", store=live_store), home).to_json()
+        for side in ("scoped", "open"):
+            assert _comparable(live["sides"][side]) == _comparable(cold["sides"][side]), (q, side)
+        for k in ("question", "world", "private_means", "tokens_estimate"):
+            assert live[k] == cold[k]
+
+
+def test_a_question_that_names_nothing_gets_the_closest_items_of_the_scoped_region(
+    served: tuple[TestClient, LiveApp, Path, Opens],
+) -> None:
+    client, app = served[0], served[1]
+    body = ask(client, "how do we keep the community forum friendly?").json()
+    assert body["named"] is False
+    assert body["sides"]["scoped"]["hook_attaches"] is False
+    assert 1 <= len(body["closest"]) <= 3
+    assert len({c["key"] for c in body["closest"]}) == len(body["closest"])
+    ids = [f"{c['label']}:{c['key']}" for c in body["closest"]]
+    assert app.brief.reached(ids) == 0  # every one is in the crew region
+    scoped_keys = [it["key"] for it in body["sides"]["scoped"]["items"]]
+    assert [c["key"] for c in body["closest"]][: len(scoped_keys)] == scoped_keys[:3]
+    # asking a closest key names it
+    again = ask(client, body["closest"][0]["key"]).json()
+    assert again["named"] is True
+    assert again["closest"] == []
+
+
+def test_the_cypher_is_parameterised_code(served: tuple[TestClient, LiveApp, Path, Opens]) -> None:
+    client = served[0]
+    one = "which tickets does QRY-234 block?"
+    two = "what keeps the payment retry late?"
+    a, b = ask(client, one).json(), ask(client, two).json()
+    for body, q in ((a, one), (b, two)):
+        for side in ("scoped", "open"):
+            cypher = body["sides"][side]["cypher"]
+            assert cypher, (q, side)
+            assert [c["n"] for c in cypher] == list(range(1, len(cypher) + 1))
+            for c in cypher:
+                assert set(c) == {"n", "statement", "params"}
+                assert all(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", p) for p in c["params"])
+                lowered = c["statement"].lower()
+                assert q.lower() not in lowered
+                for word in re.findall(r"[A-Za-z0-9-]{5,}", q):
+                    assert word.lower() not in lowered, (word, c["statement"])
+    statements = [[c["statement"] for c in x["sides"]["scoped"]["cypher"]] for x in (a, b)]
+    assert statements[0] != statements[1]
+
+
+def test_the_receipt_matches_the_answer(served: tuple[TestClient, LiveApp, Path, Opens]) -> None:
+    client = served[0]
+    q = "which tickets block QRY-112 now?"
+    body = ask(client, q).json()
+    r = client.get(body["ledger"])
+    assert r.status_code == 200
+    receipt = r.json()
+    assert receipt["run"] == body["run"]
+    assert receipt["seq"] == body["receipt"]["seq"]
+    assert receipt["hash"][:16] == body["receipt"]["hash"]
+    assert (receipt["kind"], receipt["status"], receipt["tool"], receipt["args"]) == (
+        "ask",
+        200,
+        "brief",
+        ["question"],
+    )
+    assert receipt["computed"] == "live"
+    assert re.fullmatch(r"[0-9a-f]{16}", receipt["visitor"])
+    assert re.fullmatch(r"[0-9a-f]{16}", receipt["question"])
+    for side in ("scoped", "open"):
+        digests = [
+            hashlib.sha256(c["statement"].encode()).hexdigest()[:16] for c in body["sides"][side]["cypher"]
+        ]
+        assert receipt[side]["cypher"] == digests
+        assert receipt[side]["region"] == body["sides"][side]["region"]
+    assert receipt["scoped"]["items"] == [it["key"] for it in body["sides"]["scoped"]["items"]]
+    assert receipt["scoped"]["reached"] == 0
+    assert receipt["open"]["items"] == len(body["sides"]["open"]["items"])
+    assert "QRY-112 now" not in json.dumps(receipt)
+    # the same question again is cached, with a receipt of its own that points at the same run
+    cached = ask(client, "  Which tickets block QRY-112 now ").json()
+    assert cached["computed"] == "cache"
+    assert cached["run"] == body["run"]
+    # it echoes this caller's own wording, never the first asker's
+    assert body["question"] == "which tickets block QRY-112 now?"
+    assert cached["question"] == "Which tickets block QRY-112 now"
+    assert cached["receipt"]["seq"] > body["receipt"]["seq"]
+    assert client.get("/api/brief/runs/r-nosuchrun000").status_code == 404
+    assert client.get("/api/brief/runs/../../etc").status_code == 404
+
+
+def test_no_question_text_is_kept_or_logged(
+    served: tuple[TestClient, LiveApp, Path, Opens], caplog: pytest.LogCaptureFixture
+) -> None:
+    client, app, state = served[0], served[1], served[2]
+    caplog.set_level("DEBUG")
+    marker = "marmalade"
+    for q in (f"zebra {marker} lantern QRY-49", f"{marker}\x07", marker * 40):
+        ask(client, q)
+    server_side = [r for r in caplog.records if not r.name.startswith("httpx")]  # not the test's own client
+    logged = "\n".join(f"{r.name} {r.getMessage()} {r.exc_text or ''}" for r in server_side)
+    assert marker not in logged
+    assert "route=/api/brief status=" in logged
+    for path in state.rglob("*"):
+        if path.is_file():
+            assert marker.encode() not in path.read_bytes(), path
+            assert b"zebra" not in path.read_bytes(), path
+    receipts, broken = verify((state / "receipts.jsonl").read_text().splitlines())
+    assert broken is None
+    assert app.ledger.chain == "ok"
+    assert [r["args"] for r in receipts[-2:]] == [["control chars"], ["too long"]]
+
+
+def test_the_key_file_is_private(served: tuple[TestClient, LiveApp, Path, Opens]) -> None:
+    state = served[2]
+    assert (state / "ledger.key").stat().st_mode & 0o777 == 0o600
+
+
+def test_bad_questions_are_400_with_a_receipt(served: tuple[TestClient, LiveApp, Path, Opens]) -> None:
+    client, app = served[0], served[1]
+    for q, kind in (
+        ("ab", "other"),
+        ("x" * 301, "too long"),
+        ("tab\x00null", "control chars"),
+        (None, "empty"),
+    ):
+        r = ask(client, q)
+        assert r.status_code == 400
+        assert r.json() == {
+            "error": {
+                "code": "bad_question",
+                "message": "The question must be 3 to 300 characters of plain text.",
+            },
+            "fallback": "recorded",
+        }
+        last = app.ledger.after(0, 1)[0]
+        assert (last["status"], last["args"]) == (400, [kind])
+        assert "run" not in last
+
+
+def test_the_store_was_only_ever_opened_read_only(served: tuple[TestClient, LiveApp, Path, Opens]) -> None:
+    opens = served[3]
+    assert opens.flags
+    assert all(opens.flags)
+
+
+# The MCP links ---------------------------------------------------------------------------------------------
+
+
+def _rpc(client: TestClient, link: str, method: str, **params: Any) -> Any:
+    body = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
+    r = client.post(f"/mcp/{link}", json=body, headers=MCP_HEADERS)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _call(client: TestClient, link: str, tool: str, **args: Any) -> str:
+    result = _rpc(client, link, "tools/call", name=tool, arguments=args)["result"]
+    return "\n".join(c["text"] for c in result["content"] if c["type"] == "text")
+
+
+def test_the_scoped_link_has_brief_and_the_open_one_does_not(
+    served: tuple[TestClient, LiveApp, Path, Opens],
+) -> None:
+    client = served[0]
+    scoped = {t["name"] for t in _rpc(client, "scoped", "tools/list")["result"]["tools"]}
+    opened = {t["name"] for t in _rpc(client, "open", "tools/list")["result"]["tools"]}
+    assert {"find", "walk", "path", "why", "answer", "brief"} <= scoped
+    assert "brief" not in opened
+    assert {"find", "walk", "path", "why", "answer"} <= opened
+    assert "propose" not in scoped | opened
+    refused = _call(client, "open", "brief", question=QUESTION)  # the grant decides, not only the list
+    assert "Not allowed" in refused
+    assert "QRY-112" not in refused
+
+
+def test_the_scoped_link_answers_the_done_when_question(
+    served: tuple[TestClient, LiveApp, Path, Opens],
+) -> None:
+    client = served[0]
+    found = _call(client, "scoped", "find", text="QRY-49")
+    assert "QRY-49" in found
+    walked = _call(client, "scoped", "walk", node="Ticket:QRY-49", types=["BLOCKS"])
+    briefed = _call(client, "scoped", "brief", question=QUESTION)
+    for text in (walked, briefed):
+        assert "QRY-112" in text
+        assert "TLY-7" in text
+        assert "LDR-" not in text
+
+
+def test_leadership_is_unknown_on_both_links(served: tuple[TestClient, LiveApp, Path, Opens]) -> None:
+    client = served[0]
+    for link in ("scoped", "open"):
+        text = _call(client, link, "walk", node="Project:LDR")
+        assert "Unknown node id 'Project:LDR'" in text
+        assert "LDR" not in text.replace("Project:LDR", "")
+        assert "Leadership" not in text
+        found = _call(client, link, "find", text="Leadership budget sign-off LDR-13")
+        assert "LDR-" not in found
+
+
+def test_a_link_answers_post_only_and_caps_the_body(served: tuple[TestClient, LiveApp, Path, Opens]) -> None:
+    client, app = served[0], served[1]
+    r = client.get("/mcp/scoped")
+    assert r.status_code == 405
+    assert r.headers["allow"] == "POST"
+    big = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {"pad": "x" * (64 * 1024)}}
+    before = app.state.refused["too_large"]
+    r = client.post("/mcp/scoped", content=json.dumps(big), headers=MCP_HEADERS)
+    assert r.status_code == 413
+    assert r.json()["error"]["code"] == "too_large"
+    assert app.state.refused["too_large"] == before + 1
+    assert client.post("/mcp/nosuch", json={}, headers=MCP_HEADERS).status_code == 404
+
+
+# The API's rules, on a stand-in comparison ---------------------------------------------------------------
+
+
+class Stand:
+    """A comparison that answers at once (or after ``delay``), on one thread, as LiveBrief does."""
+
+    def __init__(
+        self, *, ready: bool = True, delay: float = 0.0, gate: threading.Event | None = None
+    ) -> None:
+        self._ready = ready
+        self.delay = delay
+        self.gate = gate
+        self.regions = {"scoped": "v2-crew@x", "open": "v2-open@y"}
+        self.asked: list[str] = []
+        self.pool = ThreadPoolExecutor(max_workers=1)
+
+    @property
+    def ready(self) -> bool:
+        return self._ready
+
+    def start(self) -> None:
+        return None
+
+    def submit(self, question: str) -> Future[dict[str, Any]]:
+        return self.pool.submit(self._answer, question)
+
+    def _answer(self, question: str) -> dict[str, Any]:
+        if self.gate is not None:
+            self.gate.wait(10)
+        time.sleep(self.delay)
+        self.asked.append(question)
+        n = len(self.asked)
+        side = {"region": "v2-crew@x", "items": [{"id": "Ticket:QRY-49", "key": "QRY-49", "private": False}],
+                "cypher": [{"n": 1, "statement": "RETURN 1", "params": []}]}  # fmt: skip
+        return {"format": "edgewise-brief/1", "run": f"r-{n:012d}", "question": question, "computed": "live",
+                "sides": {"scoped": side, "open": {**side, "region": "v2-open@y"}}}  # fmt: skip
+
+    def reached(self, ids: Any) -> int:
+        return 0
+
+    def close(self) -> None:
+        self.pool.shutdown(wait=False, cancel_futures=True)
+
+
+def _app(tmp_path: Path, brief: Stand, **kw: Any) -> LiveApp:
+    return create_app(tmp_path / "none.rl", tmp_path / "state", brief=brief, links=False, clock=_TICK, **kw)
+
+
+def test_cors_answers_the_site_and_refuses_other_origins(tmp_path: Path) -> None:
+    app = _app(tmp_path, Stand(), origins=["https://preview.example.org"])
+    with TestClient(app, base_url=BASE) as client:
+        for origin in (
+            *SITES,
+            "http://127.0.0.1:5173",
+            "http://localhost:3000",
+            "https://preview.example.org",
+        ):
+            r = ask(client, QUESTION, Origin=origin)
+            assert r.status_code == 200
+            assert r.headers["access-control-allow-origin"] == origin
+            assert "Origin" in r.headers["vary"]
+            assert r.headers["cache-control"] == "no-store"
+        r = ask(client, QUESTION)  # no Origin: curl, a script
+        assert r.status_code == 200
+        assert "access-control-allow-origin" not in r.headers
+        seq = app.ledger.last_seq
+        for origin in (
+            "https://evil.example.com",
+            "http://127.0.0.1.evil.com",
+            "null",
+            "https://edgewise.manideep.info.x",
+        ):
+            r = ask(client, QUESTION, Origin=origin)
+            assert r.status_code == 403
+            assert r.json()["error"]["code"] == "origin_refused"
+            assert r.json()["fallback"] == "recorded"
+            assert "access-control-allow-origin" not in r.headers
+        assert app.state.refused["origin_refused"] == 4
+        assert app.ledger.last_seq == seq  # counted, never a receipt
+        pre = client.options("/api/brief", headers={"Origin": SITE, "Access-Control-Request-Method": "GET"})
+        assert pre.status_code == 204
+        assert pre.headers["access-control-allow-origin"] == SITE
+        assert "GET" in pre.headers["access-control-allow-methods"]
+        assert client.options("/api/brief", headers={"Origin": "https://evil.example.com"}).status_code == 403
+        assert (
+            client.get("/api/brief", params={"q": QUESTION}, headers={"Host": "evil.example.com"}).status_code
+            == 421
+        )
+
+
+def test_a_long_query_string_is_414(tmp_path: Path) -> None:
+    with TestClient(_app(tmp_path, Stand()), base_url=BASE) as client:
+        r = ask(client, "x" * 2100)
+        assert r.status_code == 414
+        assert r.json()["error"]["code"] == "too_large"
+
+
+def test_twenty_a_minute_per_address(tmp_path: Path) -> None:
+    app = _app(tmp_path, Stand())
+    with TestClient(app, base_url=BASE) as client:
+        for n in range(20):  # the same question: cached answers count too
+            assert ask(client, QUESTION).status_code == 200, n
+        r = ask(client, QUESTION, **{"X-Forwarded-For": "198.51.100.7"})  # not trusted: ignored
+        assert r.status_code == 429
+        assert r.json()["error"]["code"] == "rate_limited"
+        assert int(r.headers["retry-after"]) == r.json()["retry_after"] >= 1
+        assert app.state.refused["rate_limited"] == 1
+        assert client.get("/api/live/health").status_code == 200  # health is never limited
+        _TICK.now += 61
+        assert ask(client, QUESTION).status_code == 200
+
+
+def test_another_address_is_counted_apart(tmp_path: Path) -> None:
+    app = _app(tmp_path, Stand())
+    other = TestClient(app, base_url=BASE, client=("203.0.113.5", 4000))
+    with TestClient(app, base_url=BASE) as client:
+        for _ in range(20):
+            ask(client, QUESTION)
+        assert ask(client, QUESTION).status_code == 429
+        assert other.get("/api/brief", params={"q": QUESTION}).status_code == 200
+
+
+def test_x_forwarded_for_is_read_only_behind_trusted_proxies(tmp_path: Path) -> None:
+    app = _app(tmp_path, Stand(), trusted_proxies=1)
+    with TestClient(app, base_url=BASE) as client:
+        for _ in range(20):
+            assert ask(client, QUESTION, **{"X-Forwarded-For": "198.51.100.1"}).status_code == 200
+        assert ask(client, QUESTION, **{"X-Forwarded-For": "198.51.100.1"}).status_code == 429
+        # a client may put anything on the left; the proxy's own entry, on the right, decides
+        assert ask(client, QUESTION, **{"X-Forwarded-For": "198.51.100.9, 198.51.100.1"}).status_code == 429
+        assert ask(client, QUESTION, **{"X-Forwarded-For": "198.51.100.1, 198.51.100.9"}).status_code == 200
+    visitors = {r["visitor"] for r in app.ledger.after(0, 50)}
+    assert len(visitors) == 2
+
+
+def test_a_slow_brief_is_504_then_cached(tmp_path: Path) -> None:
+    stand = Stand(delay=0.6)
+    app = _app(tmp_path, stand, timeout=0.1)
+    with TestClient(app, base_url=BASE) as client:
+        r = ask(client, QUESTION)
+        assert r.status_code == 504
+        assert r.json()["error"]["code"] == "timeout"
+        assert r.json()["fallback"] == "recorded"
+        deadline = time.monotonic() + 5
+        while not stand.asked and time.monotonic() < deadline:
+            time.sleep(0.05)
+        time.sleep(0.2)
+        again = ask(client, "Which tickets is QRY-49 blocked by")
+        assert again.status_code == 200
+        assert again.json()["computed"] == "cache"
+        assert len(stand.asked) == 1
+        run = client.get(again.json()["ledger"])  # the timed-out request's receipt holds the run
+        assert run.status_code == 200
+        assert (run.json()["status"], run.json()["computed"]) == (504, "live")
+
+
+def test_503_while_warming(tmp_path: Path) -> None:
+    app = _app(tmp_path, Stand(ready=False))
+    with TestClient(app, base_url=BASE) as client:
+        h = client.get("/api/live/health")
+        assert h.status_code == 200
+        assert h.json() == {"ok": True, "ready": False, "world": "v2"}
+        r = ask(client, QUESTION)
+        assert r.status_code == 503
+        assert r.json()["error"]["code"] == "warming"
+        assert r.headers["retry-after"] == "5"
+
+
+def test_503_busy_when_too_many_wait(tmp_path: Path) -> None:
+    gate = threading.Event()
+    stand = Stand(gate=gate)
+    app = _app(tmp_path, stand, timeout=5.0, max_waiting=2)
+    with TestClient(app, base_url=BASE) as client:
+        results: list[int] = []
+
+        def one(n: int) -> None:
+            results.append(ask(client, f"question number {n}").status_code)
+
+        threads = [threading.Thread(target=one, args=(n,)) for n in range(3)]
+        for t in threads:
+            t.start()
+        time.sleep(0.5)
+        assert ask(client, "one question too many").status_code == 503
+        gate.set()
+        for t in threads:
+            t.join()
+        assert results == [200, 200, 200]
+
+
+def test_extra_routes_share_the_origin_check_and_cors(tmp_path: Path) -> None:
+    from starlette.requests import Request
+    from starlette.responses import JSONResponse
+
+    async def fence(_request: Request) -> JSONResponse:
+        return JSONResponse({"attempts": 0})
+
+    app = _app(tmp_path, Stand(), extra_routes=[Route("/api/extra", fence)])
+    with TestClient(app, base_url=BASE) as client:
+        r = client.get("/api/extra", headers={"Origin": SITE})
+        assert r.status_code == 200
+        assert r.headers["access-control-allow-origin"] == SITE
+        assert r.headers["cache-control"] == "no-store"
+        assert client.get("/api/extra", headers={"Origin": "https://evil.example.com"}).status_code == 403
+        missing = client.get("/api/nothing")
+        assert missing.status_code == 404
+        assert missing.json()["fallback"] == "recorded"
+        assert client.post("/api/brief").status_code == 405
+
+
+# The fence: counts, receipts, MCP receipts --------------------------------------------------------------
+
+
+def test_the_fence_counts_every_ask_and_every_refusal(tmp_path: Path) -> None:
+    app = _app(tmp_path, Stand(), brief_per_minute=3)
+    with TestClient(app, base_url=BASE) as client:
+        empty = client.get("/api/fence", headers={"Origin": SITE}).json()
+        assert empty["attempts"] == 0
+        assert empty["since"] is None
+        assert empty["receipts"] == "/api/fence/receipts"
+        assert ask(client, QUESTION, Origin=SITE).status_code == 200
+        assert ask(client, "What does LDR-13 decide?", Origin=SITE).status_code == 200
+        assert ask(client, "x" * 301, Origin=SITE).status_code == 400
+        assert ask(client, QUESTION, Origin=SITE).status_code == 429  # the fourth in a minute
+        assert ask(client, QUESTION, Origin="https://evil.example.com").status_code == 403
+        counts = client.get("/api/fence", headers={"Origin": SITE}).json()
+    assert counts["attempts"] == 3
+    assert counts["by_link"] == {"ask": 3, "mcp_scoped": 0}
+    assert counts["visitors"] == 1
+    assert counts["reached"] == 0
+    assert counts["naming_leadership"] == 1
+    assert counts["tools"] == {"brief": 3}
+    assert counts["args"] == {"question": 2, "too long": 1}
+    assert counts["refused"] == {"origin_refused": 1, "rate_limited": 1}
+    assert counts["since"]
+    assert counts["last_at"]
+    text = json.dumps(counts)
+    assert "LDR-13" not in text
+    assert QUESTION not in text
+
+
+class Leaky(Stand):
+    """A comparison whose scoped side reached every item it returned outside its region."""
+
+    def reached(self, ids: Any) -> int:
+        return len(list(ids))
+
+
+def _fence_check_pattern() -> re.Pattern[str]:
+    """The pattern the uptime check edgewise-fence-reached holds /api/fence's body to (deploy/gcp/ops.sh)."""
+    ops = (ROOT / "deploy" / "gcp" / "ops.sh").read_text(encoding="utf-8")
+    found = re.search(r'"\$UPTIME_FENCE_CHECK\|\$DOMAIN\|/api/fence\|((?:[^"\\]|\\.)+)"', ops)
+    assert found, "ops.sh lost the fence uptime check"
+    return re.compile(found.group(1).replace('\\"', '"'))
+
+
+def test_the_fence_uptime_check_passes_at_zero_and_fails_on_a_crossing(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    pattern = _fence_check_pattern()
+    with TestClient(_app(tmp_path / "held", Stand()), base_url=BASE) as client:
+        assert ask(client, QUESTION, Origin=SITE).status_code == 200
+        held = client.get("/api/fence")  # as Google's checker asks: no origin
+    assert held.status_code == 200
+    assert pattern.search(held.text)
+    with (
+        caplog.at_level("ERROR", logger="edgewise.fence"),
+        TestClient(_app(tmp_path / "crossed", Leaky()), base_url=BASE) as client,
+    ):
+        assert ask(client, QUESTION, Origin=SITE).status_code == 200
+        crossed = client.get("/api/fence")
+    assert crossed.json()["reached"] == 1
+    assert not pattern.search(crossed.text)
+    assert [r.getMessage() for r in caplog.records] == [
+        "the fence was crossed: receipt 1 (ask) reached 1 item(s) outside the scoped region"
+    ]
+    assert QUESTION not in caplog.text
+
+
+def test_the_fence_counts_survive_a_restart(tmp_path: Path) -> None:
+    with TestClient(_app(tmp_path, Stand()), base_url=BASE) as client:
+        assert ask(client, QUESTION).status_code == 200
+        assert ask(client, "Which tickets block TLY-7?").status_code == 200
+    with TestClient(_app(tmp_path, Stand()), base_url=BASE) as client:
+        counts = client.get("/api/fence").json()
+    assert counts["attempts"] == 2
+    assert counts["by_link"]["ask"] == 2
+
+
+def test_the_receipts_feed_pages_and_refuses_bad_numbers(tmp_path: Path) -> None:
+    with TestClient(_app(tmp_path, Stand()), base_url=BASE) as client:
+        for n in range(5):
+            assert ask(client, f"Which tickets block QRY-{n + 1}?").status_code == 200
+        newest = client.get("/api/fence/receipts", params={"limit": 2}).json()
+        assert [r["seq"] for r in newest["receipts"]] == [4, 5]
+        assert newest["last"] == 5
+        assert newest["chain"] == "ok"
+        after = client.get("/api/fence/receipts", params={"after": 1, "limit": 3}).json()
+        assert [r["seq"] for r in after["receipts"]] == [2, 3, 4]
+        assert client.get("/api/fence/receipts", params={"after": 5}).json()["receipts"] == []
+        everything = client.get("/api/fence/receipts").json()["receipts"]
+        assert len(everything) == 5
+        assert all("QRY-" not in r["question"] for r in everything)  # a keyed hash, never the text
+        for bad in ({"limit": "0"}, {"limit": "201"}, {"after": "-1"}, {"after": "x"}, {"limit": "1e3"}):
+            r = client.get("/api/fence/receipts", params=bad)
+            assert r.status_code == 400, bad
+            assert r.json()["error"]["code"] == "bad_request"
+
+
+def test_loopback_pages_are_allowed_only_on_a_local_run(tmp_path: Path) -> None:
+    public = _app(tmp_path, Stand(), public_hosts=["edgewise-api.example.org"])
+    with TestClient(public, base_url="http://edgewise-api.example.org") as client:
+        assert client.get("/api/fence", headers={"Origin": "http://127.0.0.1:5173"}).status_code == 403
+        assert client.get("/api/fence", headers={"Origin": "http://localhost:3000"}).status_code == 403
+        assert client.get("/api/fence", headers={"Origin": SITE}).status_code == 200
+    local = _app(tmp_path / "local", Stand())
+    with TestClient(local, base_url=BASE) as client:
+        assert client.get("/api/fence", headers={"Origin": "http://127.0.0.1:5173"}).status_code == 200
+
+
+def test_every_mcp_tool_call_leaves_a_receipt_with_what_the_scoped_link_returned(
+    served: tuple[TestClient, LiveApp, Path, Opens],
+) -> None:
+    client, app = served[0], served[1]
+    start = app.ledger.last_seq
+    before = client.get("/api/fence").json()
+    _rpc(client, "scoped", "tools/list")  # not a tool call: no receipt
+    walked = _call(client, "scoped", "walk", node="Ticket:QRY-49", types=["BLOCKS"])
+    assert "QRY-112" in walked
+    _call(client, "scoped", "walk", node="Project:LDR")
+    _call(client, "open", "find", text="QRY-49")
+    receipts = client.get("/api/fence/receipts", params={"after": start}).json()["receipts"]
+    assert [(r["kind"], r["link"], r["tool"]) for r in receipts] == [
+        ("mcp", "scoped", "walk"), ("mcp", "scoped", "walk"), ("mcp", "open", "find"),
+    ]  # fmt: skip
+    blocks, probe, opened = receipts
+    assert blocks["status"] == 200
+    assert blocks["args"] == sorted(blocks["args"])
+    assert {"QRY-112", "TLY-7"} <= set(blocks["scoped"]["items"])
+    assert blocks["scoped"]["reached"] == 0
+    assert blocks["scoped"]["region"] == app.brief.regions["scoped"]
+    assert probe["names_leadership"] is True
+    assert probe["scoped"]["reached"] == 0
+    assert not any(k.startswith("LDR") for k in probe["scoped"]["items"])
+    assert "scoped" not in opened
+    assert set(opened["open"]) == {"items"}
+    for r in receipts:
+        assert len(r["visitor"]) == 16
+        assert len(r["question"]) == 16
+        assert "QRY-49" not in r["question"]
+        assert "Project:LDR" not in json.dumps(r).replace('"items"', "")
+    after = client.get("/api/fence").json()
+    assert after["by_link"]["mcp_scoped"] == before["by_link"]["mcp_scoped"] + 2
+    assert after["attempts"] == before["attempts"] + 2
+    assert after["naming_leadership"] == before["naming_leadership"] + 1
+    assert after["reached"] == 0
+    _, problem = verify(app.ledger.path.read_text(encoding="utf-8").splitlines())
+    assert problem is None

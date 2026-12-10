@@ -8,8 +8,9 @@
 #   - ops.sh and provision.sh --dry-run run to the end without a login
 #   - the compare runner's VM side, on this computer with stand-ins: idle stop, the Relate and Claude Code
 #     installers (signature, checksum, version pins, the switch), edgewise-runner-ctl, the unit and the route
-#   - idle stop counts only real use (SSH, a compare run, the site's browsers on /api/compare/*), never
-#     scanners or health checks, and never stops from 30 minutes before go-live on
+#   - idle stop counts only real use (SSH, a compare run, the site's browsers on /api/compare/* and on the
+#     Ask box's routes), never scanners, health checks or /mcp/*, and never stops from 30 minutes before
+#     go-live on
 #   - the schedule: vm/edgewise-schedule before, at and after go-live and stop-at, at boot, with the
 #     metadata cleared, moved or unreachable; ./ops.sh schedule set, status and clear against the fake gcloud
 # The release logic on the VM side (swap, health check, rollback) is tested by test-release.sh.
@@ -165,14 +166,14 @@ check "rollback asks the VM to roll back" has "edgewise-release --rollback" "$FA
 check "store rollback names the store" has "rollback-store demo" "$FAKE_STATE/calls.log"
 "$GCP/provision.sh" >"$WORK/prov.out" 2>&1 || cat "$WORK/prov.out"
 check "provision.sh runs through" has "the VM is provisioned" "$WORK/prov.out"
-check "provision passes the domain and nothing secret" has "DOMAIN='edgewise.manideep.info'" "$FAKE_STATE/calls.log"
+check "provision passes the domain and nothing secret" has "DOMAIN='edgewise-api.manideep.info'" "$FAKE_STATE/calls.log"
 check "provision passes the runner's settings by name" hasf "RUNNER='on' RUNNER_PORT='8840' RUNNER_SECRET_NAME='edgewise-claude-token' RUNNER_ORIGINS='' IDLE_STOP_MIN='0' CLAUDE_CODE_VERSION='2.1.340' CLAUDE_CODE_METHOD='npm' RELATE_VERSION='v1.5.0'" "$FAKE_STATE/calls.log"
 check "no secret value ever appears in a gcloud call" bash -c "! grep -E 'sk-ant|api[_-]?key=|OAUTH_TOKEN=' '$FAKE_STATE/calls.log'"
 tar -tzf "$FAKE_STATE/scp/vm.tar.gz" >"$WORK/vm.list" 2>/dev/null || : >"$WORK/vm.list"
 for f in provision.sh install-relate.sh relate-allowed-signers install-claude-code.sh edgewise-runner.service.tmpl \
   runner.caddy edgewise-runner-ctl edgewise-idle-stop edgewise-idle-stop.service edgewise-idle-stop.timer \
   edgewise-healthcheck release.sh edgewise-fetch-secret Caddyfile.tmpl edgewise-clock.sh edgewise-schedule \
-  edgewise-go-live.service edgewise-stop-at.service edgewise-schedule-boot.service; do
+  edgewise-go-live.service edgewise-stop-at.service edgewise-schedule-boot.service edgewise-live.service.tmpl live.caddy; do
   check "the bundle sent to the VM holds vm/$f" has "^vm/$f\$" "$WORK/vm.list"
 done
 check "the bundle has no macOS ._ files" lacks "/\\._" "$WORK/vm.list"
@@ -184,14 +185,20 @@ cat >"$WORK/curlbin/curl" <<EOF
 url="\${*: -1}"
 case "\$url" in
   */api/compare/health) cat "$WORK/compare-health" ;;
+  */api/live/health)
+    out=/dev/stdout prev=""
+    for a in "\$@"; do [[ "\$prev" == -o ]] && out="\$a"; prev="\$a"; done
+    cat "$WORK/live-health" >"\$out"
+    cat "$WORK/live-code" ;;
   *) for a in "\$@"; do [[ "\$a" == "%{http_code}" ]] && printf 200; done ;;
 esac
 exit 0
 EOF
 chmod +x "$WORK/curlbin/curl"
 printf '{"ok":true,"live":true}' >"$WORK/compare-health"
+printf '{"ok": true, "ready": true, "world": "v2"}' >"$WORK/live-health"; printf 200 >"$WORK/live-code"
 PATH="$WORK/curlbin:$PATH" "$GCP/update.sh" --store "demo=$store" >"$WORK/upd-live.out" 2>&1 || cat "$WORK/upd-live.out"
-check "after a release: says the runner is live, with the page's base URL" hasf "the compare runner is live: https://edgewise.manideep.info/api/compare" "$WORK/upd-live.out"
+check "after a release: says the runner is live, with the page's base URL" hasf "the compare runner is live: https://edgewise-api.manideep.info/api/compare" "$WORK/upd-live.out"
 printf '{"ok":true,"live":false}' >"$WORK/compare-health"
 PATH="$WORK/curlbin:$PATH" "$GCP/update.sh" --store "demo=$store" >"$WORK/upd-wait.out" 2>&1 || cat "$WORK/upd-wait.out"
 check "after a release: a runner that is not live yet is a warning, with where to look" has "answers but is not live yet.*runner check" "$WORK/upd-wait.out"
@@ -251,7 +258,7 @@ idle() {  # idle: run the check on this folder's files; then  stopped  says whet
   rm -f "$I/stopped"
   PATH="$WORK/datebin:$PATH" IDLE_CONF="$I/conf" IDLE_SCHEDULE="$I/schedule.conf" IDLE_UPTIME_FILE="$I/uptime" \
     IDLE_ACCESS_LOGS="$I/access.log $I/access-*.log" IDLE_RUN_FILES="$I/day.json $I/usage.json" \
-    IDLE_RUNNER_ENV="$I/runner.env $I/runner.local.env" IDLE_WHO="cat $I/who" IDLE_SSH_SESSIONS="cat $I/sessions" \
+    IDLE_RUNNER_ENV="$I/runner.env $I/runner.local.env" IDLE_DEPLOY_ENV="$I/deploy.env" IDLE_WHO="cat $I/who" IDLE_SSH_SESSIONS="cat $I/sessions" \
     IDLE_PYTHON="${IDLE_PY:-python3}" IDLE_POWEROFF="touch $I/stopped" IDLE_LOG="$I/log.sh" \
     EDGEWISE_CLOCK_LIB="${CLOCK_LIB:-$GCP/vm/edgewise-clock.sh}" bash "$GCP/vm/edgewise-idle-stop"
 }
@@ -262,19 +269,20 @@ idle_scene() {  # the VM up 2 hours, nobody on it, the last log line and run 30 
   printf 'IDLE_MIN=%s\n' "$1" >"$I/conf"; echo "7200.12 300.40" >"$I/uptime"; : >"$I/who"; : >"$I/sessions"
   rm -f "$I"/access-*.log "$I/schedule.conf" "$I/runner.local.env" "$I/journal"
   printf 'EDGEWISE_RUNNER_HOST=127.0.0.1\nEDGEWISE_RUNNER_ALLOWED_ORIGINS=\n' >"$I/runner.env"
+  printf 'DOMAIN=edgewise-api.manideep.info\nAPP_PORT=8820\nLIVE_PORT=8850\nLIVE_ORIGINS=\n' >"$I/deploy.env"
   : >"$I/access.log"; : >"$I/day.json"; : >"$I/usage.json"
   logline 30 GET /api/compare/status https://edgewise-relate.web.app >>"$I/access.log"
   age "$I/access.log" 30; age "$I/day.json" 30; age "$I/usage.json" 30
   unset FAKE_NOW IDLE_PY CLOCK_LIB
 }
 # logline <minutes ago> <method> <uri> <origin or -> [status]: one line as Caddy's access log writes it
-# (Caddyfile.tmpl's filter: JSON, no address, no headers; runner.caddy adds the origin on /api/compare/*).
+# (Caddyfile.tmpl's filter: JSON, no address, no headers, no q; runner.caddy and live.caddy add the origin).
 logline() {
   python3 -c '
 import json, sys, time
 m, method, uri, origin = sys.argv[1:5]
 e = {"level": "info", "ts": time.time() - float(m) * 60, "logger": "http.log.access.log0", "msg": "handled request",
-     "request": {"proto": "HTTP/2.0", "method": method, "host": "edgewise.manideep.info", "uri": uri,
+     "request": {"proto": "HTTP/2.0", "method": method, "host": "edgewise-api.manideep.info", "uri": uri,
                  "tls": {"resumed": False, "version": 772}},
      "bytes_read": 0, "user_id": "", "duration": 0.004, "size": 120, "status": int(sys.argv[5]) if len(sys.argv) > 5 else 200}
 if origin != "-":
@@ -322,6 +330,71 @@ idle_scene 20; printf 'EDGEWISE_RUNNER_ALLOWED_ORIGINS=https://late.example\n' >
 logline 1 GET /api/compare/status https://late.example >>"$I/access.log"; idle; check "  or with ./ops.sh runner set (runner.local.env): stays on" kept
 idle_scene 20; printf "EDGEWISE_RUNNER_ALLOWED_ORIGINS=\$(touch %s/ran)\n" "$I" >"$I/runner.local.env"; idle
 check "  the runner's settings files are read, never run" bash -c "test ! -e '$I/ran' && test -e '$I/stopped'"
+# The Ask box: the live service's routes (live.caddy logs the origin there too).
+ASK=https://edgewise.manideep.info
+idle_scene 20; logline 1 GET "/api/brief?lang=en" "$ASK" >>"$I/access.log"; idle
+check "an Ask from the site a minute ago (GET /api/brief, the question already dropped by Caddy): stays on" kept
+idle_scene 20; logline 1 GET /api/brief "$SITE" >>"$I/access.log"; idle; check "  the same from the site's other name" kept
+idle_scene 20; logline 1 OPTIONS /api/brief https://edgewise-relate.firebaseapp.com 204 >>"$I/access.log"; idle
+check "  its CORS preflight, from the third name: stays on" kept
+idle_scene 20; logline 2 GET /api/brief "$ASK" 429 >>"$I/access.log"; idle; check "  even an Ask the service refused (429: that visitor's cap)" kept
+idle_scene 20; logline 3 GET /api/fence "$ASK" >>"$I/access.log"; idle; check "the fence counts from the site (GET /api/fence): stays on" kept
+idle_scene 20; logline 3 GET "/api/fence/receipts?after=12" "$ASK" >>"$I/access.log"; idle; check "  the receipts feed (/api/fence/receipts): stays on" kept
+idle_scene 20; logline 3 GET /api/brief/runs/r-Ab_cD-012345 "$ASK" >>"$I/access.log"; idle; check "  a run's receipt (/api/brief/runs/<id>): stays on" kept
+idle_scene 20; logline 25 GET /api/brief "$ASK" >>"$I/access.log"; logline 0 GET /api/live/health - >>"$I/access.log"; idle
+check "an Ask 25 minutes ago, only health checks since: stops" stopped
+idle_scene 20
+{ for o in https://evil.example https://edgewise.manideep.info.evil.example http://edgewise.manideep.info null "" -; do
+    logline 1 GET "/api/brief?lang=en" "$o"; logline 1 OPTIONS /api/brief "$o" 204; logline 1 GET /api/fence "$o"
+    logline 1 GET /api/brief/runs/r-Ab_cD-012345 "$o" 404; done
+} >>"$I/access.log"
+idle; check "Asks, fence calls and receipts from a foreign origin, or with none: stops" stopped
+idle_scene 20; for o in "$ASK" "$SITE" -; do logline 0 GET /api/live/health "$o" >>"$I/access.log"; done; idle
+check "/api/live/health, even from the site (the health checks): stops" stopped
+idle_scene 20
+{ for o in - "$ASK" https://evil.example; do for l in scoped open; do
+    logline 0 POST "/mcp/$l" "$o"; logline 0 GET "/mcp/$l" "$o" 405; logline 0 OPTIONS "/mcp/$l" "$o" 204; logline 0 POST "/mcp/$l" "$o" 429; done; done
+} >>"$I/access.log"
+idle; check "/mcp/scoped and /mcp/open from anywhere, the site's origin too (a scanner could send it): stops" stopped
+idle_scene 20
+{ for u in /api/brief/ /api/briefs /api/brief/runs /api/brief/runs/ /api/brief/runs/r-1/x /api/brief/runs/../../etc/passwd \
+    /api/brief/runs/r%2F1 /api/fence/ /api/fencex /api/fence/receipts/1 /api/live/ /api/brief/../fence /API/BRIEF; do
+    logline 0 GET "$u" "$ASK" 404; done
+  logline 0 POST "/api/brief?lang=en" "$ASK" 405; logline 0 DELETE /api/fence "$ASK" 405; logline 0 PUT /api/brief/runs/r-1 "$ASK" 405
+} >>"$I/access.log"
+idle; check "paths and methods near the Ask box's (a trailing slash, another segment, POST): stops" stopped
+idle_scene 20; { logline 0 GET /api/compare/status "$ASK"; logline 0 POST /api/compare/stream "$ASK"; } >>"$I/access.log"; idle
+check "each service's origins for its own routes only: the runner's routes from a live-only origin stop" stopped
+idle_scene 20; printf 'LIVE_ORIGINS=https://edgewise.example,https://b.example:8443\n' >>"$I/deploy.env"
+logline 1 GET /api/brief https://b.example:8443 >>"$I/access.log"; idle; check "an Ask from an origin added with LIVE_ORIGINS (deploy.env): stays on" kept
+idle_scene 20; printf 'LIVE_ORIGINS=https://b.example:8443\n' >>"$I/deploy.env"
+logline 1 GET /api/compare/status https://b.example:8443 >>"$I/access.log"; idle; check "  and that origin does not count on the runner's routes" stopped
+idle_scene 20; printf 'EDGEWISE_RUNNER_ALLOWED_ORIGINS=https://r.example\n' >"$I/runner.local.env"
+logline 1 GET /api/brief https://r.example >>"$I/access.log"; idle; check "  nor a runner-only origin on the Ask box's" stopped
+idle_scene 20; printf "LIVE_ORIGINS=\$(touch %s/ran)\n" "$I" >>"$I/deploy.env"; logline 1 GET /api/brief "$ASK" >>"$I/access.log"; idle
+check "  deploy.env is read, never run (a line holding shell runs nothing, and the site still counts)" bash -c "test ! -e '$I/ran' && test ! -e '$I/stopped'"
+idle_scene 20; rm -f "$I/deploy.env"; logline 1 GET /api/brief "$ASK" >>"$I/access.log"; idle
+check "  no deploy.env at all: the live service's own three still count" kept
+idle_scene 20; printf 'LIVE_ORIGINS=https://localhost,http://localhost:5173,http://127.0.0.1:8000,https://[::1]:8443,https://dev.localhost\n' >>"$I/deploy.env"
+printf 'EDGEWISE_RUNNER_ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:8000\n' >"$I/runner.local.env"
+{ for o in https://localhost http://localhost:5173 http://127.0.0.1:8000 'https://[::1]:8443' https://dev.localhost; do
+    logline 1 GET /api/brief "$o"; logline 1 GET /api/fence "$o"; logline 1 GET /api/compare/status "$o"; done
+} >>"$I/access.log"
+idle; check "a page on localhost or 127.0.0.1 never counts, even when listed in either service's origins: stops" stopped
+idle_scene 20; python3 -c '
+import json, sys, time
+now = time.time()
+with open(sys.argv[1], "a", encoding="utf-8") as f:
+    for uri in ("/api/brief?", "/api/brief??", "/api/brief?&&==&", "/api/brief?lang=%ZZ%", "/api/brief?x= \u0000퟿",
+                "/api/brief?" + "a=b&" * 20000, "/api/brief#frag?x", "/api/brief?q", "?", "", "/api/fence?x=1?y=2"):
+        f.write(json.dumps({"ts": now, "request": {"method": "GET", "uri": uri}, "origin": "https://evil.example"}) + "\n")' "$I/access.log"
+idle; check "URIs with odd queries (empty, doubled, bad escapes, control signs, 80 KB): parsed, a foreign origin stops" stopped
+check "  and it did not complain about the log" bash -c "! grep -q 'could not read' '$I/journal' 2>/dev/null"
+python3 -c '
+import json, sys, time
+with open(sys.argv[1], "a", encoding="utf-8") as f:
+    f.write(json.dumps({"ts": time.time() - 60, "request": {"method": "GET", "uri": "/api/brief??&=%ZZ &lang=en"}, "origin": "https://edgewise.manideep.info"}) + "\n")' "$I/access.log"
+idle; check "  the same odd query from the site counts: stays on" kept
 idle_scene 20; logline 1 GET /api/compare/status "$SITE" >"$I/access-2026-12-09T10-00-00.000.log"; logline 0 GET /.env - >>"$I/access.log"; idle
 check "a visitor's line in the file Caddy just rolled: stays on" kept
 idle_scene 20; logline 4 POST /api/compare/stream "$SITE" >>"$I/access.log"
@@ -396,6 +469,41 @@ check "the idle check counts the runner's endpoints only, and its default origin
   grep -qF 'SITE_ORIGIN=\"https://edgewise-relate.web.app\"' '$GCP/vm/edgewise-idle-stop' &&
   grep -qF 'SITE_ORIGINS: Final = (\"https://edgewise-relate.web.app\",)' '$REPO/src/edgewise/runner/config.py' &&
   for r in status stream run; do grep -qF \"Route(\\\"/api/compare/\$r\\\"\" '$REPO/src/edgewise/runner/app.py' || exit 1; done"
+check "live.caddy logs the calling page's origin on its routes, and nothing else" bash -c "
+  sed -n '/^handle @edgewise_live {/,/^}/p' '$GCP/vm/live.caddy' | grep -qxF \$'\\tlog_append origin {http.request.header.Origin}' &&
+  [[ \$(grep -v '^#' '$GCP/vm/live.caddy' | grep -c log_append) == 1 ]]"
+check "the idle check counts the live service's page routes, with its own three origins" bash -c "
+  grep -qF 'LIVE_SITE_ORIGINS=\"https://edgewise.manideep.info,https://edgewise-relate.web.app,https://edgewise-relate.firebaseapp.com\"' '$GCP/vm/edgewise-idle-stop' &&
+  grep -qF '(\"/api/brief\", \"/api/fence\", \"/api/fence/receipts\")' '$GCP/vm/edgewise-idle-stop' &&
+  ! grep -E '\"/(mcp|api/live)' '$GCP/vm/edgewise-idle-stop'"
+check "  and those three are the live service's own (SITE_ORIGINS in runner/live.py)" python3 -c "
+import re
+idle = re.search(r'^LIVE_SITE_ORIGINS=\"([^\"]*)\"', open('$GCP/vm/edgewise-idle-stop').read(), re.M).group(1).split(',')
+src = open('$REPO/src/edgewise/runner/live.py').read()
+block = re.search(r'SITE_ORIGINS: Final = \((.*?)\)', src, re.S).group(1)
+assert idle == re.findall(r'\"([^\"]+)\"', block), (idle, block)
+"
+# deploy.env as provision writes it, read by idle stop: provision's own lines, run with stand-in paths.
+PD="$WORK/prov-deploy-env"; mkdir -p "$PD"
+sed -n '/^cat >\/etc\/edgewise\/deploy.env <<EOF$/,/^EOF$/p' "$GCP/vm/provision.sh" | sed "s|/etc/edgewise/deploy.env|$PD/deploy.env|" >"$PD/write.sh"
+sed -n '/^# The extra origins go into/,/^done$/p' "$GCP/vm/provision.sh" >"$PD/check.sh"
+prov_origins() {  # prov_origins <LIVE_ORIGINS>: provision's check of the value, then its deploy.env
+  rm -f "$PD/deploy.env"
+  env DOMAIN=edgewise-api.manideep.info APP_PORT=8820 SECRET_NAME=edgewise-api-key RUNNER_PORT=8840 LIVE_PORT=8850 \
+    LIVE_ORIGINS="$1" bash -c ". '$PD/check.sh' && . '$PD/write.sh'" >"$PD/out" 2>&1 || true
+}
+prov_origins https://x.example:8443
+check "provision writes LIVE_ORIGINS into deploy.env, beside what release.sh reads" bash -c "
+  [[ -s '$PD/write.sh' && -s '$PD/check.sh' ]] && grep -qx 'LIVE_ORIGINS=https://x.example:8443' '$PD/deploy.env' &&
+  grep -qx 'LIVE_PORT=8850' '$PD/deploy.env'"
+idle_scene 20; cp "$PD/deploy.env" "$I/deploy.env"; logline 1 GET /api/brief https://x.example:8443 >>"$I/access.log"; idle
+check "  and idle stop counts an Ask from that origin: stays on" kept
+for bad in 'https://a.example https://b.example' 'https://a.example,https://b.example;touch x' "https://a.example\$(touch $PD/ran)" 'http://a.example'; do
+  prov_origins "$bad"
+  check "  provision refuses LIVE_ORIGINS='${bad//$PD/...}' before writing anything" bash -c "test ! -e '$PD/deploy.env' && test ! -e '$PD/ran'"
+done
+prov_origins 'https://a.example,'
+check "  and accepts what the laptop accepts (a trailing comma)" grep -qx 'LIVE_ORIGINS=https://a.example,' "$PD/deploy.env"
 
 echo "== the schedule on the VM (vm/edgewise-schedule; stand-ins for date, systemctl, curl to the metadata server, poweroff)"
 V="$WORK/sched"; mkdir -p "$V/bin" "$V/units" "$V/meta" "$V/enabled"
@@ -522,8 +630,8 @@ check "set --dry-run runs through" has "The VM's side" "$WORK/sd.out"
 check "  and calls gcloud never" test ! -e "$FAKE_STATE/calls.log"
 check "  plan: go-live in UTC, Pacific and Central" hasf "2026-12-12T02:00:00Z   Fri Dec 11 18:00 PST   Fri Dec 11 20:00 CST" "$WORK/sd.out"
 check "  plan: stop-at in UTC, Pacific and Central" hasf "2026-12-17T08:00:00Z   Thu Dec 17 00:00 PST   Thu Dec 17 02:00 CST" "$WORK/sd.out"
-check "  plan: 5.25 days x \$1.83 = \$9.61, within the \$10 cap" hasf "on 24/7    5.25 days x \$1.83 a day = \$9.61   (cap \$10: within it)" "$WORK/sd.out"
-check "  plan: where the cap would be reached" hasf "cap at    2026-12-17T13:08:51Z" "$WORK/sd.out"
+check "  plan: 5.25 days x \$1.83 = \$9.61, within the \$13 cap" hasf "on 24/7    5.25 days x \$1.83 a day = \$9.61   (cap \$13: within it)" "$WORK/sd.out"
+check "  plan: where the cap would be reached" hasf "cap at    2026-12-19T04:29:30Z" "$WORK/sd.out"
 check "  plan: a stopped VM still bills disk and IP" hasf "still bills its disk and IP, about \$0.22 a day" "$WORK/sd.out"
 check "  plan: the metadata" hasf "add-metadata edgewise --zone us-central1-f --project edgewise-demo --metadata=edgewise-go-live-at=2026-12-12T02:00:00Z\\,edgewise-stop-at=2026-12-17T08:00:00Z" "$WORK/sd.out"
 check "  plan: a custom role with exactly start and stop" hasf "iam roles create edgewiseScheduleStartStop --project edgewise-demo --stage=GA" "$WORK/sd.out"
@@ -585,14 +693,14 @@ s_scene
 FAKE_VM_STATUS=TERMINATED "${OPS[@]}" schedule set --go-live 2026-12-12T02:00:00Z --stop-at 2026-12-17T08:00:00Z >"$WORK/s6.out" 2>&1 || cat "$WORK/s6.out"
 check "set while the VM is stopped (idle stop): metadata and Google's start, no SSH" bash -c "grep -q edgewise-go-live-at '$FAKE_STATE/metadata' && test -s '$FAKE_STATE/attached' && ! grep -q 'compute ssh' '$FAKE_STATE/calls.log'"
 check "  it says the VM takes it at its next boot" has "takes the schedule from its metadata at its next boot" "$WORK/s6.out"
-"${OPS[@]}" schedule set --go-live 2026-12-20T02:00:00Z --stop-at 2026-12-27T02:00:00Z >"$WORK/s7.out" 2>&1 || cat "$WORK/s7.out"
-check "cost: a stop-at past the cap says OVER IT, by how much" hasf "on 24/7    7.00 days x \$1.83 a day = \$12.81   (cap \$10: OVER IT by \$2.81)" "$WORK/s7.out"
+"${OPS[@]}" schedule set --go-live 2026-12-20T02:00:00Z --stop-at 2026-12-28T02:00:00Z >"$WORK/s7.out" 2>&1 || cat "$WORK/s7.out"
+check "cost: a stop-at past the cap says OVER IT, by how much" hasf "on 24/7    8.00 days x \$1.83 a day = \$14.64   (cap \$13: OVER IT by \$1.64)" "$WORK/s7.out"
 "${OPS[@]}" schedule status >"$WORK/st.out" 2>&1 || cat "$WORK/st.out"
-check "status: both times, in UTC, Pacific and Central" bash -c "grep -qF '2026-12-20T02:00:00Z   Sat Dec 19 18:00 PST   Sat Dec 19 20:00 CST' '$WORK/st.out' && grep -qF '2026-12-27T02:00:00Z' '$WORK/st.out'"
+check "status: both times, in UTC, Pacific and Central" bash -c "grep -qF '2026-12-20T02:00:00Z   Sat Dec 19 18:00 PST   Sat Dec 19 20:00 CST' '$WORK/st.out' && grep -qF '2026-12-28T02:00:00Z' '$WORK/st.out'"
 check "  Google's start, attached" hasf "edgewise-go-live-20261220-0200: fake-schedule | UTC | fake-expiry | READY" "$WORK/st.out"
 check "  the service agent's binding" hasf "service-123456789012@compute-system.iam.gserviceaccount.com may start the VM" "$WORK/st.out"
 check "  the VM's own copy and idle stop" has "edgewise-schedule status" "$FAKE_STATE/calls.log"
-check "  the cost line" hasf "7.00 days x \$1.83 a day = \$12.81" "$WORK/st.out"
+check "  the cost line" hasf "8.00 days x \$1.83 a day = \$14.64" "$WORK/st.out"
 FAKE_VM_STATUS=TERMINATED "${OPS[@]}" schedule status >"$WORK/st2.out" 2>&1 || cat "$WORK/st2.out"
 check "status with the VM stopped: says so, no SSH attempt needed" has "edgewise is TERMINATED: stopped by idle stop, the stop-at, or by hand" "$WORK/st2.out"
 : >"$FAKE_STATE/calls.log"
@@ -711,7 +819,7 @@ check "npm: installs 2.1.340" cc root 2.1.340
 check "the link names it, and it answers as 2.1.340" bash -c "$(declare -f says points); C='$C'; points root 2.1.340 && says root 2.1.340"
 check "npm was asked for exactly that version" hasf "install --global --prefix" "$C/npm.log"
 check "  @anthropic-ai/claude-code@2.1.340" hasf "@anthropic-ai/claude-code@2.1.340" "$C/npm.log"
-check "nobody but its owner may change it" bash -c "! find '$C/root/claude-code-2.1.340' -perm -g+w -o -perm -o+w | grep -q ."
+check "nobody but its owner may change it" bash -c "! find '$C/root/claude-code-2.1.340' ! -type l \( -perm -g+w -o -perm -o+w \) | grep -q ."
 n="$(lines "$C/npm.log")"
 check "a second run finds it live" cc root 2.1.340
 check "and installs nothing" test "$(lines "$C/npm.log")" -eq "$n"
@@ -817,7 +925,7 @@ check "unit: one run killed for memory does not end the service" has "^OOMPolicy
 check "unit: memory capped" bash -c "grep -q '^MemoryMax=@RUNNER_MEMORY_MAX@$' '$U' && grep -q '^MemoryHigh=@RUNNER_MEMORY_HIGH@$' '$U'"
 check "unit: sandboxed" bash -c "grep -q '^NoNewPrivileges=true$' '$U' && grep -q '^ProtectSystem=strict$' '$U' && grep -q '^CapabilityBoundingSet=$' '$U'"
 check "the fetch helper takes the four arguments the unit gives it" hasf "<secret name> <output file> <ENV_NAME> <owner user>" "$GCP/vm/edgewise-fetch-secret"
-for tmpl in edgewise-runner.service.tmpl runner.caddy edgewise-healthcheck; do
+for tmpl in edgewise-runner.service.tmpl runner.caddy edgewise-healthcheck edgewise-live.service.tmpl live.caddy; do
   missing=""
   while IFS= read -r marker; do
     grep -qF "s|$marker|" "$GCP/vm/provision.sh" || missing+=" $marker"
@@ -842,6 +950,301 @@ check "provision drops the route and stops the runner when RUNNER=off" bash -c "
 check "health: the runner gets its own three-miss count when enabled" hasf "check_unit edgewise-runner.service \"http://127.0.0.1:\${RUNNER_PORT}/api/compare/health\"" "$GCP/vm/edgewise-healthcheck"
 check "release: the runner restarts with the service" hasf "if runner_enabled; then \"\$SYSTEMCTL\" restart edgewise-runner.service" "$GCP/vm/release.sh"
 check "release: and must answer its health check" hasf "\"\$RUNNER_BASE/api/compare/health\"" "$GCP/vm/release.sh"
+
+echo "== the live service's unit and route"
+L="$GCP/vm/edgewise-live.service.tmpl"
+check "unit: restarts on any exit" has "^Restart=always$" "$L"
+check "unit: runs the live command from the current release, on the demo store, with its own state folder" bash -c "
+  tr -d '\\\\\\n' <'$L' | tr -s ' ' | grep -qF 'ExecStart=/opt/edgewise/current/venv/bin/python -m edgewise.runner live --store /var/lib/edgewise/stores/demo.rl --state /var/lib/edgewise-live --host 127.0.0.1 --port @LIVE_PORT@ --public-host @DOMAIN@ --trusted-proxies 1 --brief-per-minute 20 --mcp-per-minute 60@LIVE_ORIGIN_ARGS@'"
+check "unit: the public service's user and group (it reads the store and the model cache)" bash -c "grep -qx 'User=edgewise' '$L' && grep -qx 'Group=edgewise' '$L'"
+check "unit: its state folder made by systemd, mode 0700" bash -c "grep -qx 'StateDirectory=edgewise-live' '$L' && grep -qx 'StateDirectoryMode=0700' '$L'"
+check "unit: offline (the model from the cache, never the network)" bash -c "grep -qx 'Environment=HF_HUB_OFFLINE=1' '$L' && grep -qx 'Environment=EDGEWISE_MODEL_CACHE=/var/lib/edgewise/models' '$L'"
+check "unit: no secret and no token file" bash -c "! grep -qE 'EnvironmentFile|ExecStartPre|SECRET|TOKEN|KEY=' '$L'"
+check "unit: memory capped, tasks capped" bash -c "grep -qx 'MemoryMax=@LIVE_MEMORY_MAX@' '$L' && grep -qx 'MemoryHigh=@LIVE_MEMORY_HIGH@' '$L' && grep -qx 'TasksMax=256' '$L'"
+missing=""
+for line in $(sed -n '/^NoNewPrivileges=/,/^UMask=/p' "$GCP/vm/edgewise.service.tmpl" | grep -v '^#' | tr ' ' '~'); do
+  grep -qxF "${line//\~/ }" "$L" || missing+=" ${line//\~/ }"
+done
+check "unit: every sandbox line of the public service's unit${missing:+ (missing:$missing)}" test -z "$missing"
+LC="$GCP/vm/live.caddy"
+check "route: /api/brief*, /api/fence*, /api/live/* and /mcp/*, and nothing else" bash -c "grep -v '^#' '$LC' | grep -qx '@edgewise_live path /api/brief\\* /api/fence\\* /api/live/\\* /mcp/\\*'"
+check "route: to the live service's loopback port" bash -c "grep -qF 'handle @edgewise_live {' '$LC' && grep -qF 'reverse_proxy 127.0.0.1:@LIVE_PORT@ {' '$LC' && [[ \$(grep -c reverse_proxy '$LC') == 1 ]]"
+check "route: MCP streams pass as they come, with dial and header timeouts" bash -c "grep -qF 'flush_interval -1' '$LC' && grep -qE 'dial_timeout [0-9]+s' '$LC' && grep -qE 'response_header_timeout [0-9]+s' '$LC'"
+check "route: installed as 10-live.caddy, before the runner's 20-runner.caddy" bash -c "grep -qF 'render \"\$HERE/live.caddy\" >/etc/caddy/routes.d/10-live.caddy' '$GCP/vm/provision.sh'"
+check "the relay keeps a working /mcp/* under the catch-all (the live service off)" bash -c "grep -A2 '^[[:space:]]handle {' '$GCP/vm/Caddyfile.tmpl' | grep -qF 'reverse_proxy 127.0.0.1:@APP_PORT@'"
+check "provision: LIVE_PORT reaches the VM's deploy.env (release.sh reads it)" hasf "LIVE_PORT=\${LIVE_PORT}" "$GCP/vm/provision.sh"
+check "provision: the live service's share of memory, written down" bash -c "grep -qF 'live_max=\$((total_mb * 15 / 100))' '$GCP/vm/provision.sh' && grep -qF 'mem_max=\$((total_mb * 35 / 100))' '$GCP/vm/provision.sh' && grep -qF 'runner_max=\$((total_mb * 50 / 100))' '$GCP/vm/provision.sh'"
+
+echo "== the question never lands in a log (Caddy's filters)"
+CF="$GCP/vm/Caddyfile.tmpl"
+check "access log: the q parameter is dropped from the logged URI" bash -c "sed -n '/output file \\/var\\/log\\/caddy\\/access.log/,/^[[:space:]]}/p' '$CF' | tr -d '\\t' | tr '\\n' ' ' | grep -qF 'request>uri query { delete q }'"
+check "Caddy's own log (the journal): q, headers and addresses dropped too" bash -c "sed -n '/^[[:space:]]log default {/,/^[[:space:]]}/p' '$CF' | tr -d '\\t' | tr '\\n' ' ' | grep -qF 'output stderr format filter { wrap json fields { request>remote_ip delete request>client_ip delete request>headers delete request>uri query { delete q } } }'"
+check "the health check logs only its own URLs, which carry no query" bash -c "! grep -E 'logger .*\\\$body' '$GCP/vm/edgewise-healthcheck' && ! grep -qF '?' <(grep -oE 'http://127.0.0.1:[^\"]*' '$GCP/vm/edgewise-healthcheck')"
+check "release.sh never asks the live service a question" lacks "api/brief" "$GCP/vm/release.sh"
+if command -v caddy >/dev/null 2>&1; then
+  C="$WORK/caddy"; mkdir -p "$C/routes" "$C/data"
+  CP=18480 DEAD_APP=18481 DEAD_LIVE=18482 DEAD_RUNNER=18483
+  # The template as provision renders it, with the site on plain HTTP on loopback, the files under $C, and
+  # every upstream a closed port: each request becomes a 502, which is when Caddy's own log writes it out.
+  python3 - "$CF" "$C" "$CP" "$DEAD_APP" >"$C/Caddyfile" <<'PY'
+import sys
+text, c, port, app = open(sys.argv[1]).read(), sys.argv[2], sys.argv[3], sys.argv[4]
+text = text.replace("@ACME_EMAIL_LINE@", f"\tadmin off\n\tauto_https off\n\tstorage file_system {c}/data\n")
+text = text.replace("@DOMAIN@ {", f"http://127.0.0.1:{port} {{").replace("@APP_PORT@", app)
+text = text.replace("/var/log/caddy/access.log", f"{c}/access.log").replace("/etc/caddy/routes.d/", f"{c}/routes/")
+sys.stdout.write(text)
+PY
+  sed "s|@LIVE_PORT@|$DEAD_LIVE|g" "$GCP/vm/live.caddy" >"$C/routes/10-live.caddy"
+  sed "s|@RUNNER_PORT@|$DEAD_RUNNER|g" "$GCP/vm/runner.caddy" >"$C/routes/20-runner.caddy"
+  check "caddy validate: the Caddyfile with the live and runner routes ($(caddy version 2>/dev/null | cut -d' ' -f1))" caddy validate --config "$C/Caddyfile" --adapter caddyfile
+  HOME="$C" caddy run --config "$C/Caddyfile" --adapter caddyfile >"$C/stderr.log" 2>&1 &
+  caddy_pid=$!
+  for _ in $(seq 1 50); do curl -s -o /dev/null "http://127.0.0.1:$CP/health" && break; sleep 0.1; done
+  for path in '/api/brief?q=SECRETQ1&lang=en' '/api/brief?%71=SECRETQ2' '/api/brief?lang=en&q=SECRETQ3&q=SECRETQ4' \
+    '/mcp/scoped?q=SECRETQ5' '/v/open/?q=SECRETQ6'; do
+    curl -s -o /dev/null -H 'X-Note: SECRETH1' "http://127.0.0.1:$CP$path" || true
+  done
+  # A page on the site asking, and a health check with the site's origin: what idle stop reads.
+  curl -s -o /dev/null -H 'Origin: https://edgewise.manideep.info' "http://127.0.0.1:$CP/api/brief?q=SECRETQ7&mark=ask" || true
+  curl -s -o /dev/null -H 'Origin: https://edgewise.manideep.info' "http://127.0.0.1:$CP/api/live/health?mark=health" || true
+  sleep 1; kill "$caddy_pid" 2>/dev/null || true; wait "$caddy_pid" 2>/dev/null || true
+  check "  five requests are in the access log" test "$(grep -c '"uri"' "$C/access.log" 2>/dev/null || echo 0)" -ge 5
+  check "  the rest of the URI stays (/api/brief?lang=en)" hasf '"uri":"/api/brief?lang=en"' "$C/access.log"
+  check "  no question and no header in the access log" lacks "SECRET" "$C/access.log"
+  check "  Caddy's own log wrote the failed requests" test "$(grep -c 'error' "$C/stderr.log" 2>/dev/null || echo 0)" -ge 5
+  check "  no question and no header there either" lacks "SECRET" "$C/stderr.log"
+  check "  /api/brief and /mcp/* went to the live service's port, /v/* to the relay's" bash -c "grep -q '127.0.0.1:$DEAD_LIVE' '$C/stderr.log' && grep -q '127.0.0.1:$DEAD_APP' '$C/stderr.log'"
+  check "  the Ask's line carries the page's origin (live.caddy), and no other line has a header" python3 -c '
+import json, sys
+lines = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+ask = [e for e in lines if e["request"]["uri"] == "/api/brief?mark=ask"]
+assert len(ask) == 1 and ask[0].get("origin") == "https://edgewise.manideep.info", ask
+assert all("headers" not in e["request"] for e in lines)' "$C/access.log"
+  idle_scene 20; cp "$C/access.log" "$I/access.log"; idle
+  check "  idle stop reads Caddy's own lines: the Ask counts, stays on" kept
+  idle_scene 20; grep -v 'mark=ask' "$C/access.log" >"$I/access.log"; idle
+  check "  without the Ask, the same log (health with the site's origin, no-origin requests): stops" stopped
+else
+  echo "  skip  caddy validate and the log run: caddy is not installed (brew install caddy); the static checks above ran"
+fi
+
+echo "== provision's live section (LIVE=on and off), with stand-ins"
+PL="$WORK/prov-live"; mkdir -p "$PL/units" "$PL/routes" "$PL/opt" "$PL/bin"
+sed -n '/^# ---- the live service/,/^# ---- Caddy config/p' "$GCP/vm/provision.sh" |
+  sed -e "s|/etc/systemd/system|$PL/units|g" -e "s|/etc/caddy/routes.d|$PL/routes|g" -e "s|/opt/edgewise|$PL/opt|g" >"$PL/section.sh"
+cat >"$PL/bin/curl" <<EOF
+#!/usr/bin/env bash
+if [[ -e "$PL/ready" ]]; then printf '{"ok": true, "ready": true, "world": "v2"}'; else printf '{"ok": true, "ready": false, "world": "v2"}'; fi
+EOF
+chmod +x "$PL/bin/curl"
+prov_live() {  # prov_live on|off: run the section as provision would
+  : >"$PL/systemctl.log"
+  env PATH="$PL/bin:$PATH" LIVE="$1" bash -c "
+    set -Eeuo pipefail
+    HERE='$GCP/vm' DOMAIN=edgewise-api.manideep.info LIVE_PORT=8850 LIVE_WAIT_SECONDS=2
+    say() { echo \"\$*\"; }
+    render() { sed -e \"s|@DOMAIN@|\$DOMAIN|g\" -e \"s|@LIVE_PORT@|\$LIVE_PORT|g\" -e 's|@LIVE_MEMORY_HIGH@|1013M|g' -e 's|@LIVE_MEMORY_MAX@|1192M|g' -e 's|@LIVE_ORIGIN_ARGS@| --origin https://example.org|g' \"\$1\"; }
+    systemctl() { echo \"\$*\" >>'$PL/systemctl.log'; }
+    sleep() { :; }
+    . '$PL/section.sh'" >"$PL/out" 2>&1
+}
+prov_live on
+check "LIVE=on before any release: the unit is installed and enabled, the route is on, nothing restarted" bash -c "
+  [[ -f '$PL/units/edgewise-live.service' && -f '$PL/routes/10-live.caddy' ]] && grep -qx 'enable edgewise-live.service' '$PL/systemctl.log' && ! grep -q restart '$PL/systemctl.log'"
+check "  the rendered unit and route have no @MARKER@ left, and the route names the port" bash -c "
+  ! cat '$PL/units/edgewise-live.service' '$PL/routes/10-live.caddy' | grep -v '^#' | grep -q '@[A-Z_]*@' && grep -qF '127.0.0.1:8850' '$PL/routes/10-live.caddy'"
+check "  LIVE_ORIGINS become --origin flags on the ExecStart line" hasf "--mcp-per-minute 60 --origin https://example.org" "$PL/units/edgewise-live.service"
+mkdir -p "$PL/opt/current"; touch "$PL/ready"; rm -f "$PL/routes/10-live.caddy"
+prov_live on
+check "LIVE=on with a release that has it: restarted, ready, route on" bash -c "grep -qx 'restart edgewise-live.service' '$PL/systemctl.log' && [[ -f '$PL/routes/10-live.caddy' ]]"
+rm -f "$PL/ready"
+prov_live on
+check "LIVE=on with a release that does not say ready: route off, unit off, and it says so" bash -c "
+  [[ ! -e '$PL/routes/10-live.caddy' ]] && grep -qx 'disable --now edgewise-live.service' '$PL/systemctl.log' && grep -q 'NOT READY' '$PL/out'"
+touch "$PL/ready"; prov_live on; prov_live off
+check "LIVE=off: the route goes (the relay has /mcp/* again) and the unit stops" bash -c "
+  [[ ! -e '$PL/routes/10-live.caddy' ]] && grep -qx 'disable --now edgewise-live.service' '$PL/systemctl.log' && ! grep -q '^enable' '$PL/systemctl.log'"
+mkdir -p "$WORK/state-on" "$WORK/state-off"
+touch "$WORK/state-on/res-compute_instances:edgewise" "$WORK/state-on/res-compute_addresses:edgewise-ip"
+touch "$WORK/state-off/res-compute_instances:edgewise" "$WORK/state-off/res-compute_addresses:edgewise-ip"
+FAKE_STATE="$WORK/state-on" "$GCP/provision.sh" >"$WORK/prov-on.out" 2>&1 || cat "$WORK/prov-on.out"
+check "laptop provision passes LIVE, LIVE_PORT and LIVE_ORIGINS (default on, 8850)" hasf "LIVE='on' LIVE_PORT='8850' LIVE_ORIGINS=''" "$WORK/state-on/calls.log"
+LIVE=off FAKE_STATE="$WORK/state-off" "$GCP/provision.sh" >"$WORK/prov-off.out" 2>&1 || cat "$WORK/prov-off.out"
+check "  and LIVE='off' when set so" hasf "LIVE='off' LIVE_PORT='8850'" "$WORK/state-off/calls.log"
+live_refused() {  # live_refused <VAR=value> <what the message names>
+  if env "$1" "$GCP/ops.sh" status --dry-run >"$WORK/ref.out" 2>&1; then return 1; fi
+  grep -q "$2" "$WORK/ref.out"
+}
+check "refused: LIVE=maybe" live_refused LIVE=maybe "LIVE is on or off"
+check "refused: LIVE_PORT the runner's port" live_refused LIVE_PORT=8840 "LIVE_PORT must be"
+check "refused: LIVE_ORIGINS with plain http" live_refused LIVE_ORIGINS=http://example.org "LIVE_ORIGINS is a comma list"
+check "refused: an ALERT_EMAIL that is not one address" live_refused "ALERT_EMAIL=a@b.co,c@d.co" "ALERT_EMAIL is one email address"
+
+echo "== release.sh restarts and waits for the live service"
+R="$GCP/vm/release.sh"
+check "release: the live service restarts with the others when enabled" hasf "if live_enabled; then \"\$SYSTEMCTL\" restart edgewise-live.service || return 1; fi" "$R"
+check "release: and must say ready on /api/live/health (its own wait, LIVE_WAIT_SECONDS, default 90)" bash -c "
+  grep -qF '\"\$LIVE_BASE/api/live/health\"' '$R' && grep -qF '\"ready\": *true' '$R' && grep -qF 'LIVE_WAIT_SECONDS:-90' '$R'"
+check "release: a failed first release stops it too" hasf "if live_enabled; then \"\$SYSTEMCTL\" stop edgewise-live.service || true; fi" "$R"
+check "release: a store-only release restarts it too (one restart path for both)" bash -c "
+  [[ \$(grep -c 'restart_service' '$R') -ge 3 ]] && ! grep -q 'STORES_ONLY.*restart' '$R'"
+# Behaviour: release.sh's restart and wait, with stand-ins, against a live service that never gets ready.
+RB="$WORK/rel-live"; mkdir -p "$RB/bin"
+cat >"$RB/bin/systemctl" <<EOF
+#!/usr/bin/env bash
+echo "\$*" >>"$RB/systemctl.log"
+[[ "\$1" != is-enabled || "\$3" == edgewise-live.service ]]
+EOF
+cat >"$RB/bin/curl" <<EOF
+#!/usr/bin/env bash
+url="\${*: -1}"
+case "\$url" in
+  */api/live/health) printf '{"ok": true, "ready": false}' ;;
+  */mcp/scoped) printf '{"result":{}}' ;;
+  */api/viewer) printf 200 ;;
+  *) ;;
+esac
+EOF
+chmod +x "$RB/bin/systemctl" "$RB/bin/curl"
+sed -n '/^wait_healthy() {/,/^}/p; /^runner_enabled()/p; /^live_enabled()/p; /^restart_service() {/,/^}/p' "$R" >"$RB/funcs.sh"
+rel_wait() {
+  env PATH="$RB/bin:$PATH" bash -c "
+    SYSTEMCTL=systemctl DOMAIN=edgewise-api.manideep.info BASE=http://127.0.0.1:8820 RUNNER_BASE=http://127.0.0.1:8840
+    LIVE_BASE=http://127.0.0.1:8850 HEALTH_WAIT_SECONDS=1 LIVE_WAIT_SECONDS=2
+    log() { echo \"\$*\"; }
+    sleep() { :; }
+    . '$RB/funcs.sh'
+    restart_service && wait_healthy" >"$RB/out" 2>&1
+}
+if rel_wait; then rw_rc=0; else rw_rc=$?; fi
+check "  a live service that never says ready fails the release's health check" bash -c "[[ $rw_rc != 0 ]] && grep -q 'did not say ready' '$RB/out'"
+check "  after restarting edgewise, the runner and the live service" bash -c "grep -qx 'restart edgewise.service' '$RB/systemctl.log' && grep -qx 'restart edgewise-live.service' '$RB/systemctl.log'"
+
+echo "== the health check watches the live service (stand-ins for systemctl, curl, logger and flock)"
+H="$WORK/health"; mkdir -p "$H/bin" "$H/state" "$H/root/current"
+sed -e 's|@DOMAIN@|edgewise-api.manideep.info|g' -e 's|@APP_PORT@|8820|g' -e 's|@RUNNER_PORT@|8840|g' -e 's|@LIVE_PORT@|8850|g' \
+  "$GCP/vm/edgewise-healthcheck" >"$H/check"
+cat >"$H/bin/systemctl" <<EOF
+#!/usr/bin/env bash
+unit="\${*: -1}"
+case "\$1" in
+  is-active) [[ "\$unit" != edgewise-live.service || -e "$H/live-active" ]] ;;
+  is-enabled) [[ "\$unit" == edgewise-live.service ]] ;;
+  show) cat "$H/started" ;;
+  *) echo "\$*" >>"$H/systemctl.log" ;;
+esac
+EOF
+cat >"$H/bin/curl" <<EOF
+#!/usr/bin/env bash
+echo "\$*" >>"$H/curl.log"
+case "\${*: -1}" in
+  */api/live/health) [[ -e "$H/live-down" ]] && exit 7; cat "$H/live-body" ;;
+esac
+exit 0
+EOF
+printf '#!/usr/bin/env bash\necho "$*" >>"%s/logger.log"\n' "$H" >"$H/bin/logger"
+printf '#!/usr/bin/env bash\n[[ ! -e "%s/locked" ]]\n' "$H" >"$H/bin/flock"
+chmod +x "$H/bin/"*
+touch "$H/systemctl.log" "$H/logger.log" "$H/curl.log"
+echo "1000.00 3000.00" >"$H/uptime"
+hc() { env PATH="$H/bin:$PATH" EDGEWISE_HEALTH_STATE="$H/state" EDGEWISE_LOCK="$H/lock" EDGEWISE_ROOT="$H/root" PROC_UPTIME="$H/uptime" bash "$H/check"; }
+misses() { cat "$H/state/edgewise-health.edgewise-live.misses" 2>/dev/null || echo 0; }
+touch "$H/live-active"; echo 600000000 >"$H/started"   # active since 600 s after boot: 400 s ago
+printf '{"ok": true, "ready": true, "world": "v2"}' >"$H/live-body"
+hc
+check "ready: no miss" test "$(misses)" = 0
+check "  it asked with the public name (the service answers no other Host)" hasf "-H Host: edgewise-api.manideep.info http://127.0.0.1:8850/api/live/health" "$H/curl.log"
+touch "$H/live-down"; hc; hc
+check "no answer twice: two misses, no restart yet" bash -c "[[ \$(cat '$H/state/edgewise-health.edgewise-live.misses') == 2 && \$(grep -c '^restart edgewise-live.service$' '$H/systemctl.log' 2>/dev/null) == 0 ]]"
+check "  each miss is in the journal" hasf "no answer from http://127.0.0.1:8850/api/live/health (miss 2 of 3)" "$H/logger.log"
+hc
+check "the third miss in a row restarts it, and the count starts again" bash -c "[[ \$(grep -c '^restart edgewise-live.service$' '$H/systemctl.log') == 1 && \$(cat '$H/state/edgewise-health.edgewise-live.misses') == 0 ]]"
+rm -f "$H/live-down"; printf '{"ok": true, "ready": false, "world": "v2"}' >"$H/live-body"; echo 940000000 >"$H/started"
+before_log="$(wc -l <"$H/logger.log")"
+hc; hc; hc
+check "warming (\"ready\": false) 60 s after a start: not a miss" bash -c "[[ \$(grep -c '^restart edgewise-live.service$' '$H/systemctl.log') == 1 && \$(wc -l <'$H/logger.log') == $before_log ]]"
+echo 600000000 >"$H/started"
+hc; hc; hc
+check "still not ready 400 s after a start: three misses restart it" bash -c "[[ \$(grep -c '^restart edgewise-live.service$' '$H/systemctl.log') == 2 ]] && grep -q 'still says it is not ready (miss 3 of 3)' '$H/logger.log'"
+rm -f "$H/live-active"; hc
+check "a unit that is not active is a miss" hasf "edgewise-live.service is not active (miss 1 of 3)" "$H/logger.log"
+touch "$H/live-active" "$H/locked"; : >"$H/curl.log"; hc
+check "while a release holds the lock it does nothing" test ! -s "$H/curl.log"
+rm -f "$H/locked"; hc
+check "the public service is still checked on /health" hasf "http://127.0.0.1:8820/health" "$H/curl.log"
+check "no query string in anything it logged" lacks '\?' "$H/logger.log"
+
+echo "== ops.sh: status, logs live and the uptime alert"
+"$GCP/ops.sh" status --dry-run >"$WORK/st.out" 2>&1 || true
+check "status shows the live service: active, memory and ready" bash -c "grep -qF 'systemctl is-active edgewise-live' '$WORK/st.out' && grep -qF 'MemoryCurrent --value edgewise-live' '$WORK/st.out' && grep -qF '/api/live/health' '$WORK/st.out'"
+check "  and whether its route is on" hasf "test -e /etc/caddy/routes.d/10-live.caddy" "$WORK/st.out"
+"$GCP/ops.sh" logs live --dry-run >"$WORK/ll.out" 2>&1 || true
+check "logs live reads its journal" hasf "journalctl -u edgewise-live -n 200" "$WORK/ll.out"
+check "help lists uptime" bash -c "'$GCP/ops.sh' help 2>&1 | grep -q 'uptime set'"
+for args in "uptime set --email ops@example.com" "uptime status" "uptime clear" "uptime test"; do
+  # shellcheck disable=SC2086 # the words are the arguments
+  if FAKE_STATE="$WORK/up-dry" "$GCP/ops.sh" $args --dry-run >"$WORK/up-dry.out" 2>&1; then rc=0; else rc=$?; fi
+  check "ops $args --dry-run: runs, calls gcloud never" bash -c "[[ $rc == 0 ]] && test ! -e '$WORK/up-dry/calls.log'"
+done
+FAKE_STATE="$WORK/up-dry" "$GCP/ops.sh" uptime set --email ops@example.com --dry-run >"$WORK/up-dry.out" 2>&1 || true
+check "  the dry run shows the whole plan" bash -c "grep -q 'channels create' '$WORK/up-dry.out' && [[ \$(grep -c 'monitoring uptime create' '$WORK/up-dry.out') == 5 ]] && grep -q 'policies create' '$WORK/up-dry.out'"
+check "uptime set refuses with no address" bash -c "! ALERT_EMAIL= '$GCP/ops.sh' uptime set --dry-run"
+check "uptime set refuses a bad address" bash -c "! '$GCP/ops.sh' uptime set --email 'not an address' --dry-run"
+U="$WORK/up"; export FAKE_STATE="$U"
+"$GCP/ops.sh" uptime set --email ops@example.com >"$WORK/up1.out" 2>&1 || cat "$WORK/up1.out"
+"$GCP/ops.sh" uptime set --email ops@example.com >"$WORK/up2.out" 2>&1 || cat "$WORK/up2.out"
+check "uptime set twice: the Monitoring API enabled" has "services enable monitoring.googleapis.com" "$U/calls.log"
+check "  one email channel, made once, for that address" bash -c "[[ \$(grep -c 'beta monitoring channels create' '$U/calls.log') == 1 ]] && grep -q -- '--type=email .*--channel-labels=email_address=ops@example.com' '$U/calls.log' && [[ \$(wc -l <'$U/mon-channels') == 1 ]]"
+check "  five uptime checks, made once each" bash -c "[[ \$(grep -c 'monitoring uptime create' '$U/calls.log') == 5 && \$(wc -l <'$U/mon-checks') == 5 ]]"
+check "  the live check: HTTPS, /api/live/health on DOMAIN, every 5 minutes, ready must be true" has "monitoring uptime create edgewise-live-health .*--resource-type=uptime-url --resource-labels=host=edgewise-api.manideep.info,project_id=edgewise-demo --protocol=https --path=/api/live/health --validate-ssl=true --status-classes=2xx --matcher-content=\"ready\": \\*true --matcher-type=matches-regex --period=5 --timeout=10" "$U/calls.log"
+check "  the fence check: /api/fence on DOMAIN, every 5 minutes, reached must be 0" has "monitoring uptime create edgewise-fence-reached .*--resource-labels=host=edgewise-api.manideep.info,project_id=edgewise-demo --protocol=https --path=/api/fence --validate-ssl=true --status-classes=2xx --matcher-content=\"reached\": \\*0\\[,}\\] --matcher-type=matches-regex --period=5 --timeout=10" "$U/calls.log"
+check "  its pattern passes the counts in the service's compact JSON with reached 0, fails them with 1 or 10" python3 -c "
+import re
+r = re.compile(r'\"reached\": *0[,}]')
+ok = '{\"since\":null,\"attempts\":3,\"by_link\":{\"ask\":3,\"mcp_scoped\":0},\"visitors\":2,\"reached\":0,\"naming_leadership\":0}'
+assert r.search(ok) and r.search('{\"reached\":0}')
+assert not r.search(ok.replace('\"reached\":0', '\"reached\":1')) and not r.search(ok.replace('\"reached\":0', '\"reached\":10'))
+"
+check "  the relay check: /health, ok must be true" has "monitoring uptime create edgewise-relay-health .*--path=/health .*--matcher-content=\"ok\": \\*true .*--period=5" "$U/calls.log"
+check "  the runner check: /api/compare/health on DOMAIN, ok must be true" has "monitoring uptime create edgewise-runner-health .*--resource-labels=host=edgewise-api.manideep.info,project_id=edgewise-demo .*--path=/api/compare/health .*--matcher-content=\"ok\": \\*true .*--period=5" "$U/calls.log"
+check "  the site check: the page on SITE_DOMAIN must name Edgewise" has "monitoring uptime create edgewise-site .*--resource-labels=host=edgewise.manideep.info,project_id=edgewise-demo --protocol=https --path=/ .*--matcher-content=<title>Edgewise .*--period=5" "$U/calls.log"
+check "  no check sends a question to /api/brief (it would count as a visitor)" lacks "uptime create .*--path=/api/brief" "$U/calls.log"
+check "  one alert policy, made once, sending to that channel; the second run updates it" bash -c "
+  [[ \$(grep -c 'monitoring policies create' '$U/calls.log') == 1 && \$(wc -l <'$U/mon-policies') == 1 ]] &&
+  grep -q -- '--display-name=edgewise uptime --notification-channels=projects/edgewise-demo/notificationChannels/1000' '$U/calls.log' &&
+  grep -q 'policies update projects/edgewise-demo/alertPolicies/1000 .*--set-notification-channels=projects/edgewise-demo/notificationChannels/1000' '$U/calls.log'"
+check "  the policy: valid JSON; check_passed on DOMAIN's checks; 2 regions or more failing for a minute; closes itself" python3 -c "
+import json, sys
+p = json.load(open('$U/mon-policy.json'))
+c = p['conditions'][0]['conditionThreshold']
+a = c['aggregations'][0]
+assert 'uptime_check/check_passed' in c['filter'] and 'resource.label.host=\"edgewise-api.manideep.info\"' in c['filter']
+assert 'resource.label.host=\"edgewise.manideep.info\"' in c['filter']
+assert a['crossSeriesReducer'] == 'REDUCE_COUNT_FALSE' and a['groupByFields'] == ['metric.label.check_id']
+assert c['comparison'] == 'COMPARISON_GT' and c['thresholdValue'] == 1 and c['duration'] == '60s'
+assert p['alertStrategy']['autoClose'] == '1800s' and p['combiner'] == 'OR'
+"
+UPTIME_POLL_SECONDS=0 "$GCP/ops.sh" uptime test >"$WORK/up-test.out" 2>&1 || cat "$WORK/up-test.out"
+check "uptime test: a 1-minute check on /health that can never pass" has "monitoring uptime create edgewise-uptime-test .*--path=/health .*--matcher-content=edgewise-uptime-test-never-in-the-body .*--period=1" "$U/calls.log"
+check "  it waits for the alert and says when it opened" hasf "the alert opened after" "$WORK/up-test.out"
+check "  the test check is gone afterwards, the real five stay" bash -c "! grep -q edgewise-uptime-test '$U/mon-checks' && [[ \$(wc -l <'$U/mon-checks') == 5 ]]"
+rm -f "$U/mon-looks"
+if FAKE_ALERT_AFTER=999 UPTIME_POLL_SECONDS=0 UPTIME_TEST_MINUTES=0 "$GCP/ops.sh" uptime test >"$WORK/up-none.out" 2>&1; then up_rc=0; else up_rc=$?; fi
+check "uptime test with no alert: fails, says so, and still removes its check" bash -c "[[ $up_rc != 0 ]] && grep -q 'no alert opened' '$WORK/up-none.out' && ! grep -q edgewise-uptime-test '$U/mon-checks'"
+"$GCP/ops.sh" uptime status >"$WORK/up-st.out" 2>&1 || true
+check "uptime status lists the checks, the policy, the channel and open alerts" bash -c "grep -q 'uptime list-configs' '$U/calls.log' && grep -q 'policies list' '$U/calls.log' && grep -q 'alerts list' '$U/calls.log'"
+"$GCP/ops.sh" uptime clear >"$WORK/up-clr.out" 2>&1 || cat "$WORK/up-clr.out"
+check "uptime clear: the policy, every check and the channel are gone" bash -c "[[ ! -s '$U/mon-policies' && ! -s '$U/mon-checks' && ! -s '$U/mon-channels' ]]"
+export FAKE_STATE="$WORK/state"
+
+echo "== after a release: the live service from the outside"
+printf '{"ok":true,"live":true}' >"$WORK/compare-health"
+printf '{"ok": true, "ready": true, "world": "v2"}' >"$WORK/live-health"; echo 200 >"$WORK/live-code"
+PATH="$WORK/curlbin:$PATH" "$GCP/update.sh" --store "demo=$store" >"$WORK/upd-l1.out" 2>&1 || cat "$WORK/upd-l1.out"
+check "says the live service is ready, with its address" hasf "the live service is ready: https://edgewise-api.manideep.info/api/brief" "$WORK/upd-l1.out"
+echo 404 >"$WORK/live-code"
+PATH="$WORK/curlbin:$PATH" "$GCP/update.sh" --store "demo=$store" >"$WORK/upd-l2.out" 2>&1 || cat "$WORK/upd-l2.out"
+check "a 404 there means its route is not on yet: run ./provision.sh" hasf "route is not on yet (/mcp/* is still on the relay): run ./provision.sh" "$WORK/upd-l2.out"
 
 echo "== nothing secret in the tree"
 check "no key-shaped strings in deploy/gcp" bash -c "! grep -rEI 'sk-ant-[A-Za-z0-9_-]{10,}|AIza[0-9A-Za-z_-]{20,}|BEGIN (RSA |EC )?PRIVATE KEY' '$GCP' --include='*' -l"
