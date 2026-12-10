@@ -282,10 +282,14 @@ stage_fresh_draw() {
   bench questions-relate --set fresh --seed-from-commit "$COMMIT" "${EXCLUDE_ARGS[@]}" --out "$FRESH" \
     ${STORE_ARGS[@]+"${STORE_ARGS[@]}"}
   bench questions-relate --verify "$FRESH" ${STORE_ARGS[@]+"${STORE_ARGS[@]}"}
-  local sha
+  local sha commit
   sha="$("$PY" -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$FRESH")"
+  commit="$(git -C "$REPO" rev-parse --verify --quiet "$COMMIT^{commit}" || true)"
+  [ -n "$commit" ] || commit="$COMMIT"
   echo
-  echo "Record this line in $FRESH_PREREG, then commit both files before fresh-run:"
+  echo "Record these two lines in $FRESH_PREREG (section 3 and section 4), then commit both files before"
+  echo "fresh-run; its preflight refuses a draw whose commit is not the recorded freeze commit:"
+  echo "- **Freeze commit:** \`$commit\`"
   echo "- \`$FRESH\`: SHA-256 \`$sha\`"
 }
 

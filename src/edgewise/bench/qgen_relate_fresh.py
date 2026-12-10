@@ -5,23 +5,29 @@ fresh test set.
 the same variants, the same Cypher statements and the same check against the independent oracle. How each
 answer is computed does not change; only which anchors are drawn does.
 
-- **Exclusions.** Every anchor a question of an excluded file used is left out: the item it names, and
-  for a question that names no item, its answer and its superlative or title word (``_named``, the rule
-  within a set). The left-out items join the draw's banned set, as dev's items did for test, so a new
-  question neither names nor needs one (people and the private items aside, as between dev and test).
+- **Exclusions.** Every item a question of an excluded file named or needed is left out: the item it
+  names, its answer and every item on its answer's path, and for a question that names no item, its
+  superlative or title word too (``_named`` and ``_needs``, the rule by which test left out dev's
+  items). People and the private items are exempt, as between dev and test. A new question neither names
+  nor needs a left-out item. The fresh test draw uses this rule; the extra dev sets, drawn before it,
+  left out the named items only (``Excluded.items``) and still verify by that rule.
 - **Cells and classes.** A cell is a group of variants and, for a group of facts, a hop count. A class is
   what the report counts: facts by hop count, none, hidden, boundary, and the two kinds of question that
   name no item (a superlative, a title word).
-- **The fresh test draw** asks each cell for what the old test file had of it (``FRESH_MIX``). A cell that
-  runs short gives what it has; its class then fills the rest from its other cells where it can. The
-  file's header and the command's output report every shortfall, per cell and per class.
+- **The fresh test draw** asks each cell for what the old test file had of it (``FRESH_MIX``), but never
+  for more than half of the cell's eligible anchors (``capped_mix``), so every question is a real random
+  pick and no listing of a thin pool can tell which anchors the set holds. A cell that runs short gives
+  what it has; its class then fills the rest from its other cells where it can, the fullest first, each
+  again within half of its eligible anchors. The file's header and the command's output report every
+  shortfall, per cell and per class. Its exclusions are exactly ``FRESH_EXCLUDE``.
 - **The extra dev draw** takes no hidden, boundary or superlative question, and nothing from a cell the
   fresh test could run short of: it uses only the cells with at least ``PLENTY`` eligible anchors for each
   question the fresh test asks of them. Every item an eligible anchor of the other cells needs is kept off
   (as hidden and boundary items are kept off fact questions), so an extra dev set never takes what the
   fresh test could use. Its questions follow the old test file's mix over the cells it may use.
-- **The fresh seed** is the SHA-256 of the code freeze commit's 40-character id (``commit_seed``), so no
-  one picks it.
+- **The fresh seed** is the SHA-256 of the code freeze commit's 40-character id (``commit_seed``). Whoever
+  makes the freeze commit could make many and draw from each before naming one; the pre-registration
+  states that limit, and the run refuses a file whose commit is not the one it records.
 - **Counts only** (``plan``): the eligible anchors per variant and per cell, and the mix a fresh draw
   would get at most, with no draw.
 
@@ -111,6 +117,13 @@ OLD_FILES: Final = (
     Path("bench/relate-repo/questions-dev.toml"),
 )
 EXTRA_DEV_DIR: Final = Path("bench/relate-repo/extra-dev")
+# The files the fresh test leaves out, exactly: the old test and dev files and the three extra dev sets.
+# ``run-relate-bench.sh`` lists the same paths in ``FRESH_EXCLUDE``; the fresh run's preflight refuses a
+# file drawn with any other list.
+FRESH_EXCLUDE: Final = (
+    *(p.as_posix() for p in OLD_FILES),
+    *(f"{EXTRA_DEV_DIR.as_posix()}/questions-extra-dev-{n}.toml" for n in (2, 3, 4)),
+)
 SET_OF: Final[Mapping[DrawKind, str]] = {"fresh-test": "test", "extra-dev": "dev"}
 
 
@@ -238,7 +251,8 @@ class Excluded:
     path: str  # as the header writes it
     sha256: str
     questions: int
-    items: frozenset[str]
+    items: frozenset[str]  # what its questions named (the extra dev sets' rule)
+    needed: frozenset[str] = frozenset()  # what they named or needed, people and private items aside
 
 
 def _key_of(ctx: Context, v: q.Variant, params: Mapping[str, Any]) -> q.Key | None:
@@ -261,6 +275,7 @@ def read_excluded(path: Path, ctx: Context, *, shown: str | None = None) -> Excl
     if raw.get("graph_digest", ctx.digest) != ctx.digest:
         raise ValueError(f"{path} was generated from another store ({raw.get('graph_digest')})")
     items: set[str] = set()
+    needed: set[str] = set()
     entries = raw.get("question", [])
     for e in entries:
         v = q.BY_NAME.get(str(e.get("variant")))
@@ -273,17 +288,28 @@ def read_excluded(path: Path, ctx: Context, *, shown: str | None = None) -> Excl
             raise ValueError(
                 f"{path}: question {e.get('id')}: its params name no eligible anchor of {v.name}"
             )
-        items |= q._named(v, key, ctx.found[v.name][key])
+        e_found = ctx.found[v.name][key]
+        named = q._named(v, key, e_found)
+        items |= named
+        needed |= {i for i in named | q._needs(v, key, e_found) if not q._exempt(i, ctx.private)}
     return Excluded(
         path=shown if shown is not None else path.as_posix(),
         sha256=hashlib.sha256(text.encode("utf-8")).hexdigest(),
         questions=len(entries),
         items=frozenset(items),
+        needed=frozenset(needed),
     )
 
 
-def banned_by(excluded: Iterable[Excluded]) -> frozenset[str]:
-    return frozenset().union(*(x.items for x in excluded))
+def banned_by(excluded: Iterable[Excluded], *, needed: bool = False) -> frozenset[str]:
+    """The items a draw may neither name nor need: what the excluded files named, or with ``needed`` (the
+    fresh test's rule) what they named or needed."""
+    return frozenset().union(*((x.needed if needed else x.items) for x in excluded))
+
+
+def capped_mix(mix: Mapping[Cell, int], found: Pool) -> dict[Cell, int]:
+    """``mix`` with no cell asking for more than half of its eligible anchors (rounded down)."""
+    return {c: min(n, found.count(c) // 2) for c, n in mix.items()}
 
 
 # Eligible anchors ------------------------------------------------------------------------------------------
@@ -359,6 +385,11 @@ def _cells_of_class(ctx: Context, cls: str) -> list[Cell]:
     return sorted(cells, key=cell_order)
 
 
+def _class_room(ctx: Context, found: Pool, cls: str) -> int:
+    """The most a capped draw takes from a class: half of each of its cells' eligible anchors."""
+    return sum(found.count(c) // 2 for c in _cells_of_class(ctx, cls))
+
+
 def _restricted(ctx: Context, cells: Sequence[Cell]) -> tuple[list[q.Variant], dict[str, dict[q.Key, Found]]]:
     """The variants of ``cells`` and their anchors that fall in one of them."""
     chosen = set(cells)
@@ -423,18 +454,22 @@ def draw_cells(
     banned: Iterable[str],
     keep: frozenset[str] = frozenset(),
     id_prefix: str,
+    cap: bool = False,
 ) -> tuple[list[q.Generated], Tally]:
     """Draw ``mix`` from what ``banned`` and ``keep`` leave, with the pick of the dev and test files.
 
     Cell by cell, the scarcest first (fewest eligible anchors per question asked, then the order of the
     variants), so a cell another can stand in for never takes what only the scarcer one could use; the
     scarce cells' items are kept off the others, as for the dev and test files. Then each class that ran
-    short fills from all its cells. Ids are ``id_prefix``-NN."""
+    short fills from all its cells. With ``cap`` (the fresh test), no cell gives more than half of its
+    eligible anchors, its own draw and the fill together, so no question is forced. Ids are
+    ``id_prefix``-NN."""
     rng = random.Random(seed)  # noqa: S311 - a seeded draw of questions, not security
     banned = frozenset(banned)
     state = _state(ctx, banned, keep, rng)
     base = state.reserved
     eligible = pool(ctx, banned, keep)
+    limit = capped_mix(mix, eligible) if cap else dict(mix)
     scarce = _scarce_cells(ctx, eligible, mix)
     picks: list[Pick] = []
     drawn: dict[Cell, int] = {}
@@ -442,21 +477,38 @@ def draw_cells(
     for cell in sorted(asked, key=lambda c: (Fraction(eligible.count(c), mix[c]), cell_order(c))):
         state.reserved = base.union(*(items for c, items in scarce.items() if c != cell))
         variants, found = _restricted(ctx, [cell])
-        chosen = q._pick(variants, found, mix[cell], state, ctx.private)
+        chosen = q._pick(variants, found, limit[cell], state, ctx.private)
         drawn[cell] = len(chosen)
         picks += chosen
     filled: dict[Cell, int] = defaultdict(int)
     for cls in CLASSES:
+        cells = _cells_of_class(ctx, cls)
         missing = sum(n for c, n in mix.items() if cell_class(c) == cls) - sum(
             n for c, n in drawn.items() if cell_class(c) == cls
         )
         if missing <= 0:
             continue
         state.reserved = base.union(*(items for c, items in scarce.items() if cell_class(c) != cls))
-        variants, found = _restricted(ctx, _cells_of_class(ctx, cls))
-        for v, k in q._pick(variants, found, missing, state, ctx.private):
-            filled[cell_of(v, ctx.found[v.name][k].hops)] += 1
-            picks.append((v, k))
+        # Uncapped, the class fills from all its cells at once. Capped, cell by cell, the fullest first,
+        # each within half of its eligible anchors less what it gave already.
+        groups = (
+            [[c] for c in sorted(cells, key=lambda c: (-eligible.count(c), cell_order(c)))]
+            if cap
+            else [cells]
+        )
+        for group in groups:
+            room = missing
+            if cap:
+                room = min(missing, eligible.count(group[0]) // 2 - drawn.get(group[0], 0) - filled[group[0]])
+            if room <= 0:
+                continue
+            variants, found = _restricted(ctx, group)
+            for v, k in q._pick(variants, found, room, state, ctx.private):
+                filled[cell_of(v, ctx.found[v.name][k].hops)] += 1
+                picks.append((v, k))
+                missing -= 1
+            if missing <= 0:
+                break
     rng.shuffle(picks)
     questions = [
         q._question(f"{id_prefix}-{n:02d}", v, k, ctx.found[v.name][k], ctx.show, rng)
@@ -474,12 +526,14 @@ def fresh_test(
     mix: Mapping[Cell, int] = FRESH_MIX,
     id_prefix: str = FRESH_PREFIX,
 ) -> Draw:
-    """The fresh test set: ``mix`` from what the excluded files leave. Give the freeze ``commit`` (the
-    seed is then ``commit_seed(commit)``) or, for a throwaway draw, a ``seed``."""
+    """The fresh test set: ``mix``, each cell capped at half its pool, from what the excluded files leave
+    (named or needed). Give the freeze ``commit`` (the seed is then ``commit_seed(commit)``) or, for a
+    throwaway draw, a ``seed``."""
     if (commit is None) == (seed is None):
         raise ValueError("give the freeze commit or a seed, not both and not neither")
     used = commit_seed(commit) if commit is not None else str(seed)
-    questions, tally = draw_cells(ctx, mix, seed=used, banned=banned_by(excluded), id_prefix=id_prefix)
+    banned = banned_by(excluded, needed=True)
+    questions, tally = draw_cells(ctx, mix, seed=used, banned=banned, id_prefix=id_prefix, cap=True)
     return Draw("fresh-test", used, commit, tuple(excluded), id_prefix, questions, tally)
 
 
@@ -532,33 +586,37 @@ def extra_dev(
 class Plan:
     """The pool a fresh draw would start from, with no draw: eligible anchors per variant and per cell, and
     per class the questions asked and the most a draw can give (``room``: distinct anchors the class's
-    cells hold, so two questions never name one item)."""
+    cells hold, so two questions never name one item, and ``capped``: half of each cell's pool)."""
 
     excluded: tuple[Excluded, ...]
     by_variant: dict[str, int]
     by_cell: dict[Cell, int]
     asked: dict[str, int]
     room: dict[str, int]
+    capped: dict[str, int]
     extra_dev: dict[Cell, int]
     kept: tuple[Cell, ...]
 
     def at_most(self) -> dict[str, int]:
-        return {c: min(self.asked[c], self.room[c]) for c in CLASSES}
+        return {c: min(self.asked[c], self.room[c], self.capped[c]) for c in CLASSES}
 
 
 def plan(ctx: Context, excluded: Sequence[Excluded], mix: Mapping[Cell, int] = FRESH_MIX) -> Plan:
-    found = pool(ctx, banned_by(excluded))
+    """The fresh test's pool by its rule (named or needed items left out), and what an extra dev draw
+    would take by its own rule (named items left out)."""
+    found = pool(ctx, banned_by(excluded, needed=True))
     room: dict[str, set[frozenset[str]]] = defaultdict(set)
     for cell, picks in found.by_cell.items():
         for v, k in picks:
             room[cell_class(cell)].add(frozenset(q._named(v, k, ctx.found[v.name][k])))
-    counts, kept = extra_dev_mix(found, mix)
+    counts, kept = extra_dev_mix(pool(ctx, banned_by(excluded)), mix)
     return Plan(
         excluded=tuple(excluded),
         by_variant=found.by_variant,
         by_cell={c: found.count(c) for c in sorted(set(found.by_cell) | set(mix), key=cell_order)},
         asked=by_class(mix),
         room={c: len(room[c]) for c in CLASSES},
+        capped={c: _class_room(ctx, found, c) for c in CLASSES},
         extra_dev=counts,
         kept=kept,
     )
@@ -567,15 +625,21 @@ def plan(ctx: Context, excluded: Sequence[Excluded], mix: Mapping[Cell, int] = F
 def plan_lines(p: Plan, mix: Mapping[Cell, int] = FRESH_MIX) -> list[str]:
     """The plan as text: counts only, never a question."""
     lines = [f"exclusions: {len(p.excluded)} files"]
-    lines += [f"  {x.path}: {x.questions} questions, {len(x.items)} items left out" for x in p.excluded]
+    lines += [
+        f"  {x.path}: {x.questions} questions, {len(x.needed)} items named or needed left out"
+        for x in p.excluded
+    ]
     lines += ["eligible anchors left, per variant:"]
     lines += [f"  {name:28} {n:5}" for name, n in p.by_variant.items()]
     lines += ["eligible anchors left, per cell (the fresh test asks):"]
     lines += [f"  {cell_name(c):28} {n:5}  ({mix.get(c, 0)})" for c, n in p.by_cell.items()]
     at_most = p.at_most()
-    lines += ["fresh test mix, per class: asked, room (distinct anchors left), at most drawn, short:"]
     lines += [
-        f"  {c:16} asked {p.asked[c]:3}  room {p.room[c]:5}  at most {at_most[c]:3}  "
+        "fresh test mix, per class: asked, room (distinct anchors left), half the pool (the cap), at most "
+        "drawn, short:"
+    ]
+    lines += [
+        f"  {c:16} asked {p.asked[c]:3}  room {p.room[c]:5}  half {p.capped[c]:5}  at most {at_most[c]:3}  "
         f"short {p.asked[c] - at_most[c]:3}"
         for c in CLASSES
     ]
@@ -619,9 +683,10 @@ def summary_lines(d: Draw) -> list[str]:
 def _provenance(d: Draw) -> list[str]:
     what = {
         "fresh-test": [
-            "# Draw: the fresh test set. Each cell asks for what the old test file had of it, from what the",
-            "# excluded files leave; a cell that runs short gives what it has, then its class fills the rest",
-            "# from its other cells where it can. The counts below say what ran short.",
+            "# Draw: the fresh test set. Each cell asks for what the old test file had of it, and never more",
+            "# than half of its eligible anchors, from what the excluded files leave; a cell that runs short",
+            "# gives what it has, then its class fills the rest from its other cells, each within half of",
+            "# its eligible anchors. The counts below say what ran short.",
         ],
         "extra-dev": [
             "# Draw: an extra dev set. No hidden, boundary or superlative question, and nothing from a cell",
@@ -635,7 +700,11 @@ def _provenance(d: Draw) -> list[str]:
             f"# freeze_commit = {json.dumps(d.commit)}",
             "# The seed is the SHA-256 of the freeze commit's 40-character id, as ASCII.",
         ]
-    lines += ["# Every anchor used by a question of these files is left out:"]
+    lines += [
+        "# Every item a question of these files named or needed is left out (people and private items aside):"
+        if d.kind == "fresh-test"
+        else "# Every anchor used by a question of these files is left out:"
+    ]
     lines += [f"# exclude = {json.dumps(x.path)} sha256 {json.dumps(x.sha256)}" for x in d.excluded]
     lines += [f"# {line}" for line in summary_lines(d)]
     return lines
@@ -677,7 +746,8 @@ def read_header(text: str) -> Header:
 
 def verify(path: Path, ctx: Context, repo: Path = Path()) -> list[str]:
     """Problems with a drawn file, none when it is exactly what its header's draw gives: each excluded file
-    as recorded, the seed the freeze commit's when the file names one, and the same bytes again."""
+    as recorded, the seed the freeze commit's when the file names one, and the same bytes again. Which
+    files a fresh test must leave out (``FRESH_EXCLUDE``) is the fresh run's preflight's check."""
     text = path.read_text(encoding="utf-8")
     try:
         h = read_header(text)
@@ -711,6 +781,7 @@ def verify(path: Path, ctx: Context, repo: Path = Path()) -> list[str]:
 
 __all__ = [
     "CLASSES",
+    "FRESH_EXCLUDE",
     "FRESH_MIX",
     "Context",
     "Draw",

@@ -52,7 +52,10 @@ def _excluded(paths: list[Path], ctx: fr.Context) -> list[fr.Excluded]:
         except (ValueError, OSError) as e:
             _fail(f"--exclude: {e}")
     for x in out:
-        typer.echo(f"  excluded {x.path}: {x.questions} questions, {len(x.items)} items left out")
+        typer.echo(
+            f"  excluded {x.path}: {x.questions} questions; items named {len(x.items)} (the extra dev rule), "
+            f"named or needed {len(x.needed)} (the fresh test rule)"
+        )
     return out
 
 

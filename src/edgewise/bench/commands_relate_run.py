@@ -14,7 +14,7 @@ import shutil
 import subprocess
 import sys
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Literal, NoReturn
@@ -32,6 +32,15 @@ LEVELS = ("dry", "smoke", "counted", "dev", "all", "test", "fresh")  # test: the
 FROZEN_PATHS = ("src", "scopes", "relate-repo.schema.toml", "pyproject.toml", "uv.lock")
 SMOKE_QUESTIONS = 2
 SHA_LINE = re.compile(r"^- `([^`]+)`: SHA-256 `([0-9a-f]{64})`", re.M)
+# An approved status line: "**Status: APPROVED" then a space, comma, period or the closing stars. So
+# "**Status: NOT APPROVED", "**Status: DRAFT ... approval" and "**Status: APPROVEDX" are not approved.
+APPROVED_LINE = re.compile(r"^\*\*Status: APPROVED(?=[ ,.*])")
+DRAFT_LINE = re.compile(r"^This is a draft\b", re.M)
+# The pre-registration's table of the files the fresh test leaves out, and its recorded freeze commit.
+EXCLUDE_ROW = re.compile(r"^\| `([^`]+)` \| `([0-9a-f]{64})` \|$", re.M)
+FREEZE_LINE = re.compile(r"^- \*\*Freeze commit:\*\* (.*)$", re.M)
+# Ignored files the fresh run's code check lets be under the frozen paths: Python's bytecode caches.
+CACHE_FILE = re.compile(r"(^|/)__pycache__/[^/]+\.pyc$")
 
 
 def _fail(message: str) -> NoReturn:
@@ -72,6 +81,20 @@ def _sha256(path: Path) -> str:
     return sha256_file(path)
 
 
+def package_versions(names: Sequence[str] = ("anthropic", "mcp", "typer")) -> str:
+    """The installed versions of the packages the arms call, for the run's record. Read from the
+    installed metadata; not compared with ``uv.lock``."""
+    from importlib.metadata import PackageNotFoundError, version
+
+    out = []
+    for name in names:
+        try:
+            out.append(f"{name} {version(name)}")
+        except PackageNotFoundError:
+            out.append(f"{name} not installed")
+    return ", ".join(out)
+
+
 def key_present(env_file: Path | None, environ: Mapping[str, str]) -> tuple[bool, str]:
     """Whether ANTHROPIC_API_KEY is set in the environment or in ``env_file``. Presence only: the value
     is never returned, printed or logged. The environment wins, as ``load_env_file`` has it."""
@@ -106,16 +129,15 @@ def check_preregistration(repo: Path, prereg: Path, files: Mapping[str, Path]) -
         out.append(Check("pre-registration committed", False, f"{name} {why}: commit it first"))
     text = path.read_text(encoding="utf-8")
     status = next((ln for ln in text.splitlines() if ln.startswith("**Status")), "")
-    approved = "approved" in status.lower() and "draft" not in status.lower()
-    out.append(
-        Check(
-            "pre-registration approved",
-            approved,
-            status.strip("* ")
-            if approved
-            else f"the status is not APPROVED ({status.strip('* ') or 'no status line'})",
+    status_ok, draft_left = APPROVED_LINE.match(status) is not None, DRAFT_LINE.search(text) is not None
+    if not status_ok:
+        why = (
+            f"the status line does not start '**Status: APPROVED' ({status.strip('* ') or 'no status line'})"
         )
-    )
+    else:
+        why = "the status is APPROVED but the draft paragraph ('This is a draft ...') is still there"
+    approved = status_ok and not draft_left
+    out.append(Check("pre-registration approved", approved, status.strip("* ") if approved else why))
     recorded = {m.group(1): m.group(2) for m in SHA_LINE.finditer(text)}
     for label, qpath in files.items():
         rel = _rel(qpath, repo)
@@ -163,7 +185,13 @@ def run_preflight(
     need_test = level in ("dry", "counted", "all", "test", "fresh")
     need_dev = level != "fresh"  # the fresh run asks its test file alone
     paid = level != "dry"
-    out = [Check("python environment", True, f"Python {sys.version.split()[0]}, edgewise {__version__}")]
+    out = [
+        Check(
+            "python environment",
+            True,
+            f"Python {sys.version.split()[0]}, edgewise {__version__}, {package_versions()}",
+        )
+    ]
 
     world = None
     try:
@@ -223,7 +251,7 @@ def run_preflight(
         out.append(Check("question ids", False, f"dev and test share ids: {', '.join(both[:5])}"))
 
     if level == "fresh":
-        out += check_fresh(repo, test, world.store if world is not None else None)
+        out += check_fresh(repo, test, world.store if world is not None else None, prereg)
     if level in ("counted", "all", "fresh"):
         out += check_preregistration(repo, prereg, files)
         code, dirty = _git(repo, "status", "--porcelain", "--untracked-files=no")
@@ -264,10 +292,11 @@ def _region_check(path: Path, world: object | None) -> Check:
     )
 
 
-def check_fresh(repo: Path, fresh: Path, store: Path | None) -> list[Check]:
+def check_fresh(repo: Path, fresh: Path, store: Path | None, prereg: Path) -> list[Check]:
     """The fresh test file, as its run needs it: exactly the draw its header describes (the seed the
-    SHA-256 of the freeze commit, each excluded file as recorded, the same bytes again), and no code,
-    grant or schema changed between the freeze commit and the commit checked out."""
+    SHA-256 of the freeze commit, each excluded file as recorded, the same bytes again), drawn from the
+    freeze commit the pre-registration records and with exactly the five exclusions it lists, and
+    nothing in the repository changed since that commit but the fresh file and the pre-registration."""
     from ..store import Store
     from . import qgen_relate_fresh as fr
 
@@ -286,27 +315,96 @@ def check_fresh(repo: Path, fresh: Path, store: Path | None) -> list[Check]:
     if problems:
         return [Check("fresh draw", False, "; ".join(problems))]
     commit = header.commit or ""
-    out = [
+    path = prereg if prereg.is_absolute() else repo / prereg
+    text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    return [
         Check(
             "fresh draw",
             True,
             f"{fresh} is the draw its header describes: seed SHA-256 of {commit[:12]}, "
             f"{len(header.excluded)} files excluded as recorded",
-        )
+        ),
+        _freeze_recorded(commit, text, _rel(path, repo)),
+        _exclusions_recorded(header.excluded, fr.FRESH_EXCLUDE, text, _rel(path, repo)),
+        _code_frozen(repo, commit, allowed={_rel(fresh, repo), _rel(path, repo)}),
+        _nothing_untracked(repo),
     ]
-    paths = ", ".join(FROZEN_PATHS)
+
+
+def _freeze_recorded(commit: str, prereg_text: str, name: str) -> Check:
+    """The draw's freeze commit is the one the pre-registration records on its "Freeze commit:" line."""
+    found = FREEZE_LINE.search(prereg_text)
+    recorded = re.fullmatch(r"`?([0-9a-f]{40})`?\.?", found.group(1).strip()) if found else None
+    if recorded is None:
+        return Check("freeze commit recorded", False, f"{name} records no freeze commit (a 40-character id)")
+    if recorded.group(1) != commit:
+        return Check(
+            "freeze commit recorded",
+            False,
+            f"the draw's commit {commit[:12]} is not the freeze commit {name} records "
+            f"({recorded.group(1)[:12]})",
+        )
+    return Check(
+        "freeze commit recorded", True, f"the draw's commit is the one {name} records ({commit[:12]})"
+    )
+
+
+def _exclusions_recorded(
+    excluded: Sequence[tuple[str, str]], wanted: Sequence[str], prereg_text: str, name: str
+) -> Check:
+    """The draw left out exactly ``wanted``, in that order, each with the SHA-256 the pre-registration's
+    table records."""
+    paths = [p for p, _ in excluded]
+    if paths != list(wanted):
+        return Check(
+            "fresh exclusions", False, f"the draw left out {paths}, not the {len(wanted)} files {wanted}"
+        )
+    table = {m.group(1): m.group(2) for m in EXCLUDE_ROW.finditer(prereg_text)}
+    wrong = [p for p, sha in excluded if table.get(p) != sha]
+    if wrong:
+        return Check(
+            "fresh exclusions", False, f"{name} records another SHA-256, or none, for {', '.join(wrong)}"
+        )
+    return Check(
+        "fresh exclusions", True, f"the {len(wanted)} files {name} lists, each with the SHA-256 it records"
+    )
+
+
+def _code_frozen(repo: Path, commit: str, *, allowed: set[str]) -> Check:
+    """Nothing tracked changed between the freeze commit and HEAD but the ``allowed`` files, and the
+    freeze commit is an ancestor of HEAD."""
     if _git(repo, "merge-base", "--is-ancestor", commit, "HEAD")[0] != 0:
-        out.append(Check("code frozen", False, f"the freeze commit {commit[:12]} is not an ancestor of HEAD"))
-        return out
-    code, changed = _git(repo, "diff", "--name-only", commit, "HEAD", "--", *FROZEN_PATHS)
+        return Check("code frozen", False, f"the freeze commit {commit[:12]} is not an ancestor of HEAD")
+    code, changed = _git(repo, "diff", "--name-only", "--no-renames", commit, "HEAD")
     if code != 0:
-        out.append(Check("code frozen", False, f"git diff against {commit[:12]} failed"))
-    elif changed:
-        n = len(changed.splitlines())
-        out.append(Check("code frozen", False, f"{n} file(s) under {paths} changed since {commit[:12]}"))
-    else:
-        out.append(Check("code frozen", True, f"nothing under {paths} changed since {commit[:12]}"))
-    return out
+        return Check("code frozen", False, f"git diff against {commit[:12]} failed")
+    others = sorted(set(changed.splitlines()) - allowed)
+    if others:
+        shown = ", ".join(others[:5]) + (f" (and {len(others) - 5} more)" if len(others) > 5 else "")
+        return Check(
+            "code frozen",
+            False,
+            f"{len(others)} file(s) besides {' and '.join(sorted(allowed))} changed since {commit[:12]}: "
+            f"{shown}",
+        )
+    return Check(
+        "code frozen", True, f"nothing but {' and '.join(sorted(allowed))} changed since {commit[:12]}"
+    )
+
+
+def _nothing_untracked(repo: Path) -> Check:
+    """No untracked or ignored file under the frozen paths (``PYTHONPATH=src`` would import one), bytecode
+    caches aside."""
+    code, listed = _git(
+        repo, "status", "--porcelain", "--untracked-files=all", "--ignored", "--", *FROZEN_PATHS
+    )
+    if code != 0:
+        return Check("no untracked code", False, "git status failed")
+    extra = [ln[3:] for ln in listed.splitlines() if ln[:2] in ("??", "!!") and not CACHE_FILE.search(ln[3:])]
+    if extra:
+        shown = ", ".join(extra[:5]) + (f" (and {len(extra) - 5} more)" if len(extra) > 5 else "")
+        return Check("no untracked code", False, f"{len(extra)} untracked or ignored file(s): {shown}")
+    return Check("no untracked code", True, f"no untracked or ignored file under {', '.join(FROZEN_PATHS)}")
 
 
 def question_count(path: Path) -> int:

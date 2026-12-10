@@ -128,7 +128,7 @@ pass or fail, and file hashes.
 | Stage | What it does | Spends money |
 |---|---|---|
 | `fresh-plan` | Counts only: the anchors the five excluded files leave, per variant and per cell, and the most a fresh draw can give per class. Draws nothing and writes nothing. | no |
-| `fresh-draw --commit REV` | Draws `bench/relate-repo/questions-fresh.toml`. The seed is the SHA-256 of the commit's 40-character id. Every anchor of the five excluded files is left out. Checks the file against the world and redraws it from its header to compare the bytes, then prints the SHA-256 line for the pre-registration. Never overwrites the file. | no |
+| `fresh-draw --commit REV` | Draws `bench/relate-repo/questions-fresh.toml`. The seed is the SHA-256 of the commit's 40-character id. Every item a question of the five excluded files named or needed is left out, and no cell gives more than half of its eligible anchors. Checks the file against the world and redraws it from its header to compare the bytes, then prints the two lines for the pre-registration: the freeze commit and the file's SHA-256. Never overwrites the file. | no |
 | `fresh-dry` | No model: runs every arm on the fresh file (or, before the draw, on a throwaway draw with a random seed) in a scratch folder made by `mktemp` outside the repo, then score-v2, check-v2, report-v2, relate-errors, the headline, the cost and the table by class. Each step's output goes to a log in the scratch folder; the stage prints pass or fail per step and counts only, and removes the scratch folder. `RELATE_BENCH_KEEP_SCRATCH=1` keeps it, questions and all. | no |
 | `fresh-run` | The preflight for the fresh run (below), the estimate, then the fresh file, `--counted`, arms P, E and R, 1 run, into `bench/results/relate-repo-fresh-<date>/`. Stops with exit status 2 until you pass `--yes`. | yes, about 3 conversations per question |
 | `fresh-score` | score-v2, check-v2, report-v2, relate-errors, the headline table, the cost, and the table by class (`by-class.md`). | no |
@@ -142,10 +142,15 @@ The fresh run's preflight (`edgewise bench relate-preflight --for fresh`) checks
 - the fresh file: 0 errors in the world's check, and exactly the draw its header describes (the seed is the
   SHA-256 of the freeze commit, each excluded file still has its recorded SHA-256, and the same bytes
   again);
-- the frozen code: the freeze commit is an ancestor of HEAD, and nothing under `src`, `scopes`,
-  `relate-repo.schema.toml`, `pyproject.toml` or `uv.lock` changed since it;
-- `bench/relate-repo/PREREGISTRATION-2.md`: committed as it stands, status APPROVED, and the fresh file's
-  SHA-256 as recorded;
+- the draw's freeze commit: the one `PREREGISTRATION-2.md` records on its `- **Freeze commit:**` line;
+- the draw's exclusions: exactly the five files above, in that order, each with the SHA-256 the
+  pre-registration's table records;
+- the frozen code: the freeze commit is an ancestor of HEAD, and no tracked file changed since it but the
+  fresh file and the pre-registration (so not the code, the grants, the schema, `pyproject.toml`,
+  `uv.lock`, either run script or the world manifest); and no untracked or ignored file lies under `src`,
+  `scopes`, `relate-repo.schema.toml`, `pyproject.toml` or `uv.lock` (bytecode caches aside);
+- `bench/relate-repo/PREREGISTRATION-2.md`: committed as it stands, a status line that starts
+  `**Status: APPROVED`, no draft paragraph left, and the fresh file's SHA-256 as recorded;
 - a clean git tree, and that `ANTHROPIC_API_KEY` is set (presence only).
 
 ### The commands, in order
@@ -157,10 +162,12 @@ bench/relate-repo/run-relate-bench.sh fresh-plan
 bench/relate-repo/run-relate-bench.sh fresh-draw --commit FREEZE
 ```
 
-`fresh-draw` prints a line of the form ``- `bench/relate-repo/questions-fresh.toml`: SHA-256 `<hex>` ``.
-Put it in section 4 of `PREREGISTRATION-2.md` in place of the line that says it is still to be recorded,
-record the freeze commit in section 3, and set the status line to APPROVED only with Mani's yes. Then
-commit the question file and the pre-registration, and nothing else:
+`fresh-draw` prints two lines: ``- **Freeze commit:** `<id>` `` and
+``- `bench/relate-repo/questions-fresh.toml`: SHA-256 `<hex>` ``. Put the first in section 3 of
+`PREREGISTRATION-2.md` and the second in section 4, each in place of the line that says it is still to be
+recorded. Set the status line to one that starts `**Status: APPROVED` and remove the draft paragraph, only
+with Mani's yes. Then commit the question file and the pre-registration, and nothing else (results are
+committed after the last arm ran: the preflight refuses any other changed file):
 
 ```
 git add bench/relate-repo/questions-fresh.toml bench/relate-repo/PREREGISTRATION-2.md
