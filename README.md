@@ -289,7 +289,7 @@ The demo crew is three agents on world v2, each with one grant from a scope file
 | ChatGPT (`chatgpt`) | Product | The decisions in Billing, Search and Accounts, the tickets they were made on and the docs they cite. No commits, no people. |
 | Gemini (`gemini`) | Support | The Help center's docs, nothing else. |
 
-A scope names the kinds of node, the links and their directions, the fields, where the region starts and what it must never enter ([scopes/v2/claude-code.toml](scopes/v2/claude-code.toml)). `bash examples/crew-org-chart/run.sh` runs everything below on world v2 in about 25 s, with scripted calls and no model. Every output here is from that run.
+A scope names the kinds of node, the links and their directions, the fields, where the region starts and what it must never enter ([scopes/v2/claude-code.toml](scopes/v2/claude-code.toml)). `bash examples/crew-org-chart/run.sh` runs the example on world v2 in about 25 s, with scripted calls and no model. Every output here is from that run: the commands it prints, and two queries on its store and ledger.
 
 **1. "Who can read people's records?" is one query.** World v2's personal data is its 32 people:
 
@@ -308,11 +308,11 @@ v2-crew@acab39e6a02f      31
 v2-open@b76e7a643162      32
 ```
 
-For one node, `edgewise who-can-see` adds the grants and the path from a start node, and `edgewise why-not` names the rule that keeps it out. The demo's Who can see screen shows the same for a private ticket: 1 of 5 readers has it.
+`edgewise crew who-can-read Person` asks the same of the crew's roles alone and prints the Cypher it runs. For one node, `edgewise who-can-see` adds the grants and the path from a start node, and `edgewise why-not` names the rule that keeps it out. The demo's Who can see screen shows the same for a private ticket: 1 of 5 readers has it.
 
 ![The demo's Who can see screen for Ticket:LDR-13, a private Leadership ticket: only the open link can see it; the scoped link and each demo agent show 'Outside its region. Why not'.](docs/images/who-can-see.png)
 
-**2. A check before every call.** [Ratchet](https://pypi.org/project/ratchet-authz-core/) checks the agent's token before the tool runs: bound to its Ed25519 identity, this store and this exact scope, unexpired, unrevoked and covering this tool. Then every tool runs a template that joins the region inside Relate, and the walker checks every returned id against the region again. Each decision goes to a hash-chained log, and `edgewise ledger sync` mirrors it into a Relate graph, where every refusal is one query:
+**2. A check before every call.** [Ratchet](https://pypi.org/project/ratchet-authz-core/) checks the agent's token before the tool runs: bound to its Ed25519 identity, this store and this exact scope, unexpired, unrevoked and covering this tool. Then every tool runs a template that joins the region inside Relate, and the walker checks every returned id against the region again. Each decision goes to a hash-chained log, and `edgewise ledger sync` mirrors it into a Relate graph, where every refusal is one query (run it with `edgewise ledger query`):
 
 ```cypher
 MATCH (e:Entry)
