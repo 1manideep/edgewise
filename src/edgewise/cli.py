@@ -41,6 +41,7 @@ from .graphio import Workspace, dump_store, write_store
 from .hosts import HostsError
 from .install import install_app
 from .ledger import LedgerError
+from .linear.commands import register as register_linear
 from .owner import (
     HOME_FILE,
     OwnerError,
@@ -3790,6 +3791,7 @@ def crew_budgets(
 register_bench_v2(bench_app)
 register_world(world_app)
 register_anyrepo(world_app)
+register_linear(world_app)
 register_adopt(app)
 
 if __name__ == "__main__":  # python -m edgewise.cli

@@ -1,0 +1,231 @@
+{
+ "query": "TeamIssues",
+ "variables": {
+  "team": "team-eng",
+  "after": "eng-p1"
+ },
+ "response": {
+  "data": {
+   "issues": {
+    "nodes": [
+     {
+      "id": "i-eng-5",
+      "identifier": "ENG-5",
+      "title": "Gift card checkout error",
+      "description": "Customers report an error at checkout with a gift card.",
+      "priority": 0,
+      "priorityLabel": "No priority",
+      "estimate": null,
+      "createdAt": "2026-12-03T09:00:00.000Z",
+      "updatedAt": "2026-12-03T17:00:00.000Z",
+      "team": {
+       "id": "team-eng",
+       "key": "ENG",
+       "name": "Engineering",
+       "visibility": "public"
+      },
+      "state": {
+       "name": "Canceled",
+       "type": "canceled"
+      },
+      "assignee": null,
+      "creator": {
+       "id": "u-priya",
+       "name": "Priya Raman",
+       "displayName": "priya"
+      },
+      "project": null,
+      "cycle": null,
+      "parent": null,
+      "labels": {
+       "nodes": [],
+       "pageInfo": {
+        "hasNextPage": false
+       }
+      },
+      "relations": {
+       "nodes": [
+        {
+         "type": "duplicate",
+         "relatedIssue": {
+          "identifier": "ENG-1",
+          "title": "Checkout fails when the cart holds a gift card",
+          "team": {
+           "id": "team-eng",
+           "key": "ENG",
+           "name": "Engineering",
+           "visibility": "public"
+          }
+         }
+        }
+       ],
+       "pageInfo": {
+        "hasNextPage": false
+       }
+      },
+      "inverseRelations": {
+       "nodes": [],
+       "pageInfo": {
+        "hasNextPage": false
+       }
+      }
+     },
+     {
+      "id": "i-eng-6",
+      "identifier": "ENG-6",
+      "title": "Cache order history per customer",
+      "description": "Keep the last fifty orders of each customer in the cache.",
+      "priority": 3,
+      "priorityLabel": "Medium",
+      "estimate": null,
+      "createdAt": "2026-11-21T09:00:00.000Z",
+      "updatedAt": "2026-11-21T17:00:00.000Z",
+      "team": {
+       "id": "team-eng",
+       "key": "ENG",
+       "name": "Engineering",
+       "visibility": "public"
+      },
+      "state": {
+       "name": "Todo",
+       "type": "unstarted"
+      },
+      "assignee": {
+       "id": "u-priya",
+       "name": "Priya Raman",
+       "displayName": "priya"
+      },
+      "creator": {
+       "id": "u-ana-l",
+       "name": "Ana Lindqvist",
+       "displayName": "ana"
+      },
+      "project": null,
+      "cycle": null,
+      "parent": null,
+      "labels": {
+       "nodes": [],
+       "pageInfo": {
+        "hasNextPage": false
+       }
+      },
+      "relations": {
+       "nodes": [
+        {
+         "type": "blocks",
+         "relatedIssue": {
+          "identifier": "ENG-3",
+          "title": "Order history page loads slowly",
+          "team": {
+           "id": "team-eng",
+           "key": "ENG",
+           "name": "Engineering",
+           "visibility": "public"
+          }
+         }
+        }
+       ],
+       "pageInfo": {
+        "hasNextPage": false
+       }
+      },
+      "inverseRelations": {
+       "nodes": [
+        {
+         "type": "related",
+         "issue": {
+          "identifier": "ENG-3",
+          "title": "Order history page loads slowly",
+          "team": {
+           "id": "team-eng",
+           "key": "ENG",
+           "name": "Engineering",
+           "visibility": "public"
+          }
+         }
+        }
+       ],
+       "pageInfo": {
+        "hasNextPage": false
+       }
+      }
+     },
+     {
+      "id": "i-eng-7",
+      "identifier": "ENG-7",
+      "title": "Read the gateway key from the secrets vault",
+      "description": "The checkout service still reads the signing key from an environment file.",
+      "priority": 2,
+      "priorityLabel": "High",
+      "estimate": null,
+      "createdAt": "2026-11-25T09:00:00.000Z",
+      "updatedAt": "2026-11-25T17:00:00.000Z",
+      "team": {
+       "id": "team-eng",
+       "key": "ENG",
+       "name": "Engineering",
+       "visibility": "public"
+      },
+      "state": {
+       "name": "Todo",
+       "type": "unstarted"
+      },
+      "assignee": {
+       "id": "u-tomek",
+       "name": "Tomek Nowak",
+       "displayName": "tomek"
+      },
+      "creator": {
+       "id": "u-tomek",
+       "name": "Tomek Nowak",
+       "displayName": "tomek"
+      },
+      "project": {
+       "id": "p-keyrot",
+       "slugId": "9c4d2e7f1a08",
+       "name": "Gateway key rotation"
+      },
+      "cycle": null,
+      "parent": null,
+      "labels": {
+       "nodes": [],
+       "pageInfo": {
+        "hasNextPage": false
+       }
+      },
+      "relations": {
+       "nodes": [
+        {
+         "type": "blocks",
+         "relatedIssue": {
+          "identifier": "SEC-4",
+          "title": "Rotate the payment gateway signing key",
+          "team": {
+           "id": "team-sec",
+           "key": "SEC",
+           "name": "Security",
+           "visibility": "private"
+          }
+         }
+        }
+       ],
+       "pageInfo": {
+        "hasNextPage": false
+       }
+      },
+      "inverseRelations": {
+       "nodes": [],
+       "pageInfo": {
+        "hasNextPage": false
+       }
+      }
+     }
+    ],
+    "pageInfo": {
+     "hasNextPage": false,
+     "endCursor": "eng-p2"
+    }
+   }
+  }
+ }
+}

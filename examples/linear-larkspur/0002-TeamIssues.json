@@ -1,0 +1,351 @@
+{
+ "query": "TeamIssues",
+ "variables": {
+  "team": "team-eng",
+  "after": null
+ },
+ "response": {
+  "data": {
+   "issues": {
+    "nodes": [
+     {
+      "id": "i-eng-2",
+      "identifier": "ENG-2",
+      "title": "Payment retries double-charge on a gateway timeout",
+      "description": "When the gateway times out, the retry charges the card again. Seen on 14 orders last week.",
+      "priority": 1,
+      "priorityLabel": "Urgent",
+      "estimate": 3,
+      "createdAt": "2026-12-02T09:00:00.000Z",
+      "updatedAt": "2026-12-02T17:00:00.000Z",
+      "team": {
+       "id": "team-eng",
+       "key": "ENG",
+       "name": "Engineering",
+       "visibility": "public"
+      },
+      "state": {
+       "name": "Todo",
+       "type": "unstarted"
+      },
+      "assignee": {
+       "id": "u-priya",
+       "name": "Priya Raman",
+       "displayName": "priya"
+      },
+      "creator": {
+       "id": "u-ana",
+       "name": "Ana Ruiz",
+       "displayName": "ana"
+      },
+      "project": {
+       "id": "p-checkout",
+       "slugId": "5e1f0c3a9b27",
+       "name": "Checkout revamp"
+      },
+      "cycle": {
+       "id": "c-eng-12",
+       "number": 12,
+       "name": "Cycle 12",
+       "startsAt": "2026-11-30T00:00:00.000Z",
+       "endsAt": "2026-12-14T00:00:00.000Z"
+      },
+      "parent": null,
+      "labels": {
+       "nodes": [
+        {
+         "id": "l-bug",
+         "name": "bug"
+        },
+        {
+         "id": "l-payments",
+         "name": "payments"
+        }
+       ],
+       "pageInfo": {
+        "hasNextPage": false
+       }
+      },
+      "relations": {
+       "nodes": [],
+       "pageInfo": {
+        "hasNextPage": false
+       }
+      },
+      "inverseRelations": {
+       "nodes": [
+        {
+         "type": "blocks",
+         "issue": {
+          "identifier": "SEC-4",
+          "title": "Rotate the payment gateway signing key",
+          "team": {
+           "id": "team-sec",
+           "key": "SEC",
+           "name": "Security",
+           "visibility": "private"
+          }
+         }
+        },
+        {
+         "type": "blocks",
+         "issue": {
+          "identifier": "OPS-3",
+          "title": "Raise the gateway timeout on the load balancer",
+          "team": {
+           "id": "team-ops",
+           "key": "OPS",
+           "name": "Operations",
+           "visibility": "public"
+          }
+         }
+        }
+       ],
+       "pageInfo": {
+        "hasNextPage": false
+       }
+      }
+     },
+     {
+      "id": "i-eng-1",
+      "identifier": "ENG-1",
+      "title": "Checkout fails when the cart holds a gift card",
+      "description": "The order total goes negative when a gift card covers the whole cart, and the payment step refuses it.",
+      "priority": 2,
+      "priorityLabel": "High",
+      "estimate": 2,
+      "createdAt": "2026-12-01T09:00:00.000Z",
+      "updatedAt": "2026-12-01T17:00:00.000Z",
+      "team": {
+       "id": "team-eng",
+       "key": "ENG",
+       "name": "Engineering",
+       "visibility": "public"
+      },
+      "state": {
+       "name": "In Progress",
+       "type": "started"
+      },
+      "assignee": {
+       "id": "u-ana",
+       "name": "Ana Ruiz",
+       "displayName": "ana"
+      },
+      "creator": {
+       "id": "u-tomek",
+       "name": "Tomek Nowak",
+       "displayName": "tomek"
+      },
+      "project": {
+       "id": "p-checkout",
+       "slugId": "5e1f0c3a9b27",
+       "name": "Checkout revamp"
+      },
+      "cycle": {
+       "id": "c-eng-12",
+       "number": 12,
+       "name": "Cycle 12",
+       "startsAt": "2026-11-30T00:00:00.000Z",
+       "endsAt": "2026-12-14T00:00:00.000Z"
+      },
+      "parent": null,
+      "labels": {
+       "nodes": [
+        {
+         "id": "l-bug",
+         "name": "bug"
+        },
+        {
+         "id": "l-payments",
+         "name": "payments"
+        }
+       ],
+       "pageInfo": {
+        "hasNextPage": false
+       }
+      },
+      "relations": {
+       "nodes": [],
+       "pageInfo": {
+        "hasNextPage": false
+       }
+      },
+      "inverseRelations": {
+       "nodes": [],
+       "pageInfo": {
+        "hasNextPage": false
+       }
+      }
+     },
+     {
+      "id": "i-eng-4",
+      "identifier": "ENG-4",
+      "title": "Gift card balance missing from the receipt",
+      "description": "The receipt shows the card total but not what is left on the gift card.",
+      "priority": 4,
+      "priorityLabel": "Low",
+      "estimate": null,
+      "createdAt": "2026-11-28T09:00:00.000Z",
+      "updatedAt": "2026-11-28T17:00:00.000Z",
+      "team": {
+       "id": "team-eng",
+       "key": "ENG",
+       "name": "Engineering",
+       "visibility": "public"
+      },
+      "state": {
+       "name": "Done",
+       "type": "completed"
+      },
+      "assignee": {
+       "id": "u-ana",
+       "name": "Ana Ruiz",
+       "displayName": "ana"
+      },
+      "creator": {
+       "id": "u-ana",
+       "name": "Ana Ruiz",
+       "displayName": "ana"
+      },
+      "project": {
+       "id": "p-checkout",
+       "slugId": "5e1f0c3a9b27",
+       "name": "Checkout revamp"
+      },
+      "cycle": null,
+      "parent": {
+       "identifier": "ENG-1",
+       "title": "Checkout fails when the cart holds a gift card",
+       "team": {
+        "id": "team-eng",
+        "key": "ENG",
+        "name": "Engineering",
+        "visibility": "public"
+       }
+      },
+      "labels": {
+       "nodes": [
+        {
+         "id": "l-bug",
+         "name": "bug"
+        }
+       ],
+       "pageInfo": {
+        "hasNextPage": false
+       }
+      },
+      "relations": {
+       "nodes": [],
+       "pageInfo": {
+        "hasNextPage": false
+       }
+      },
+      "inverseRelations": {
+       "nodes": [],
+       "pageInfo": {
+        "hasNextPage": false
+       }
+      }
+     },
+     {
+      "id": "i-eng-3",
+      "identifier": "ENG-3",
+      "title": "Order history page loads slowly",
+      "description": "The page reads every order a customer ever placed before it shows the first ten.",
+      "priority": 3,
+      "priorityLabel": "Medium",
+      "estimate": null,
+      "createdAt": "2026-11-20T09:00:00.000Z",
+      "updatedAt": "2026-11-20T17:00:00.000Z",
+      "team": {
+       "id": "team-eng",
+       "key": "ENG",
+       "name": "Engineering",
+       "visibility": "public"
+      },
+      "state": {
+       "name": "Backlog",
+       "type": "backlog"
+      },
+      "assignee": {
+       "id": "u-tomek",
+       "name": "Tomek Nowak",
+       "displayName": "tomek"
+      },
+      "creator": {
+       "id": "u-priya",
+       "name": "Priya Raman",
+       "displayName": "priya"
+      },
+      "project": null,
+      "cycle": null,
+      "parent": null,
+      "labels": {
+       "nodes": [],
+       "pageInfo": {
+        "hasNextPage": false
+       }
+      },
+      "relations": {
+       "nodes": [
+        {
+         "type": "related",
+         "relatedIssue": {
+          "identifier": "ENG-6",
+          "title": "Cache order history per customer",
+          "team": {
+           "id": "team-eng",
+           "key": "ENG",
+           "name": "Engineering",
+           "visibility": "public"
+          }
+         }
+        },
+        {
+         "type": "similar",
+         "relatedIssue": {
+          "identifier": "ENG-5",
+          "title": "Gift card checkout error",
+          "team": {
+           "id": "team-eng",
+           "key": "ENG",
+           "name": "Engineering",
+           "visibility": "public"
+          }
+         }
+        }
+       ],
+       "pageInfo": {
+        "hasNextPage": false
+       }
+      },
+      "inverseRelations": {
+       "nodes": [
+        {
+         "type": "blocks",
+         "issue": {
+          "identifier": "ENG-6",
+          "title": "Cache order history per customer",
+          "team": {
+           "id": "team-eng",
+           "key": "ENG",
+           "name": "Engineering",
+           "visibility": "public"
+          }
+         }
+        }
+       ],
+       "pageInfo": {
+        "hasNextPage": false
+       }
+      }
+     }
+    ],
+    "pageInfo": {
+     "hasNextPage": true,
+     "endCursor": "eng-p1"
+    }
+   }
+  }
+ }
+}

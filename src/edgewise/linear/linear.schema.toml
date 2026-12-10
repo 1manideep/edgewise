@@ -1,0 +1,81 @@
+# The schema of a Linear team's world (edgewise world linear TEAM).
+#
+# Every node and relationship comes from Linear's GraphQL API as read (src/edgewise/linear/queries.py):
+# the team, its issues with their state, priority, people, labels, project, cycle, parent and relations,
+# and its projects. Nothing is invented. An issue of another team that one of these issues is related to
+# is kept with its key, title and team only. What a grant does not see is whatever its scope, written from
+# this data (src/edgewise/linear/build.py), leaves out: every team that is not public is fenced.
+#
+# The labels and links are the ones world v2 uses where Linear has the same thing (Ticket, Project,
+# Person, IN_PROJECT, ASSIGNED_TO, REPORTED_BY, BLOCKS, RELATES_TO, DUPLICATES), so briefs and walks read
+# a Linear world the way they read world v2.
+#
+# Per label:
+#   key        the property that identifies a node; every node id is "<Label>:<key>"
+#   properties name = type, where type is string, text, datetime, int, float or bool
+#   embed      text that goes into the embedding (one vector over all of them, plus one per property)
+#   search     text that goes into keyword search (one full-text index per property)
+#   title      properties that make the short title line agents see in neighbor lists
+
+[store]
+name = "a Linear team's world"
+embedding_model = "BAAI/bge-small-en-v1.5"
+embedding_dimensions = 384
+analyzer = "english"
+
+# A team, keyed by its key (ENG). visibility: public, private or restricted (inside a private team).
+[labels.Team]
+key = "key"
+properties = { key = "string", name = "string", summary = "text", visibility = "string" }
+search = ["key", "name", "summary"]
+title = ["key", "name"]
+
+# An issue, keyed by its identifier (ENG-12). status is its workflow state's name; priority Linear's
+# label for it (Urgent, High, Medium, Low, No priority).
+[labels.Ticket]
+key = "key"
+properties = { key = "string", title = "string", body = "text", status = "string", priority = "string", estimate = "float", created = "datetime", updated = "datetime" }
+embed = ["title", "body"]
+search = ["key", "title", "body"]
+title = ["key", "title"]
+
+# A project, keyed by its short id (the end of its Linear address).
+[labels.Project]
+key = "key"
+properties = { key = "string", name = "string", summary = "text", status = "string", target = "string" }
+embed = ["name", "summary"]
+search = ["name", "summary"]
+title = ["key", "name"]
+
+# A cycle, keyed by its team's key and number (ENG-C12).
+[labels.Cycle]
+key = "key"
+properties = { key = "string", name = "string", starts = "datetime", ends = "datetime" }
+search = ["key", "name"]
+title = ["key", "name"]
+
+[labels.Label]
+key = "name"
+properties = { name = "string" }
+search = ["name"]
+title = ["name"]
+
+# A member of the workspace, keyed by their Linear display name (made unique with -2, -3 when two match).
+[labels.Person]
+key = "handle"
+properties = { handle = "string", name = "string" }
+search = ["handle", "name"]
+title = ["handle", "name"]
+
+[relationships]
+IN_TEAM     = { from = ["Ticket", "Project", "Cycle"], to = ["Team"] }
+IN_PROJECT  = { from = ["Ticket"], to = ["Project"] }
+IN_CYCLE    = { from = ["Ticket"], to = ["Cycle"] }
+ASSIGNED_TO = { from = ["Ticket"], to = ["Person"] }
+REPORTED_BY = { from = ["Ticket"], to = ["Person"] }
+LED_BY      = { from = ["Project"], to = ["Person"] }
+LABELED     = { from = ["Ticket"], to = ["Label"] }
+BLOCKS      = { from = ["Ticket"], to = ["Ticket"] }       # a "blocks" relation
+RELATES_TO  = { from = ["Ticket"], to = ["Ticket"] }       # a "related" relation, kept once per pair
+DUPLICATES  = { from = ["Ticket"], to = ["Ticket"] }       # a "duplicate" relation: the first duplicates the second
+CHILD_OF    = { from = ["Ticket"], to = ["Ticket"] }       # a sub-issue and its parent
