@@ -1480,7 +1480,7 @@ const SCREENS = {
   } },
 
   walks: { title: 'Walks and receipts', group: 'Record', icon: 'walks', render(main) {
-    main.innerHTML = head('Walks and receipts', 'Every call leaves a receipt in a hash-chained log. First the hosted service’s receipts, live as they arrive. Below them, the org chart example’s scripted walks.') + `
+    main.innerHTML = head('Walks and receipts', LIVE_API ? 'Every call leaves a receipt in a hash-chained log. First the hosted service’s receipts, live as they arrive. Below them, the org chart example’s scripted walks.' : 'Every call leaves a receipt in a hash-chained log. Here, the org chart example’s scripted walks.') + `
       <section class="lv" id="lv" aria-labelledby="lv-h"></section>
       <section class="section wk-ex" id="wk-ex" aria-labelledby="wk-ex-h"></section>`;
     feedMount($('#lv', main));

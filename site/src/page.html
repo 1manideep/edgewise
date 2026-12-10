@@ -324,7 +324,8 @@ details.more > .code { margin-top: 8px; }
   background: radial-gradient(120% 80% at 0% 0%, rgba(124,140,255,.075), transparent 60%), var(--raised);
   box-shadow: inset 0 0 0 1px rgba(124,140,255,.2); }
 .lv.is-quiet { padding: 0; background: none; box-shadow: none; }
-.lv-line { display: flex; align-items: center; gap: 10px; padding: 14px 0; border-block: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+.lv-line { display: flex; align-items: flex-start; gap: 10px; padding: 2px 0; font-size: 14px; color: var(--muted); }
+.lv-line .lv-dot { margin-top: 7px; }   /* on the first line of the sentence, however it wraps */
 .lv-dot { position: relative; flex: none; width: 8px; height: 8px; border-radius: 99px; background: var(--brand); }
 .lv.is-quiet .lv-dot, .lv.is-down .lv-dot, .lv.is-paused .lv-dot { background: var(--faint); }
 .lv:not(.is-quiet, .is-down, .is-paused) .lv-dot::after { content: ""; position: absolute; inset: -5px; border-radius: inherit; box-shadow: 0 0 0 1.5px var(--brand); opacity: 0; animation: lv-pulse 2.6s var(--ease) infinite; }
