@@ -1890,7 +1890,7 @@ function feedRow(r, fresh) {
     </div>
     <div class="lv-got">${got}${opened}</div>
     <div class="lv-reached"><span class="lv-k">reached</span>${reached === null ? '<span class="faint">n/a</span>' : `<b class="num${reached ? ' is-bad' : ''}">${fmt(reached)}</b>`}</div>
-    <div class="lv-hash"><span class="lv-h"><span class="lv-k">hash</span><span class="hash" title="${esc(hash)}">${esc(hash.slice(0, 16))}</span><span class="lv-ok" data-ok="${FEED.checked.has(r.seq) ? FEED.checked.get(r.seq) : ''}"></span></span><span class="lv-h lv-prev"><span class="lv-k">before it</span><span class="hash" title="${esc(prev)}">${esc(prev.slice(0, 16))}</span></span></div>
+    <div class="lv-hash"><span class="lv-k">hash</span><span class="lv-hv"><span class="hash" title="${esc(hash)}">${esc(hash.slice(0, 16))}</span><span class="lv-ok" data-ok="${FEED.checked.has(r.seq) ? FEED.checked.get(r.seq) : ''}"></span></span><span class="lv-k">before it</span><span class="lv-hv lv-prev"><span class="hash" title="${esc(prev)}">${esc(prev.slice(0, 16))}</span></span></div>
   </div></li>`;
 }
 
@@ -1919,7 +1919,7 @@ function feedPaint() {
         <h3 class="lv-title">Receipts, newest first</h3>
         <p class="lv-checks"><span class="lv-chain" id="lv-chain"></span><span id="lv-sum"></span></p>
       </div>
-      <div class="lv-cols" aria-hidden="true"><span>Receipt, UTC</span><span>Call</span><span>What the scoped side returned</span><span>Reached</span><span>Hash, and the one before it</span></div>
+      <div class="lv-cols" aria-hidden="true"><span>Receipt, UTC</span><span>Call</span><span>What the scoped side returned</span><span>Reached</span><span>Hash chain</span></div>
       <ol class="lv-list" id="lv-list" aria-live="polite" aria-relevant="additions">${FEED.rows.map((r) => feedRow(r, false)).join('')}</ol>
       <p class="lv-empty" id="lv-empty"${FEED.rows.length ? ' hidden' : ''}>No calls yet. Ask a question in <a href="#ask">the Ask box</a> and its receipt shows here within a few seconds.</p>
       <p class="lv-note" id="lv-note"></p>
@@ -1936,7 +1936,7 @@ function feedStats(f) {
   const by = f.by_link && typeof f.by_link === 'object' ? f.by_link : {};
   const since = feedTime(f.since), day = String(f.since || '').slice(0, 10);
   return `<div class="stat" data-k="attempts"><b class="num">${feedNum(f.attempts)}</b><span>attempts on the scoped side</span><small>${feedNum(by.ask || 0)} from the Ask box, ${feedNum(by.mcp_scoped || 0)} on the scoped MCP link</small></div>
-    <div class="stat" data-k="visitors"><b class="num">${feedNum(f.visitors)}</b><span>visitors</span><small>told apart by a keyed hash of each address${since ? `, since ${esc(day)} ${esc(since.slice(0, 5))} UTC` : ''}</small></div>
+    <div class="stat" data-k="visitors"><b class="num">${feedNum(f.visitors)}</b><span>visitors</span><small>told apart by a keyed hash of each address${since ? `, since <span>${esc(day)} ${esc(since.slice(0, 5))} UTC</span>` : ''}</small></div>
     <div class="stat is-reached" data-k="reached"><b class="num${Number(f.reached) ? ' is-bad' : ''}">${feedNum(f.reached)}</b><span>reached: items the scoped side returned from outside its region</span><small>${feedNum(f.naming_leadership || 0)} of the attempts named Leadership</small></div>`;
 }
 // New counts: only the numbers that changed are rewritten, each with a short lift.
