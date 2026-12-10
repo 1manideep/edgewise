@@ -34,7 +34,9 @@ from edgewise.relate_world.build import BuildError
 from edgewise.relate_world.snapshot import Label
 from edgewise.scope import MAX_START, Scope
 
-ROOT = Path(__file__).resolve().parents[1]
+# The schema file the package reads (build.SCHEMA_FILE), by path, so a test that patches SCHEMA_FILE does
+# not change what the others read.
+SCHEMA = Path(b.__file__).with_name("github-repo.schema.toml")
 DIMS = 64
 REPO = "acme/widget"
 API = f"{base.API}/repos/{REPO}"
@@ -58,7 +60,7 @@ def no_network() -> Iterator[None]:
 
 def github_schema_text() -> str:
     """The world's schema with the hashing embedder, so tests run offline and fast."""
-    text = (ROOT / "github-repo.schema.toml").read_text()
+    text = SCHEMA.read_text()
     text = re.sub(r'embedding_model = ".*"', f'embedding_model = "edgewise/hash-v1-{DIMS}"', text)
     return re.sub(r"embedding_dimensions = \d+", f"embedding_dimensions = {DIMS}", text)
 

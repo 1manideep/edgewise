@@ -39,7 +39,6 @@ from .. import region
 from ..demo.generate_v2 import graph_digest
 from ..embed import Embedder
 from ..relate_world.build import (
-    ROOT,
     BuildError,
     World,
     _Builder,
@@ -55,7 +54,8 @@ from . import grants as g
 from .snapshot import GitHubSnapshot, Release
 from .world import ROLES, WorldDir, kept_out
 
-SCHEMA_FILE = ROOT / "github-repo.schema.toml"
+# Inside the package, so an installed copy has it too.
+SCHEMA_FILE = Path(__file__).with_name("github-repo.schema.toml")
 MANIFEST_FORMAT = "edgewise-github-manifest/1"
 
 
