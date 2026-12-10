@@ -1110,6 +1110,11 @@ On Dec 10, three real MCP clients asked the same 2 questions of one copy of worl
 
 The model in Claude Code was `claude-haiku-5-5`. Codex CLI and Gemini CLI ran on free accounts: Codex's files do not name its model, and Gemini CLI's name `gemini-3.8-flash` and `gemini-3.5-flash-lite`. Each client answered each question once. The transcripts, the ledger queries and the scripts to run it again, which read keys only from the environment: [examples/three-clients](../examples/three-clients/README.md).
 
+
+In the README's people query, each crew agent's region holds no person; only the two links' regions do: `v2-crew` (the scoped link) and `v2-open` (the open link). `edgewise who-can-see` adds the grants for one node, and `edgewise why-not` names the rule that keeps it out.
+
+Before a tool runs, [Ratchet](https://pypi.org/project/ratchet-authz-core/) checks the agent's token: bound to its Ed25519 identity, this store and this exact scope, unexpired, unrevoked and covering this tool. Every tool then runs a template that joins the region inside Relate, and each decision goes to a hash-chained log, mirrored into a Relate graph (`edgewise ledger query`). `edgewise crew drift` sets what each role was granted against what it used, in one Cypher statement.
+
 ## How it is tested
 
 `tests/test_crew.py` (37 tests, 70 cases with their parameters) and `tests/test_crew_props.py` (6 tests,
