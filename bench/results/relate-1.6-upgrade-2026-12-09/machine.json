@@ -1,0 +1,6 @@
+{
+ "platform": "Linux-6.12.118+deb13-cloud-amd64-x86_64-with-glibc2.41",
+ "chip": "Intel(R) Xeon(R) CPU @ 2.80GHz",
+ "cpus": 16,
+ "python": "3.13.5"
+}

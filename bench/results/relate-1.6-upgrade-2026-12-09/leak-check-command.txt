@@ -1,0 +1,14 @@
+D1's leak sweep under relate-db 1.6.0: `edgewise world relate-leaks` on Relate's own repository, on a copy of
+the relate-repo store (SHA-256 68191ff9c7d26d95b4ea1f5a1f6ed2b0d9e5d8c19e9f8b632077b6931dc5094a) that
+data/relate-repo/leak-check.md was measured on under 1.5.0: the same regions of 7,890, 7,896, 5,826 and 15
+nodes. The Python is a venv with the shared venv's pins and only relate-db changed to 1.6.0. Run from the
+repo root, 2026-12-09T23:51:40Z to 00:12:55Z (1,275 s, machine shared with other jobs):
+
+cp relate-repo.rl /tmp/data-leak16/relate-repo.rl
+PYTHONPATH=src ~/bin/heavy <venv with relate-db 1.6.0>/bin/python -c "import sys; \
+  sys.argv=['edgewise','world','relate-leaks','--store','/tmp/data-leak16/relate-repo.rl', \
+  '--home','/tmp/data-leak16/home','--json','/tmp/data-leak16/leaks16.json', \
+  '--summary','/tmp/data-leak16/leak-check-16.md']; from edgewise.cli import app; app()"
+
+leaks16.json and leak-check-16.md were copied here unchanged as leak-check-relate-1.6.0.json and
+leak-check-relate-1.6.0.md.

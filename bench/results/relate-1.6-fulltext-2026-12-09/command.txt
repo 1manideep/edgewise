@@ -1,0 +1,10 @@
+# From the root of the Edgewise checkout. The script starts each part in the Python of the right Relate
+# version: /home/mani/work/edgewise/.venv/bin/python (Relate 1.5.0) and
+# /home/mani/work/lanes/DATA-venv16/bin/python (Relate 1.6.0). It copies the two world v2 stores
+# (/home/mani/work/lanes/DATA/data/demo-v2.rl, built under 1.5.0, and /tmp/data-d4/demo-v2-16.rl, built
+# under 1.6.0) to a temporary folder and never opens the originals. ~/bin/heavy waits for a free slot on the
+# shared machine.
+PYTHONPATH=src ~/bin/heavy /home/mani/work/edgewise/.venv/bin/python scripts/compare_fulltext_16.py --out bench/results/relate-1.6-fulltext-2026-12-09 --rounds 7
+
+# The check that a rerun gives the same identical-count columns (ranks and edge cases only, to another folder):
+PYTHONPATH=src ~/bin/heavy /home/mani/work/edgewise/.venv/bin/python scripts/compare_fulltext_16.py --out /tmp/fulltext16-rerun --parts ranks edges

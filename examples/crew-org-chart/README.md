@@ -6,7 +6,7 @@ A CrewAI crew of three AI agents on world v2, imported with `edgewise crew impor
 |---|---|---|---|---|
 | chatgpt | Product lead for Billing, Search and Accounts | | `scopes/v2/chatgpt.toml` | the five read tools, 30 days |
 | claude-code | Engineer for Exports and Mobile | chatgpt | `scopes/v2/claude-code.toml` | the five read tools, 30 days |
-| gemini | Support for the Help center | chatgpt | `scopes/v2/gemini.toml` | `find` and `answer` only, 7 days |
+| gemini | Support for the Help center | chatgpt | `scopes/v2/gemini.toml` | `find` and `answer` only, 28 days |
 
 The roles are named for the AI that holds each one: ChatGPT leads product, Claude Code checks the engineering fixes and Gemini answers customers, and both report to ChatGPT. Each holds its own grant, and each grant is the one the site's Agents view and org chart show.
 
@@ -49,7 +49,7 @@ The org chart ($WORK/home/ledger.rl):
   crew          role         agent        reports_to  grant   tools                          nodes  labels                          items  chars   hops  expires     llm
   product-crew  chatgpt      chatgpt      -           active  answer, find, path, walk, why  1,055  Decision, Doc, Project, Ticket  25     12,000  8     2027-01-08  -
   product-crew  claude-code  claude-code  chatgpt     active  answer, find, path, walk, why  832    Commit, Project, Ticket         25     12,000  8     2027-01-08  -
-  product-crew  gemini       gemini       chatgpt     active  answer, find                   46     Doc, Project                    20     8,000   6     2026-12-16  -
+  product-crew  gemini       gemini       chatgpt     active  answer, find                   46     Doc, Project                    20     8,000   6     2027-01-06  -
 ```
 
 Every column is read back from what is enforced: the tools from each signed token, `nodes` and `labels` from the region stored in the store, `items`, `chars` and `hops` (per session) from the `[limits]` of the scope the token pins, `expires` from the token. `llm` is empty because no agent names one: nothing is invented. Without `--config none` it also prints each role's CrewAI and LangGraph config (below).
@@ -167,7 +167,7 @@ Which roles can reach the `walk` tool, themselves or through someone they superv
 
 ## Change the crew
 
-A re-import is idempotent, and shows its plan before it changes anything. With gemini given `walk` and a 3-day grant in a copy of the folder (`my-crew`):
+A re-import is idempotent, and shows its plan before it changes anything. With gemini given `walk` and a 60-day grant in a copy of the folder (`my-crew`):
 
 ```text
 $ edgewise crew import my-crew --store $WORK/demo-v2.rl --config none
@@ -176,7 +176,7 @@ product-crew: a crewai crew of 3 agents, on $WORK/demo-v2.rl
   role         plan    why
   chatgpt      keep    -
   claude-code  keep    -
-  gemini       change  its tools changed to find, walk, answer; its lifetime changed to 3d
+  gemini       change  its tools changed to find, walk, answer; its lifetime changed to 60d
 
 Nothing was changed. Run again with --yes to apply this plan.
 --yes also revokes the grant gemini holds now and issues the new one.

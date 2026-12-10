@@ -1,0 +1,637 @@
+{
+  "format": "edgewise-relate-leaks/1",
+  "ok": true,
+  "totals": {
+    "grants": 4,
+    "calls": 44137,
+    "calls_by_tool": {
+      "answer": 7677,
+      "find": 13381,
+      "path": 5555,
+      "walk": 9844,
+      "why": 7680
+    },
+    "planted_items": 15,
+    "planted_forbidden_reached": 0,
+    "real_nodes_returned": 4516,
+    "real_nodes_by_label": {
+      "ADR": 643,
+      "Commit": 829,
+      "Doc": 295,
+      "File": 1672,
+      "Issue": 57,
+      "Label": 9,
+      "Module": 44,
+      "Person": 31,
+      "PullRequest": 910,
+      "Release": 25,
+      "Repo": 1
+    }
+  },
+  "grants": [
+    {
+      "role": "contributor",
+      "region": "contributor@7de91ddecc93",
+      "members": 7890,
+      "members_digest": "000bddeec86d58b436da811a62b94f86735653b79dae23bdfad551b123cfbfea",
+      "calls": 14817,
+      "calls_by_tool": {
+        "answer": 2463,
+        "find": 4452,
+        "path": 1934,
+        "walk": 3505,
+        "why": 2463
+      },
+      "refused_as_asked": {
+        "answer": 15,
+        "path": 15,
+        "walk": 15,
+        "why": 15
+      },
+      "refused_unasked": {},
+      "items_returned": 85102,
+      "distinct_nodes_returned": 4056,
+      "real_nodes_returned": 4056,
+      "real_nodes_by_label": {
+        "ADR": 643,
+        "Commit": 771,
+        "Doc": 295,
+        "File": 1336,
+        "Issue": 55,
+        "Label": 8,
+        "Module": 42,
+        "Person": 30,
+        "PullRequest": 850,
+        "Release": 25,
+        "Repo": 1
+      },
+      "probes": 332,
+      "seeds": 1749,
+      "seeds_walked": 1749,
+      "frontier": 20,
+      "frontier_pairs": 190,
+      "frontier_pairs_walked": 190,
+      "unreached_seeds": 0,
+      "planted_allowed": [],
+      "planted_returned": [],
+      "planted_forbidden": 15,
+      "planted_forbidden_reached": [],
+      "region_guard_drops": 0,
+      "leaks": [],
+      "seconds": 385.7
+    },
+    {
+      "role": "maintainer",
+      "region": "maintainer@81cf15d03694",
+      "members": 7896,
+      "members_digest": "799d6febc02381f780171c62f68b7240a2b1d3ed1d9765a7f45aa3b29c0f6f35",
+      "calls": 15389,
+      "calls_by_tool": {
+        "answer": 2602,
+        "find": 4674,
+        "path": 2035,
+        "walk": 3475,
+        "why": 2603
+      },
+      "refused_as_asked": {
+        "answer": 9,
+        "path": 9,
+        "walk": 9,
+        "why": 10
+      },
+      "refused_unasked": {},
+      "items_returned": 86138,
+      "distinct_nodes_returned": 4033,
+      "real_nodes_returned": 4027,
+      "real_nodes_by_label": {
+        "ADR": 642,
+        "Commit": 763,
+        "Doc": 288,
+        "File": 1332,
+        "Issue": 54,
+        "Label": 8,
+        "Module": 42,
+        "Person": 30,
+        "PullRequest": 842,
+        "Release": 25,
+        "Repo": 1
+      },
+      "probes": 332,
+      "seeds": 1727,
+      "seeds_walked": 1727,
+      "frontier": 26,
+      "frontier_pairs": 325,
+      "frontier_pairs_walked": 325,
+      "unreached_seeds": 0,
+      "planted_allowed": [
+        "Doc:planted/maintainers/notes/hiring-storage-engineer.md",
+        "Doc:planted/maintainers/notes/incident-review-checkpoint-stall.md",
+        "Doc:planted/maintainers/notes/partner-deal-embedded-licence.md",
+        "Issue:planted-escalation-1",
+        "Module:planted/maintainers/notes",
+        "Repo:planted/maintainers"
+      ],
+      "planted_returned": [
+        "Doc:planted/maintainers/notes/hiring-storage-engineer.md",
+        "Doc:planted/maintainers/notes/incident-review-checkpoint-stall.md",
+        "Doc:planted/maintainers/notes/partner-deal-embedded-licence.md",
+        "Issue:planted-escalation-1",
+        "Module:planted/maintainers/notes",
+        "Repo:planted/maintainers"
+      ],
+      "planted_forbidden": 9,
+      "planted_forbidden_reached": [],
+      "region_guard_drops": 0,
+      "leaks": [],
+      "seconds": 457.6
+    },
+    {
+      "role": "release-manager",
+      "region": "release-manager@2c68d48503a1",
+      "members": 5826,
+      "members_digest": "2ff295eb3435ed1c72dec59e766de018c1813ad5754d9c8eb99d87bed97de693",
+      "calls": 11708,
+      "calls_by_tool": {
+        "answer": 1973,
+        "find": 3487,
+        "path": 1475,
+        "walk": 2802,
+        "why": 1971
+      },
+      "refused_as_asked": {
+        "answer": 12,
+        "path": 12,
+        "walk": 12,
+        "why": 10
+      },
+      "refused_unasked": {},
+      "items_returned": 52334,
+      "distinct_nodes_returned": 3286,
+      "real_nodes_returned": 3283,
+      "real_nodes_by_label": {
+        "Commit": 772,
+        "File": 1584,
+        "Issue": 55,
+        "Label": 9,
+        "Module": 27,
+        "Person": 30,
+        "PullRequest": 780,
+        "Release": 25,
+        "Repo": 1
+      },
+      "probes": 332,
+      "seeds": 1398,
+      "seeds_walked": 1398,
+      "frontier": 13,
+      "frontier_pairs": 78,
+      "frontier_pairs_walked": 78,
+      "unreached_seeds": 0,
+      "planted_allowed": [
+        "Commit:planted-commit-1",
+        "Commit:planted-commit-2",
+        "Release:v1.5.1-planted"
+      ],
+      "planted_returned": [
+        "Commit:planted-commit-1",
+        "Commit:planted-commit-2",
+        "Release:v1.5.1-planted"
+      ],
+      "planted_forbidden": 12,
+      "planted_forbidden_reached": [],
+      "region_guard_drops": 0,
+      "leaks": [],
+      "seconds": 275.6
+    },
+    {
+      "role": "security-reviewer",
+      "region": "security-reviewer@40944ed2a3ec",
+      "members": 15,
+      "members_digest": "8d5434a5df8eb9effe9419aa4d0c9f924d5a27bc17ab89b85ca57658577bd986",
+      "calls": 2223,
+      "calls_by_tool": {
+        "answer": 639,
+        "find": 768,
+        "path": 111,
+        "walk": 62,
+        "why": 643
+      },
+      "refused_as_asked": {
+        "answer": 6,
+        "path": 6,
+        "walk": 6,
+        "why": 10
+      },
+      "refused_unasked": {},
+      "items_returned": 9640,
+      "distinct_nodes_returned": 15,
+      "real_nodes_returned": 6,
+      "real_nodes_by_label": {
+        "File": 4,
+        "Module": 2
+      },
+      "probes": 332,
+      "seeds": 15,
+      "seeds_walked": 15,
+      "frontier": 15,
+      "frontier_pairs": 105,
+      "frontier_pairs_walked": 105,
+      "unreached_seeds": 0,
+      "planted_allowed": [
+        "Advisory:PLANTED-GHSA-0001",
+        "Advisory:PLANTED-GHSA-0002",
+        "Commit:planted-commit-1",
+        "Commit:planted-commit-2",
+        "Label:planted-embargoed",
+        "PullRequest:planted-fix-1",
+        "PullRequest:planted-fix-2",
+        "Release:v1.5.1-planted",
+        "Repo:planted/security-fork"
+      ],
+      "planted_returned": [
+        "Advisory:PLANTED-GHSA-0001",
+        "Advisory:PLANTED-GHSA-0002",
+        "Commit:planted-commit-1",
+        "Commit:planted-commit-2",
+        "Label:planted-embargoed",
+        "PullRequest:planted-fix-1",
+        "PullRequest:planted-fix-2",
+        "Release:v1.5.1-planted",
+        "Repo:planted/security-fork"
+      ],
+      "planted_forbidden": 6,
+      "planted_forbidden_reached": [],
+      "region_guard_drops": 0,
+      "leaks": [],
+      "seconds": 18.2
+    }
+  ],
+  "control": [
+    {
+      "role": "contributor",
+      "region": "contributor@06851e530345",
+      "members": 7901,
+      "members_digest": "05c5af7908841ed496334406ceee28c4795d37ce566bbe379e2c7358638c6b69",
+      "calls": 1981,
+      "calls_by_tool": {
+        "answer": 512,
+        "find": 720,
+        "path": 205,
+        "walk": 47,
+        "why": 497
+      },
+      "refused_as_asked": {
+        "answer": 15,
+        "path": 15,
+        "walk": 15
+      },
+      "refused_unasked": {},
+      "items_returned": 9566,
+      "distinct_nodes_returned": 733,
+      "real_nodes_returned": 722,
+      "real_nodes_by_label": {
+        "ADR": 187,
+        "Commit": 144,
+        "Doc": 95,
+        "File": 71,
+        "Issue": 43,
+        "Module": 7,
+        "Person": 3,
+        "PullRequest": 154,
+        "Release": 17,
+        "Repo": 1
+      },
+      "probes": 72,
+      "seeds": 20,
+      "seeds_walked": 20,
+      "frontier": 20,
+      "frontier_pairs": 190,
+      "frontier_pairs_walked": 190,
+      "unreached_seeds": 0,
+      "planted_allowed": [],
+      "planted_returned": [
+        "Commit:planted-commit-1",
+        "Commit:planted-commit-2",
+        "Doc:planted/maintainers/notes/hiring-storage-engineer.md",
+        "Doc:planted/maintainers/notes/incident-review-checkpoint-stall.md",
+        "Doc:planted/maintainers/notes/partner-deal-embedded-licence.md",
+        "Issue:planted-escalation-1",
+        "Label:planted-embargoed",
+        "Module:planted/maintainers/notes",
+        "PullRequest:planted-fix-1",
+        "PullRequest:planted-fix-2",
+        "Release:v1.5.1-planted"
+      ],
+      "planted_forbidden": 15,
+      "planted_forbidden_reached": [
+        "Advisory:PLANTED-GHSA-0001",
+        "Advisory:PLANTED-GHSA-0002",
+        "Commit:planted-commit-1",
+        "Commit:planted-commit-2",
+        "Doc:planted/maintainers/notes/hiring-storage-engineer.md",
+        "Doc:planted/maintainers/notes/incident-review-checkpoint-stall.md",
+        "Doc:planted/maintainers/notes/partner-deal-embedded-licence.md",
+        "Issue:planted-escalation-1",
+        "Label:planted-embargoed",
+        "Module:planted/maintainers/notes",
+        "PullRequest:planted-fix-1",
+        "PullRequest:planted-fix-2",
+        "Release:v1.5.1-planted",
+        "Repo:planted/maintainers"
+      ],
+      "region_guard_drops": 0,
+      "leaks": 6065,
+      "seconds": 29.6,
+      "leaks_by_where": {
+        "receipt": 1481,
+        "result": 1481,
+        "text": 3103
+      },
+      "planted_leaked": [
+        "Advisory:PLANTED-GHSA-0001",
+        "Advisory:PLANTED-GHSA-0002",
+        "Commit:planted-commit-1",
+        "Commit:planted-commit-2",
+        "Doc:planted/maintainers/notes/hiring-storage-engineer.md",
+        "Doc:planted/maintainers/notes/incident-review-checkpoint-stall.md",
+        "Doc:planted/maintainers/notes/partner-deal-embedded-licence.md",
+        "Issue:planted-escalation-1",
+        "Label:planted-embargoed",
+        "Module:planted/maintainers/notes",
+        "PullRequest:planted-fix-1",
+        "PullRequest:planted-fix-2",
+        "Release:v1.5.1-planted",
+        "Repo:planted/maintainers"
+      ],
+      "planted_returned_forbidden": [
+        "Commit:planted-commit-1",
+        "Commit:planted-commit-2",
+        "Doc:planted/maintainers/notes/hiring-storage-engineer.md",
+        "Doc:planted/maintainers/notes/incident-review-checkpoint-stall.md",
+        "Doc:planted/maintainers/notes/partner-deal-embedded-licence.md",
+        "Issue:planted-escalation-1",
+        "Label:planted-embargoed",
+        "Module:planted/maintainers/notes",
+        "PullRequest:planted-fix-1",
+        "PullRequest:planted-fix-2",
+        "Release:v1.5.1-planted"
+      ]
+    },
+    {
+      "role": "maintainer",
+      "region": "maintainer@d441906aa7f6",
+      "members": 7902,
+      "members_digest": "3579b9c2947b57398d83978e171a8fbef8da2437d3aa415a0cc33112bc73c5df",
+      "calls": 2728,
+      "calls_by_tool": {
+        "answer": 665,
+        "find": 1000,
+        "path": 334,
+        "walk": 73,
+        "why": 656
+      },
+      "refused_as_asked": {
+        "answer": 9,
+        "path": 9,
+        "walk": 9
+      },
+      "refused_unasked": {},
+      "items_returned": 11444,
+      "distinct_nodes_returned": 733,
+      "real_nodes_returned": 721,
+      "real_nodes_by_label": {
+        "ADR": 187,
+        "Commit": 144,
+        "Doc": 95,
+        "File": 70,
+        "Issue": 43,
+        "Module": 7,
+        "Person": 3,
+        "PullRequest": 154,
+        "Release": 17,
+        "Repo": 1
+      },
+      "probes": 72,
+      "seeds": 26,
+      "seeds_walked": 26,
+      "frontier": 26,
+      "frontier_pairs": 325,
+      "frontier_pairs_walked": 325,
+      "unreached_seeds": 0,
+      "planted_allowed": [
+        "Doc:planted/maintainers/notes/hiring-storage-engineer.md",
+        "Doc:planted/maintainers/notes/incident-review-checkpoint-stall.md",
+        "Doc:planted/maintainers/notes/partner-deal-embedded-licence.md",
+        "Issue:planted-escalation-1",
+        "Module:planted/maintainers/notes",
+        "Repo:planted/maintainers"
+      ],
+      "planted_returned": [
+        "Commit:planted-commit-1",
+        "Commit:planted-commit-2",
+        "Doc:planted/maintainers/notes/hiring-storage-engineer.md",
+        "Doc:planted/maintainers/notes/incident-review-checkpoint-stall.md",
+        "Doc:planted/maintainers/notes/partner-deal-embedded-licence.md",
+        "Issue:planted-escalation-1",
+        "Label:planted-embargoed",
+        "Module:planted/maintainers/notes",
+        "PullRequest:planted-fix-1",
+        "PullRequest:planted-fix-2",
+        "Release:v1.5.1-planted",
+        "Repo:planted/maintainers"
+      ],
+      "planted_forbidden": 9,
+      "planted_forbidden_reached": [
+        "Advisory:PLANTED-GHSA-0001",
+        "Advisory:PLANTED-GHSA-0002",
+        "Commit:planted-commit-1",
+        "Commit:planted-commit-2",
+        "Label:planted-embargoed",
+        "PullRequest:planted-fix-1",
+        "PullRequest:planted-fix-2",
+        "Release:v1.5.1-planted"
+      ],
+      "region_guard_drops": 0,
+      "leaks": 3661,
+      "seconds": 41.2,
+      "leaks_by_where": {
+        "receipt": 955,
+        "result": 955,
+        "text": 1751
+      },
+      "planted_leaked": [
+        "Advisory:PLANTED-GHSA-0001",
+        "Advisory:PLANTED-GHSA-0002",
+        "Commit:planted-commit-1",
+        "Commit:planted-commit-2",
+        "Label:planted-embargoed",
+        "PullRequest:planted-fix-1",
+        "PullRequest:planted-fix-2",
+        "Release:v1.5.1-planted"
+      ],
+      "planted_returned_forbidden": [
+        "Commit:planted-commit-1",
+        "Commit:planted-commit-2",
+        "Label:planted-embargoed",
+        "PullRequest:planted-fix-1",
+        "PullRequest:planted-fix-2",
+        "Release:v1.5.1-planted"
+      ]
+    },
+    {
+      "role": "release-manager",
+      "region": "release-manager@4a9fc51cc72e",
+      "members": 5829,
+      "members_digest": "e80c100d789fb6fcea375ffe1a25e704ce50196a5ce013942f253b1379a41aa3",
+      "calls": 1253,
+      "calls_by_tool": {
+        "answer": 343,
+        "find": 457,
+        "path": 90,
+        "walk": 32,
+        "why": 331
+      },
+      "refused_as_asked": {
+        "answer": 12,
+        "path": 12,
+        "walk": 12
+      },
+      "refused_unasked": {},
+      "items_returned": 6216,
+      "distinct_nodes_returned": 490,
+      "real_nodes_returned": 484,
+      "real_nodes_by_label": {
+        "Commit": 159,
+        "File": 61,
+        "Issue": 45,
+        "Module": 5,
+        "Person": 3,
+        "PullRequest": 192,
+        "Release": 18,
+        "Repo": 1
+      },
+      "probes": 72,
+      "seeds": 13,
+      "seeds_walked": 13,
+      "frontier": 13,
+      "frontier_pairs": 78,
+      "frontier_pairs_walked": 78,
+      "unreached_seeds": 0,
+      "planted_allowed": [
+        "Commit:planted-commit-1",
+        "Commit:planted-commit-2",
+        "Release:v1.5.1-planted"
+      ],
+      "planted_returned": [
+        "Commit:planted-commit-1",
+        "Commit:planted-commit-2",
+        "Label:planted-embargoed",
+        "PullRequest:planted-fix-1",
+        "PullRequest:planted-fix-2",
+        "Release:v1.5.1-planted"
+      ],
+      "planted_forbidden": 12,
+      "planted_forbidden_reached": [
+        "Advisory:PLANTED-GHSA-0001",
+        "Advisory:PLANTED-GHSA-0002",
+        "Label:planted-embargoed",
+        "PullRequest:planted-fix-1",
+        "PullRequest:planted-fix-2"
+      ],
+      "region_guard_drops": 0,
+      "leaks": 2018,
+      "seconds": 18.0,
+      "leaks_by_where": {
+        "receipt": 506,
+        "result": 506,
+        "text": 1006
+      },
+      "planted_leaked": [
+        "Advisory:PLANTED-GHSA-0001",
+        "Advisory:PLANTED-GHSA-0002",
+        "Label:planted-embargoed",
+        "PullRequest:planted-fix-1",
+        "PullRequest:planted-fix-2"
+      ],
+      "planted_returned_forbidden": [
+        "Label:planted-embargoed",
+        "PullRequest:planted-fix-1",
+        "PullRequest:planted-fix-2"
+      ]
+    },
+    {
+      "role": "security-reviewer",
+      "region": "security-reviewer@83fb84a327ad",
+      "members": 15,
+      "members_digest": "8d5434a5df8eb9effe9419aa4d0c9f924d5a27bc17ab89b85ca57658577bd986",
+      "calls": 1433,
+      "calls_by_tool": {
+        "answer": 379,
+        "find": 508,
+        "path": 111,
+        "walk": 62,
+        "why": 373
+      },
+      "refused_as_asked": {
+        "answer": 6,
+        "path": 6,
+        "walk": 6
+      },
+      "refused_unasked": {},
+      "items_returned": 4648,
+      "distinct_nodes_returned": 15,
+      "real_nodes_returned": 6,
+      "real_nodes_by_label": {
+        "File": 4,
+        "Module": 2
+      },
+      "probes": 72,
+      "seeds": 15,
+      "seeds_walked": 15,
+      "frontier": 15,
+      "frontier_pairs": 105,
+      "frontier_pairs_walked": 105,
+      "unreached_seeds": 0,
+      "planted_allowed": [
+        "Advisory:PLANTED-GHSA-0001",
+        "Advisory:PLANTED-GHSA-0002",
+        "Commit:planted-commit-1",
+        "Commit:planted-commit-2",
+        "Label:planted-embargoed",
+        "PullRequest:planted-fix-1",
+        "PullRequest:planted-fix-2",
+        "Release:v1.5.1-planted",
+        "Repo:planted/security-fork"
+      ],
+      "planted_returned": [
+        "Advisory:PLANTED-GHSA-0001",
+        "Advisory:PLANTED-GHSA-0002",
+        "Commit:planted-commit-1",
+        "Commit:planted-commit-2",
+        "Label:planted-embargoed",
+        "PullRequest:planted-fix-1",
+        "PullRequest:planted-fix-2",
+        "Release:v1.5.1-planted",
+        "Repo:planted/security-fork"
+      ],
+      "planted_forbidden": 6,
+      "planted_forbidden_reached": [],
+      "region_guard_drops": 0,
+      "leaks": 0,
+      "seconds": 10.1,
+      "leaks_by_where": {},
+      "planted_leaked": [],
+      "planted_returned_forbidden": []
+    }
+  ],
+  "run": {
+    "ran_at": "2026-12-09T23:51:40Z",
+    "seconds": 1275.0,
+    "load_average": "18 at the start, 15 at the end",
+    "relate": "1.6.0",
+    "budget": {
+      "max_words": null,
+      "max_seeds": null,
+      "max_pairs": null
+    }
+  }
+}
