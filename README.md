@@ -145,7 +145,7 @@ The first run downloads the local embedding model (64 MB, once), builds the demo
   checking the graph against the digest the repository records...
 Built world v2 in 26s: data/demo-v2.rl, 119 MB. From now on it starts at once.
 Two demo agents walked 6 questions in 8s (first run only).
-Stored the regions of 4 scopes in scopes/v2, so grant issue on them works while the demo runs (first run only).
+Stored the regions of 7 scopes in scopes/v2, so grant issue on them works while the demo runs (first run only).
 Edgewise demo, world v2: 3,949 nodes, seven crew projects and the owner's private Leadership project, on http://127.0.0.1:7470  (Ctrl+C to stop)
   UI           http://127.0.0.1:7470/
   MCP, open    http://127.0.0.1:7470/mcp/open
