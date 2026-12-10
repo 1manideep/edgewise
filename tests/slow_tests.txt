@@ -57,6 +57,7 @@ tests/test_brief.py::test_arm_g_attaches_a_search_and_the_top_reads  # 0.4 s
 tests/test_brief.py::test_the_hook_adds_the_brief_only_when_the_prompt_names_an_item  # 2.0 s
 tests/test_brief_count_cite.py::test_every_word_found_is_a_word_of_the_text_with_only_marks_taken_off  # 0.4 s
 tests/test_brief_count_cite.py::test_any_key_with_marks_around_it_is_found  # 0.5 s
+tests/test_brief_fence_sweep.py::test_a_slice_of_the_sweep_finds_no_failure  # 71.5 s, measured on Dec 10
 tests/test_brief_life.py::test_the_cache_holds_a_region_weakly  # 0.2 s in the fast tier run
 tests/test_brief_life.py::test_the_skipped_count_is_exact_over_the_stored_links  # 0.2 s in the fast tier run
 tests/test_brief_life.py::test_what_a_view_says_about_a_hidden_item_changes_no_byte  # 1.0 s
