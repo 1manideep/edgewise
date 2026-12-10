@@ -52,7 +52,7 @@ FROZEN_AT = "a3d0bb5"
 # here, on purpose: from this commit a brief reads a question the way it asks (a passive type such as
 # BLOCKED_BY turns round), reads a name or title words where no key is written, trims to the relation
 # asked, and ends a ticket's gist with its status. Everything else in both records is as at FROZEN_AT.
-BRIEFS_AT = "5788fab"
+BRIEFS_AT = "bab2424"
 DEV_QUESTIONS = Path("bench/v2/questions-dev.toml")
 SEED = 7
 V2_STORE_ID = "life-freeze-v2-seed-7"  # fixed, so nothing frozen depends on a random store id

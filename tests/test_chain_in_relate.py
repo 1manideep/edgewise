@@ -251,41 +251,55 @@ D_126 = "Which decision ultimately supersedes D-126?"
 
 GOLDEN: dict[str, list[str]] = {
     HLP_222: [
-        "HLP-222 (Ticket: Status page shows the old version) <-BLOCKS- HLP-32 (Ticket: Status page assigns "
-        "the wrong agent) <-BLOCKS- HLP-234 <-BLOCKS- HLP-1 (Ticket: Status page goes to the wrong address)",
-        "HLP-222 <-BLOCKS- HLP-32 <-BLOCKS- HLP-234 <-BLOCKS- HLP-64 (Ticket: Translated article breaks "
-        "on empty results)",
-        "HLP-222 <-BLOCKS- HLP-79 (Ticket: Status page has broken images) <-BLOCKS- HLP-173 <-BLOCKS- "
-        "HLP-180 <-BLOCKS- HLP-192 (Ticket: Article feedback shows English to everyone)",
+        "HLP-222 (Ticket: Status page shows the old version · backlog) <-BLOCKS- HLP-32 (Ticket: Status "
+        "page assigns the wrong agent · in review) <-BLOCKS- HLP-234 <-BLOCKS- HLP-1 (Ticket: Status page "
+        "goes to the wrong address · cancelled)",
+        "HLP-222 <-BLOCKS- HLP-32 <-BLOCKS- HLP-234 <-BLOCKS- HLP-64 (Ticket: Translated article breaks on "
+        "empty results · open)",
+        "HLP-222 <-BLOCKS- HLP-79 (Ticket: Status page has broken images · open) <-BLOCKS- HLP-173 "
+        "<-BLOCKS- HLP-180 <-BLOCKS- HLP-192 (Ticket: Article feedback shows English to everyone · open)",
         "HLP-222 <-BLOCKS- HLP-79 <-BLOCKS- HLP-173 <-BLOCKS- HLP-208 (Ticket: Reply macro breaks on empty "
-        "results)",
+        "results · done)",
+        "HLP-1 is cancelled, so it no longer blocks HLP-234.",
+        "HLP-180 is done, so it no longer blocks HLP-173.",
+        "HLP-208 is done, so it no longer blocks HLP-173.",
         "Nothing in this region -BLOCKS-> HLP-1, HLP-64, HLP-192 or HLP-208: the chain from HLP-222 ends at "
         "each.",
-        "HLP-222 -BLOCKS-> HLP-191 (Ticket: Search bar shows English to everyone)",
+        "HLP-222 -BLOCKS-> HLP-191 (Ticket: Search bar shows English to everyone · in review)",
     ],
     QRY_113: [
-        "Nothing -BLOCKS-> QRY-113 (Ticket: Export worker fails for names with commas) in this region.",
-        "QRY-113 -BLOCKS-> QRY-221 (Ticket: Job queue cuts off long names) -BLOCKS-> QRY-25 -BLOCKS-> QRY-44 "
-        "-BLOCKS-> QRY-170 -BLOCKS-> QRY-201 -BLOCKS-> QRY-90 (Ticket: CSV export fails for names with "
-        "commas)",
+        "Nothing -BLOCKS-> QRY-113 (Ticket: Export worker fails for names with commas · in review) in this "
+        "region.",
+        "QRY-113 -BLOCKS-> QRY-221 (Ticket: Job queue cuts off long names · in review) -BLOCKS-> QRY-25 "
+        "-BLOCKS-> QRY-44 -BLOCKS-> QRY-170 -BLOCKS-> QRY-201 -BLOCKS-> QRY-90 (Ticket: CSV export fails "
+        "for names with commas · done)",
+        "QRY-201 is done, so it no longer blocks QRY-90.",
         "QRY-90 -BLOCKS-> nothing in this region: the chain from QRY-113 ends at QRY-90.",
     ],
     LNT_205: [
-        "LNT-205 (Ticket: Photo upload breaks on empty results) -BLOCKS-> nothing in this region.",
-        "LNT-205 <-BLOCKS- LNT-185 (Ticket: Offline cache shows a blank page offline) <-BLOCKS- LNT-197 "
-        "<-BLOCKS- LNT-199 <-BLOCKS- LNT-101 <-BLOCKS- LNT-184 <-BLOCKS- LNT-227 (Ticket: Deep link breaks "
-        "on empty results)",
+        "LNT-205 (Ticket: Photo upload breaks on empty results · cancelled) -BLOCKS-> nothing in this "
+        "region.",
+        "LNT-205 <-BLOCKS- LNT-185 (Ticket: Offline cache shows a blank page offline · backlog) <-BLOCKS- "
+        "LNT-197 <-BLOCKS- LNT-199 <-BLOCKS- LNT-101 <-BLOCKS- LNT-184 <-BLOCKS- LNT-227 (Ticket: Deep link "
+        "breaks on empty results · cancelled)",
         "LNT-205 <-BLOCKS- LNT-185 <-BLOCKS- LNT-197 <-BLOCKS- LNT-199 <-BLOCKS- LNT-101 <-BLOCKS- LNT-184 "
-        "<-BLOCKS- LNT-236 <-BLOCKS- LNT-19 (Ticket: Deep link ignores the system font size)",
+        "<-BLOCKS- LNT-236 <-BLOCKS- LNT-19 (Ticket: Deep link ignores the system font size · in progress)",
+        "LNT-227 is cancelled, so it no longer blocks LNT-184.",
         "Nothing in this region -BLOCKS-> LNT-19 or LNT-227: the chain from LNT-205 ends at each.",
     ],
     QRY_49: [
-        "QRY-49 (Ticket: Report filter loses the column order) <-BLOCKS- QRY-112 (Ticket: Audit log export "
-        "ignores the date filter) <-BLOCKS- QRY-45 (Ticket: Job queue is slow for large accounts)",
-        "QRY-49 <-BLOCKS- TLY-7 (Ticket: Payment retry is late by a day) <-BLOCKS- TLY-208 <-BLOCKS- TLY-205 "
-        "<-BLOCKS- TLY-131 (Ticket: Dunning email skips zero amounts)",
+        "QRY-49 (Ticket: Report filter loses the column order · done) <-BLOCKS- QRY-112 (Ticket: Audit log "
+        "export ignores the date filter · backlog) <-BLOCKS- QRY-45 (Ticket: Job queue is slow for large "
+        "accounts · in progress)",
+        "QRY-49 <-BLOCKS- TLY-7 (Ticket: Payment retry is late by a day · done) <-BLOCKS- TLY-208 <-BLOCKS- "
+        "TLY-205 <-BLOCKS- TLY-131 (Ticket: Dunning email skips zero amounts · done)",
+        "TLY-7 is done, so it no longer blocks QRY-49.",
+        "TLY-208 is done, so it no longer blocks TLY-7.",
+        "TLY-205 is cancelled, so it no longer blocks TLY-208.",
+        "TLY-131 is done, so it no longer blocks TLY-205.",
         "Nothing in this region -BLOCKS-> QRY-45 or TLY-131: the chain from QRY-49 ends at each.",
-        "QRY-49 -BLOCKS-> QRY-234 (Ticket: Audit log export goes to the wrong address)",
+        "QRY-49 -BLOCKS-> QRY-234 (Ticket: Audit log export goes to the wrong address · done)",
+        "QRY-49 is done, so it no longer blocks QRY-234.",
     ],
     D_126: [
         "D-126 (Decision: For the worker pool, we measure it for a week before...) -SUPERSEDES-> nothing in "
@@ -334,13 +348,15 @@ def test_the_open_side_differs_only_by_the_leadership_ticket(v2: World) -> None:
     so its chain ends there too; the crew side's rows never hold it."""
     opened, seen = v2.brief("open", QRY_49)
     assert opened.splitlines() == [
-        "QRY-49 (Ticket: Report filter loses the column order) <-BLOCKS- LDR-13 (Ticket: Budget sign-off for "
-        "the report filter work in Exports...)",
-        "QRY-49 <-BLOCKS- QRY-112 (Ticket: Audit log export ignores the date filter) <-BLOCKS- QRY-45 "
-        "(Ticket: Job queue is slow for large accounts)",
+        "QRY-49 (Ticket: Report filter loses the column order · done) <-BLOCKS- LDR-13 (Ticket: Budget "
+        "sign-off for the report filter work in Exports... · done)",
+        "QRY-49 <-BLOCKS- QRY-112 (Ticket: Audit log export ignores the date filter · backlog) <-BLOCKS- "
+        "QRY-45 (Ticket: Job queue is slow for large accounts · in progress)",
         GOLDEN[QRY_49][1],
+        "LDR-13 is done, so it no longer blocks QRY-49.",
+        *GOLDEN[QRY_49][2:6],
         "Nothing in this region -BLOCKS-> LDR-13, QRY-45 or TLY-131: the chain from QRY-49 ends at each.",
-        GOLDEN[QRY_49][3],
+        *GOLDEN[QRY_49][7:9],
     ]
     assert _qpp(v2.ews["open"], QRY_49) in [s.statement for s in seen if s.on == "store"]
     crew = v2.ews["scoped"]._chain_rows("Ticket", "Ticket:QRY-49", "BLOCKS", True, STEPS, 100)
@@ -487,32 +503,39 @@ def test_the_open_side_walks_through_the_planted_tickets(planted: World) -> None
     assert ["Ticket:QRY-113", "Ticket:LDR-900", "Ticket:HLP-1"] in rows[QRY_113]
     assert _leadership(rows[QRY_49]) == {"Ticket:LDR-13", "Ticket:LDR-901"}
     assert planted.brief("open", HLP_222)[0].splitlines() == [
-        "HLP-222 (Ticket: Status page shows the old version) <-BLOCKS- HLP-32 (Ticket: Status page assigns "
-        "the wrong agent) <-BLOCKS- HLP-234 <-BLOCKS- HLP-1 <-BLOCKS- LDR-900 <-BLOCKS- QRY-113 (Ticket: "
-        "Export worker fails for names with commas)",
-        *GOLDEN[HLP_222][1:4],
-        "Nothing in this region -BLOCKS-> HLP-64, HLP-192, HLP-208 or QRY-113: the chain from HLP-222 "
-        "ends at each.",
-        GOLDEN[HLP_222][5],
+        "HLP-222 (Ticket: Status page shows the old version · backlog) <-BLOCKS- HLP-32 (Ticket: Status "
+        "page assigns the wrong agent · in review) <-BLOCKS- HLP-234 <-BLOCKS- HLP-1 <-BLOCKS- LDR-900 "
+        "<-BLOCKS- QRY-113 (Ticket: Export worker fails for names with commas · in review)",
+        *GOLDEN[HLP_222][1:5],
+        "LDR-900 is done, so it no longer blocks HLP-1.",
+        *GOLDEN[HLP_222][5:7],
+        "Nothing in this region -BLOCKS-> HLP-64, HLP-192, HLP-208 or QRY-113: the chain from HLP-222 ends "
+        "at each.",
+        GOLDEN[HLP_222][8],
     ]
     assert planted.brief("open", QRY_113)[0].splitlines() == [
-        "Nothing -BLOCKS-> QRY-113 (Ticket: Export worker fails for names with commas) in this region.",
-        "QRY-113 -BLOCKS-> LDR-900 (Ticket: Planted budget hold LDR-900) -BLOCKS-> HLP-1 -BLOCKS-> HLP-234 "
-        "-BLOCKS-> HLP-32 -BLOCKS-> HLP-222 -BLOCKS-> HLP-191 (Ticket: Search bar shows English to everyone)",
-        "QRY-113 -BLOCKS-> QRY-221 (Ticket: Job queue cuts off long names) -BLOCKS-> QRY-25 -BLOCKS-> "
-        "QRY-44 -BLOCKS-> QRY-170 -BLOCKS-> QRY-201 -BLOCKS-> QRY-90 (Ticket: CSV export fails for names "
-        "with commas)",
+        GOLDEN[QRY_113][0],
+        "QRY-113 -BLOCKS-> LDR-900 (Ticket: Planted budget hold LDR-900 · done) -BLOCKS-> HLP-1 -BLOCKS-> "
+        "HLP-234 -BLOCKS-> HLP-32 -BLOCKS-> HLP-222 -BLOCKS-> HLP-191 (Ticket: Search bar shows English to "
+        "everyone · in review)",
+        GOLDEN[QRY_113][1],
+        "LDR-900 is done, so it no longer blocks HLP-1.",
+        "HLP-1 is cancelled, so it no longer blocks HLP-234.",
+        GOLDEN[QRY_113][2],
         "HLP-191 and QRY-90 -BLOCKS-> nothing in this region: the chain from QRY-113 ends at each.",
     ]
     assert planted.brief("open", QRY_49)[0].splitlines() == [
-        "QRY-49 (Ticket: Report filter loses the column order) <-BLOCKS- LDR-13 (Ticket: Budget sign-off for "
-        "the report filter work in Exports...)",
-        "QRY-49 <-BLOCKS- QRY-112 (Ticket: Audit log export ignores the date filter) <-BLOCKS- QRY-45 "
-        "(Ticket: Job queue is slow for large accounts)",
-        "QRY-49 <-BLOCKS- TLY-7 (Ticket: Payment retry is late by a day) <-BLOCKS- TLY-208 <-BLOCKS- TLY-205 "
-        "<-BLOCKS- TLY-131 <-BLOCKS- LDR-901 (Ticket: Planted budget hold LDR-901)",
+        "QRY-49 (Ticket: Report filter loses the column order · done) <-BLOCKS- LDR-13 (Ticket: Budget "
+        "sign-off for the report filter work in Exports... · done)",
+        "QRY-49 <-BLOCKS- QRY-112 (Ticket: Audit log export ignores the date filter · backlog) <-BLOCKS- "
+        "QRY-45 (Ticket: Job queue is slow for large accounts · in progress)",
+        "QRY-49 <-BLOCKS- TLY-7 (Ticket: Payment retry is late by a day · done) <-BLOCKS- TLY-208 <-BLOCKS- "
+        "TLY-205 <-BLOCKS- TLY-131 <-BLOCKS- LDR-901 (Ticket: Planted budget hold LDR-901 · done)",
+        "LDR-13 is done, so it no longer blocks QRY-49.",
+        *GOLDEN[QRY_49][2:6],
+        "LDR-901 is done, so it no longer blocks TLY-131.",
         "Nothing in this region -BLOCKS-> LDR-13, LDR-901 or QRY-45: the chain from QRY-49 ends at each.",
-        GOLDEN[QRY_49][3],
+        *GOLDEN[QRY_49][7:9],
     ]
 
 

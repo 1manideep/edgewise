@@ -59,7 +59,7 @@ Three demo agents share world v2. Each has one grant: a signed token bound to th
 - **Product agent:** the decisions in Billing, Search and Accounts, the tickets they were made on and the docs they cite. 1,055 items. No commits, no people.
 - **Contractor agent:** the Help center's docs, nothing else. 46 items.
 
-Outside its region nothing exists for an agent: not returned, not counted in a search score, not named in an error. A node added later stays outside every region until a refresh, so the boundary fails closed. For "which tickets is QRY-49 blocked by?", `edgewise compare` shows both sides with no model: the scoped link returns 4 items, none private; the whole graph adds LDR-13, a private Leadership ticket.
+Outside its region nothing exists for an agent: not returned, not counted in a search score, not named in an error. A node added later stays outside every region until a refresh, so the boundary fails closed. For "which tickets is QRY-49 blocked by?", `edgewise compare` shows both sides with no model: the scoped link returns 3 items, none private; the whole graph adds LDR-13, a private Leadership ticket.
 
 Crew Org Chart's three questions, answered for reads:
 
