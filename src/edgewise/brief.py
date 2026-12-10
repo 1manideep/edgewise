@@ -343,6 +343,27 @@ def bare(node_id: str) -> str:
     return node_id.partition(":")[2] or node_id
 
 
+# A plain number of fewer digits than a short hash: a key of ``PREFIX_MIN`` digits or more may be a hash
+# that happens to hold no letter (a commit's "4031978"), which is no number and keeps its form.
+_NUMBER = re.compile(rf"[0-9]{{1,{PREFIX_MIN - 1}}}")
+
+
+def written(node_id: str) -> str:
+    """An item's key as a brief writes it: a key that is a plain number with its ``#`` ("#326"), the way
+    a tracker writes its numbered items (a pull request, an issue), so an answer that copies it keeps the
+    mark that says it is that item and not a count or a year; any other key as it is. World v2 has no key
+    that is a plain number (its keys are ``QRY-49``, ``D-7``, ten-digit hashes, names and paths), so none
+    of its briefs changes."""
+    key = bare(node_id)
+    return f"#{key}" if _NUMBER.fullmatch(key) else key
+
+
+def unwritten(word: str) -> str:
+    """The key a word written as ``written`` writes it names: ``#326`` is ``326``; any other word as it
+    is."""
+    return word[1:] if word.startswith("#") and _NUMBER.fullmatch(word[1:]) else word
+
+
 def stem(word: str) -> str:
     from .walker import stem as walker_stem
 
@@ -1030,7 +1051,7 @@ def _done_life(
         if cut:
             lines.append(f"({cut} more lines not shown.)")
         text = "\n".join(out.head + lines + closing)
-        now = [n for n in out.nodes if bare(n) in _tokens(text) or n in text]
+        now = [n for n in out.nodes if _shows(out, n, text)]
         skipped = counted_now
         if now == shown:
             break
@@ -1132,7 +1153,7 @@ def _done(out: _Out, line: str | None, shape: str, budget: int = BUDGET_CHARS) -
     if cut:
         lines.append(f"({cut} more lines not shown.)")
     text = "\n".join(lines)
-    shown = [n for n in out.nodes if bare(n) in _tokens(text) or n in text]
+    shown = [n for n in out.nodes if _shows(out, n, text)]
     keep_edges = [e for e in out.edges if e[0] in shown and e[2] in shown]
     return Brief(text, shown, keep_edges, shape)
 
@@ -1170,17 +1191,24 @@ def _tokens(text: str) -> frozenset[str]:
 
 
 def _names(gists: Mapping[str, str]) -> dict[str, str]:
-    """Each id's written name: its bare key, or the full id where two shown ids share a key."""
+    """Each id's written name: its key as ``written`` writes it, or the full id where two shown ids share
+    a key."""
     by_key: dict[str, int] = {}
     for node_id in gists:
         by_key[bare(node_id)] = by_key.get(bare(node_id), 0) + 1
-    return {node_id: bare(node_id) if by_key[bare(node_id)] == 1 else node_id for node_id in gists}
+    return {node_id: written(node_id) if by_key[bare(node_id)] == 1 else node_id for node_id in gists}
+
+
+def _shows(out: _Out, node_id: str, text: str) -> bool:
+    """Whether ``text`` shows ``node_id``: its bare key or its written name as a word, or its whole id."""
+    words = _tokens(text)
+    return bare(node_id) in words or out.names.get(node_id, written(node_id)) in words or node_id in text
 
 
 def _name(out: _Out, node_id: str, *, gist: bool = True, gists: Mapping[str, str] | None = None) -> str:
     if node_id not in out.nodes:
         out.nodes.append(node_id)
-    name = out.names.get(node_id, bare(node_id))
+    name = out.names.get(node_id, written(node_id))
     if not gist or node_id in out.told or gists is None:
         return name
     out.told.add(node_id)
@@ -1826,6 +1854,8 @@ class Briefer:
         note = brief_args.note(told, *self.region_names()) if told is not None and told.told else ""
         if note:
             budget = max(0, budget - len(note) - 1)
+        # A key copied from a brief as it is written there ("#326") names the item its number is.
+        keys = [unwritten(k) if isinstance(k, str) and unwritten(k) in self.lex.keys else k for k in keys]
         p = plan(
             question,
             self.lex,
