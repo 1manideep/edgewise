@@ -156,21 +156,21 @@ REPORTS_TO     2
 SUPERVISES     2
 ```
 
-claude-code's data edge, with the limits the walker holds claude-code to and the region it may read:
+qa's data edge, with the limits the walker holds qa to and the region it may read:
 
 ```text
-$ edgewise ledger query "MATCH (r:Role {name: 'claude-code'})-[g:MAY_READ_DATA]->(d:Data)
+$ edgewise ledger query "MATCH (r:Role {name: 'qa'})-[g:MAY_READ_DATA]->(d:Data)
 RETURN g.max_items_per_session AS items, g.max_chars_per_session AS chars, g.max_hops_per_session AS hops,
        g.max_items_per_call AS per_call, substring(g.expires, 0, 10) AS expires,
        d.region AS region, d.members AS members, d.start AS start, d.depth AS depth"
-items  chars  hops  per_call  expires     region                    members  start                           depth
-25     12000  8     10        2027-01-08  claude-code@af1dd51c2eda  832      ['Project:LNT', 'Project:QRY']  2
+items  chars  hops  per_call  expires     region           members  start                           depth
+25     12000  8     10        2027-01-08  qa@af1dd51c2eda  832      ['Project:LNT', 'Project:QRY']  2
 ```
 
-gemini's tool edges: each carries the grant it comes from and that grant's expiry, 28 days out.
+contractor's tool edges: each carries the grant it comes from and that grant's expiry, 28 days out.
 
 ```text
-$ edgewise ledger query "MATCH (r:Role {name: 'gemini'})-[u:MAY_USE_TOOL]->(t:Tool)
+$ edgewise ledger query "MATCH (r:Role {name: 'contractor'})-[u:MAY_USE_TOOL]->(t:Tool)
 RETURN t.name AS tool, u.grant = r.grant AS same_grant, substring(u.expires, 0, 10) AS expires ORDER BY tool"
 tool    same_grant  expires
 answer  True        2027-01-06
@@ -234,7 +234,7 @@ it may call. What an agent may read always comes from the scope, never from `age
 
 | In CrewAI's files | In an AutoGen `team.json` | On the org chart |
 |---|---|---|
-| an agent's key (`chatgpt`) | a participant's `config.name` | a `Role`, and an agent identity of its own (the key, unless `agent =` says otherwise; for AutoGen, `_` becomes `-`) |
+| an agent's key (`product`) | a participant's `config.name` | a `Role`, and an agent identity of its own (the key, unless `agent =` says otherwise; for AutoGen, `_` becomes `-`) |
 | `role`, `goal` | `config.description`, `config.system_message` | `Role.role`, `Role.goal` |
 | a task's `agent` | nothing: AutoGen has no tasks | `Role.tasks` |
 | `llm` | `config.model_client.config.model` | `USES_MODEL` to a `Model` |
@@ -255,19 +255,19 @@ The first import issues the grants and draws the chart:
 $ edgewise crew import examples/crew-org-chart --store $WORK/demo-v2.rl --config none
 product-crew: a crewai crew of 3 agents, on $WORK/demo-v2.rl
 
-  role         plan  why
-  chatgpt      add   new
-  claude-code  add   new
-  gemini       add   new
+  role        plan  why
+  contractor  add   new
+  product     add   new
+  qa          add   new
 
 Issued 3 grants, revoked 0. The crew's record: $WORK/home/crews/product-crew.json
 
 The org chart ($WORK/home/ledger.rl):
 
-  crew          role         agent        reports_to  grant   tools                          nodes  labels                          items  chars   hops  expires     llm
-  product-crew  chatgpt      chatgpt      -           active  answer, find, path, walk, why  1,055  Decision, Doc, Project, Ticket  25     12,000  8     2027-01-08  -
-  product-crew  claude-code  claude-code  chatgpt     active  answer, find, path, walk, why  832    Commit, Project, Ticket         25     12,000  8     2027-01-08  -
-  product-crew  gemini       gemini       chatgpt     active  answer, find                   46     Doc, Project                    20     8,000   6     2027-01-06  -
+  crew          role        agent       reports_to  grant   tools                          nodes  labels                          items  chars   hops  expires     llm
+  product-crew  contractor  contractor  product     active  answer, find                   46     Doc, Project                    20     8,000   6     2027-01-06  -
+  product-crew  product     product     -           active  answer, find, path, walk, why  1,055  Decision, Doc, Project, Ticket  25     12,000  8     2027-01-08  -
+  product-crew  qa          qa          product     active  answer, find, path, walk, why  832    Commit, Project, Ticket         25     12,000  8     2027-01-08  -
 
 Cypher (ledger):
   MATCH (c:Crew)<-[:IN_CREW]-(r:Role) WHERE c.name IN ['product-crew']
@@ -282,20 +282,20 @@ Cypher (ledger):
   ORDER BY crew, role
 ```
 
-**A re-import is idempotent, and shows its plan first.** With gemini given `walk` and a 3-day grant, in a
+**A re-import is idempotent, and shows its plan first.** With contractor given `walk` and a 3-day grant, in a
 copy of the folder:
 
 ```text
 $ edgewise crew import my-crew --store $WORK/demo-v2.rl --config none
 product-crew: a crewai crew of 3 agents, on $WORK/demo-v2.rl
 
-  role         plan    why
-  chatgpt      keep    -
-  claude-code  keep    -
-  gemini       change  its tools changed to find, walk, answer; its lifetime changed to 3d
+  role        plan    why
+  contractor  change  its tools changed to find, walk, answer; its lifetime changed to 3d
+  product     keep    -
+  qa          keep    -
 
 Nothing was changed. Run again with --yes to apply this plan.
---yes also revokes the grant gemini holds now and issues the new one.
+--yes also revokes the grant contractor holds now and issues the new one.
 ```
 
 Only `--yes` applies it, and only `--yes` revokes a grant: the one a changed role holds, or the grant of
@@ -307,13 +307,13 @@ a role that left the crew. The same import run again prints `Nothing to change`.
 
 ```text
 $ edgewise crew import no-table --store $WORK/demo-v2.rl --config none
-The agent gemini in config/agents.yaml has no [agents.gemini] table in edgewise-crew.toml: add one with its scope file.
+The agent contractor in config/agents.yaml has no [agents.contractor] table in edgewise-crew.toml: add one with its scope file.
 
 $ edgewise crew import loop --store $WORK/demo-v2.rl --config none
-The agents chatgpt -> gemini -> chatgpt report to each other in a circle: break it in edgewise-crew.toml.
+The agents contractor -> product -> contractor report to each other in a circle: break it in edgewise-crew.toml.
 
 $ edgewise crew import other-store --store $WORK/demo-v2.rl --config none
-The scope contributor of the agent claude-code does not fit this store (scope contributor names the label 'Repo', which is not in the schema): fix contributor.toml or import the crew on the store it was written for.
+The scope contributor of the agent qa does not fit this store (scope contributor names the label 'Repo', which is not in the schema): fix contributor.toml or import the crew on the store it was written for.
 ```
 
 The tests hold every refusal to one sentence (`test_every_refusal_is_one_sentence_naming_the_fix`,
@@ -329,19 +329,19 @@ CrewAI key becomes `_`:
 $ edgewise crew import my-team --store $WORK/demo-v2.rl --config none
 product-crew: an autogen crew (RoundRobinGroupChat) of 3 agents, on $WORK/demo-v2.rl
 
-  role         plan  why
-  chatgpt      add   new
-  claude_code  add   new
-  gemini       add   new
+  role        plan  why
+  contractor  add   new
+  product     add   new
+  qa          add   new
 
 Issued 3 grants, revoked 0. The crew's record: $WORK/home/crews/product-crew.json
 
 The org chart ($WORK/home/ledger.rl):
 
-  crew          role         agent        reports_to  grant   tools                          nodes  labels                          items  chars   hops  expires     llm
-  product-crew  chatgpt      chatgpt      -           active  answer, find, path, walk, why  1,055  Decision, Doc, Project, Ticket  25     12,000  8     2027-01-08  gpt-4o
-  product-crew  claude_code  claude-code  chatgpt     active  answer, find, path, walk, why  832    Commit, Project, Ticket         25     12,000  8     2027-01-08  gpt-4o-mini
-  product-crew  gemini       gemini       chatgpt     active  answer, find                   46     Doc, Project                    20     8,000   6     2027-01-06  gpt-4o-mini
+  crew          role        agent       reports_to  grant   tools                          nodes  labels                          items  chars   hops  expires     llm
+  product-crew  contractor  contractor  product     active  answer, find                   46     Doc, Project                    20     8,000   6     2027-01-06  gpt-4o-mini
+  product-crew  product     product     -           active  answer, find, path, walk, why  1,055  Decision, Doc, Project, Ticket  25     12,000  8     2027-01-08  gpt-4o
+  product-crew  qa          qa          product     active  answer, find, path, walk, why  832    Commit, Project, Ticket         25     12,000  8     2027-01-08  gpt-4o-mini
 ```
 
 It is the CrewAI chart, role for role, with the llm each participant names
@@ -367,27 +367,27 @@ Tests: `test_a_user_proxy_is_a_person_with_no_role_and_no_grant`, `test_the_swar
 for LangGraph, or, for an AutoGen crew, for AutoGen. `edgewise crew config <crew>` prints it again, and
 `--for crewai`, `langgraph` or `autogen` picks one. It is config text only: Edgewise installs no
 framework. Each block starts `edgewise serve` over stdio with the role's own grant. The CrewAI
-block for gemini is in [the example](../examples/crew-org-chart/README.md#use-it-from-crewai-or-langgraph);
-the LangGraph one for claude-code:
+block for contractor is in [the example](../examples/crew-org-chart/README.md#use-it-from-crewai-or-langgraph);
+the LangGraph one for qa:
 
 ```text
-$ edgewise crew config product-crew --role claude-code --for langgraph
+$ edgewise crew config product-crew --role qa --for langgraph
 
-LangGraph, claude-code (langchain_mcp_adapters.MultiServerMCPClient over stdio):
+LangGraph, qa (langchain_mcp_adapters.MultiServerMCPClient over stdio):
 
-# claude-code: Engineer for Exports and Mobile
+# qa: QA for Exports and Mobile
 from langchain_mcp_adapters.client import MultiServerMCPClient
 
 client = MultiServerMCPClient(
     {
-        "edgewise-claude-code": {
+        "edgewise-qa": {
             "command": "edgewise",
             "args": [
                 "serve",
                 "--store",
                 "$WORK/demo-v2.rl",
                 "--grant",
-                "$WORK/home/grants/claude-code.claude-code.world-v2-seed-7-scale-1.token",
+                "$WORK/home/grants/qa.qa.world-v2-seed-7-scale-1.token",
                 "--home",
                 "$WORK/home",
             ],
@@ -395,7 +395,7 @@ client = MultiServerMCPClient(
         },
     }
 )
-claude_code_tools = await client.get_tools(server_name="edgewise-claude-code")
+qa_tools = await client.get_tools(server_name="edgewise-qa")
 ```
 
 The blocks follow these sources, read for this work:
@@ -423,37 +423,37 @@ stand-ins for CrewAI's and LangGraph's classes and the real MCP SDK and `agents.
 framework is handed exactly the server the role's walks start (`test_the_printed_configs_run_as_pasted`;
 for AutoGen, `test_the_printed_autogen_block_runs_as_pasted`).
 
-The AutoGen block for gemini, from the AutoGen team above:
+The AutoGen block for contractor, from the AutoGen team above:
 
 ```text
-$ edgewise crew config product-crew --role gemini --for autogen
+$ edgewise crew config product-crew --role contractor --for autogen
 
-AutoGen, gemini (autogen_ext McpWorkbench over stdio):
+AutoGen, contractor (autogen_ext McpWorkbench over stdio):
 
-# gemini: Support for the Help center
+# contractor: Contractor for the Help center
 from autogen_agentchat.agents import AssistantAgent
 from autogen_ext.models.openai import OpenAIChatCompletionClient
 from autogen_ext.tools.mcp import McpWorkbench, StdioServerParams
 
-gemini_edgewise = StdioServerParams(
+contractor_edgewise = StdioServerParams(
     command="edgewise",
     args=[
         "serve",
         "--store",
         "$WORK/demo-v2.rl",
         "--grant",
-        "$WORK/home/grants/gemini.gemini.world-v2-seed-7-scale-1.token",
+        "$WORK/home/grants/contractor.contractor.world-v2-seed-7-scale-1.token",
         "--home",
         "$WORK/home",
     ],
     read_timeout_seconds=60,
 )
-async with McpWorkbench(server_params=gemini_edgewise) as gemini_workbench:
-    gemini = AssistantAgent(
-        "gemini",
+async with McpWorkbench(server_params=contractor_edgewise) as contractor_workbench:
+    contractor = AssistantAgent(
+        "contractor",
         model_client=OpenAIChatCompletionClient(model="gpt-4o-mini"),
-        workbench=gemini_workbench,
-        description="Support for the Help center",
+        workbench=contractor_workbench,
+        description="Contractor for the Help center",
         system_message="Answer from the Help center's docs and nothing else.",
     )
 ```
@@ -464,7 +464,7 @@ below 2). `tests/live_autogen_check.py` opens the real `McpWorkbench` with the b
 lists the tools and calls `find`:
 
 ```text
-$ /tmp/autogen-probe/venv/bin/python -I tests/live_autogen_check.py edgewise serve --store $WORK/demo-v2.rl --grant $WORK/home/grants/gemini.gemini.world-v2-seed-7-scale-1.token --home $WORK/home --text "help center refunds"
+$ /tmp/autogen-probe/venv/bin/python -I tests/live_autogen_check.py edgewise serve --store $WORK/demo-v2.rl --grant $WORK/home/grants/contractor.contractor.world-v2-seed-7-scale-1.token --home $WORK/home --text "help center refunds"
 tools the role sees (5): find, walk, path, answer, why
 find('help center refunds') is_error=False
 session be64e852. Budget: 6 hops, 20 nodes, 8000 characters. Region: 46 nodes; Project, Doc; links IN_PROJECT in.
@@ -484,7 +484,7 @@ model or a key. `--call` calls one more tool, to show what the framework hands i
 refuses:
 
 ```text
-$ /tmp/crewai-probe/venv/bin/python -I tests/live_crewai_check.py edgewise serve --store $WORK/demo-v2.rl --grant $WORK/home/grants/claude-code.claude-code.world-v2-seed-7-scale-1.token --home $WORK/home
+$ /tmp/crewai-probe/venv/bin/python -I tests/live_crewai_check.py edgewise serve --store $WORK/demo-v2.rl --grant $WORK/home/grants/qa.qa.world-v2-seed-7-scale-1.token --home $WORK/home
 tools the role sees (5): find, walk, path, answer, why
 find({"text": "pricing decision for invoices"})
 session d927192a. Budget: 8 hops, 25 nodes, 12000 characters. Region: 832 nodes; Project, Ticket, Commit; links IN_PROJECT in, DUPLICATES both, FIXES in.
@@ -494,7 +494,7 @@ Ticket:LNT-74 | Note editor is slow for large accounts | status: open | priority
 Ticket:QRY-240 | Report scheduler is slow for large accounts | status: backlog | priority: highest | updated: 2026-10-04T23:04:00Z
 Ticket:QRY-83 | Report filter is slow for large accounts | status: done | priority: high | updated: 2026-08-13T14:35:00Z
 
-$ /tmp/crewai-probe/venv/bin/python -I tests/live_crewai_check.py edgewise serve --store $WORK/demo-v2.rl --grant $WORK/home/grants/gemini.gemini.world-v2-seed-7-scale-1.token --home $WORK/home --text "help center refunds" --call walk '{"node": "Doc:docs/help/help-widget-limits.md"}'
+$ /tmp/crewai-probe/venv/bin/python -I tests/live_crewai_check.py edgewise serve --store $WORK/demo-v2.rl --grant $WORK/home/grants/contractor.contractor.world-v2-seed-7-scale-1.token --home $WORK/home --text "help center refunds" --call walk '{"node": "Doc:docs/help/help-widget-limits.md"}'
 tools the role sees (5): find, walk, path, answer, why
 find({"text": "help center refunds"})
 session c209945a. Budget: 6 hops, 20 nodes, 8000 characters. Region: 46 nodes; Project, Doc; links IN_PROJECT in.
@@ -506,7 +506,7 @@ Doc:docs/help/help-article-overview.md | How the help article works | body: How 
 walk({"node": "Doc:docs/help/help-widget-limits.md"})
 Error executing tool walk: Not allowed (CAVEAT_NOT_SATISFIED): this grant does not cover that call.
 
-$ /tmp/langgraph-probe/venv/bin/python -I tests/live_langgraph_check.py edgewise serve --store $WORK/demo-v2.rl --grant $WORK/home/grants/gemini.gemini.world-v2-seed-7-scale-1.token --home $WORK/home --text "help center refunds" --call walk '{"node": "Doc:docs/help/help-widget-limits.md"}'
+$ /tmp/langgraph-probe/venv/bin/python -I tests/live_langgraph_check.py edgewise serve --store $WORK/demo-v2.rl --grant $WORK/home/grants/contractor.contractor.world-v2-seed-7-scale-1.token --home $WORK/home --text "help center refunds" --call walk '{"node": "Doc:docs/help/help-widget-limits.md"}'
 tools the role sees (5): find, walk, path, answer, why
 find({"text": "help center refunds"})
 [{'type': 'text', 'text': 'session e2733fa6. Budget: 6 hops, 20 nodes, 8000 characters. Region: 46 nodes; Project, Doc; links IN_PROJECT in.\nDoc:docs/help/contact-form-debugging.md | ...
@@ -514,10 +514,10 @@ walk({"node": "Doc:docs/help/help-widget-limits.md"})
 [{'type': 'text', 'text': 'Error executing tool walk: Not allowed (CAVEAT_NOT_SATISFIED): this grant does not cover that call.', 'id': 'lc_53363a84-e31d-4873-b840-8a0b709d6070'}]
 ```
 
-(The docs' bodies are cut here.) Both frameworks list all five tools to gemini, whose grant has two, and
-the gate refuses the walk, though the node is in gemini's own region. Neither framework raises: CrewAI
+(The docs' bodies are cut here.) Both frameworks list all five tools to contractor, whose grant has two, and
+the gate refuses the walk, though the node is in contractor's own region. Neither framework raises: CrewAI
 hands its agent the refusal as the tool's result, LangGraph as a content block, so the agent reads why
-and goes on. The LangGraph run for claude-code returned the same five tickets as the CrewAI one.
+and goes on. The LangGraph run for qa returned the same five tickets as the CrewAI one.
 
 ### 3. A policy check before dispatch
 
@@ -611,44 +611,44 @@ the grant and the region side by side with the chart. It asks the gate itself, w
 evaluates the chart's Cypher beside them:
 
 ```text
-$ edgewise crew can chatgpt walk Decision:D-527
-chatgpt may call walk on Decision:D-527.
+$ edgewise crew can product walk Decision:D-527
+product may call walk on Decision:D-527.
 
-  gate (Ratchet, chatgpt's grant):  ALLOW
-  node (the walker's members):      in chatgpt's region, 2 steps from a start node
+  gate (Ratchet, product's grant):  ALLOW
+  node (the walker's members):      in product's region, 2 steps from a start node
   org chart (Cypher below):         allowed
 
 The org chart agrees with the gate and the walker.
 
 Cypher (ledger):
-  MATCH (r:Role {crew: 'product-crew', name: 'chatgpt'})-[g:MAY_READ_DATA]->(d:Data {store: 'world-v2-seed-7-scale-1'})
+  MATCH (r:Role {crew: 'product-crew', name: 'product'})-[g:MAY_READ_DATA]->(d:Data {store: 'world-v2-seed-7-scale-1'})
   RETURN r.status = 'active' AND EXISTS { MATCH (r)-[:MAY_USE_TOOL]->(:Tool {name: 'walk'}) } AS may_call,
          d.region AS region
 
 Cypher (store):
-  MATCH (:EwRegion {id: 'chatgpt@5f7e86b2d480'})-[s:SEES]->(n:Decision {_id: 'Decision:D-527'})
+  MATCH (:EwRegion {id: 'product@5f7e86b2d480'})-[s:SEES]->(n:Decision {_id: 'Decision:D-527'})
   RETURN s.depth AS depth
 
-$ edgewise crew can gemini walk Project:HLP
-gemini may not call walk on Project:HLP.
+$ edgewise crew can contractor walk Project:HLP
+contractor may not call walk on Project:HLP.
 
-  gate (Ratchet, gemini's grant):  DENY (CAVEAT_NOT_SATISFIED: this grant does not cover that call)
-  node (the walker's members):     in gemini's region, 0 steps from a start node
-  org chart (Cypher below):        refused
+  gate (Ratchet, contractor's grant):  DENY (CAVEAT_NOT_SATISFIED: this grant does not cover that call)
+  node (the walker's members):         in contractor's region, 0 steps from a start node
+  org chart (Cypher below):            refused
 
 The org chart agrees with the gate and the walker.
 
-$ edgewise crew can claude-code walk Ticket:LDR-13
-claude-code may not call walk on Ticket:LDR-13.
+$ edgewise crew can qa walk Ticket:LDR-13
+qa may not call walk on Ticket:LDR-13.
 
-  gate (Ratchet, claude-code's grant):  ALLOW
-  node (the walker's members):          outside claude-code's region
-  org chart (Cypher below):             refused
+  gate (Ratchet, qa's grant):   ALLOW
+  node (the walker's members):  outside qa's region
+  org chart (Cypher below):     refused
 
 The org chart agrees with the gate and the walker.
 ```
 
-(The Cypher of the last two is the same pair, with gemini's and claude-code's values.) Exit 0: allowed; 1:
+(The Cypher of the last two is the same pair, with contractor's and qa's values.) Exit 0: allowed; 1:
 refused; 2: the chart disagrees with the gate, which then decides, and the command says to import the
 crew again. A property test draws 150 random (role, tool, node) triples: nodes in the role's region,
 fenced, in no region, missing from the store, or anywhere in world v2; the five read tools, `brief`,
@@ -663,17 +663,17 @@ $ edgewise crew who-can-read Decision:D-527
 Decision:D-527: 1 of 3 roles can read it.
 
   role     agent    grant   region                depth  path from a start node
-  chatgpt  chatgpt  active  chatgpt@5f7e86b2d480  2      Project:TLY <-IN_PROJECT- Ticket:TLY-155 <-DECIDED_IN- Decision:D-527
+  product  product  active  product@5f7e86b2d480  2      Project:TLY <-IN_PROJECT- Ticket:TLY-155 <-DECIDED_IN- Decision:D-527
 
-Cannot read it: claude-code, gemini.
+Cannot read it: contractor, qa.
 
 Cypher (store):
-  MATCH (g:EwRegion)-[s:SEES]->(n:Decision {_id: 'Decision:D-527'}) WHERE g.id IN ['chatgpt@5f7e86b2d480', 'claude-code@af1dd51c2eda', 'gemini@69a2cf697008']
+  MATCH (g:EwRegion)-[s:SEES]->(n:Decision {_id: 'Decision:D-527'}) WHERE g.id IN ['contractor@69a2cf697008', 'product@5f7e86b2d480', 'qa@af1dd51c2eda']
   RETURN g.id AS region, s.depth AS depth ORDER BY region
 
 Cypher (ledger):
   MATCH (c:Crew)<-[:IN_CREW]-(r:Role)-[:MAY_READ_DATA]->(d:Data {store: 'world-v2-seed-7-scale-1'})
-  WHERE c.name IN ['product-crew'] AND d.region IN ['chatgpt@5f7e86b2d480']
+  WHERE c.name IN ['product-crew'] AND d.region IN ['product@5f7e86b2d480']
   RETURN c.name AS crew, r.name AS role, r.agent AS agent, r.status AS grant, d.region AS region
   ORDER BY crew, role
 ```
@@ -702,23 +702,23 @@ line. So the calls reach the ledger at sync, not during the run: `crew drift` sy
 $ edgewise crew drift
 Granted against exercised, the last 30 days (since 2026-11-09):
 
-  role         questions  calls  denied  nodes seen  tools used  labels seen  links followed
-  chatgpt      1          4      0       6 of 1,055  3 of 5      2 of 4       1 of 4
-  claude-code  1          4      0       6 of 832    3 of 5      2 of 3       1 of 3
-  gemini       1          2      1       5 of 46     2 of 2      1 of 2       0 of 1
+  role        questions  calls  denied  nodes seen  tools used  labels seen  links followed
+  contractor  1          2      1       5 of 46     2 of 2      1 of 2       0 of 1
+  product     1          4      0       6 of 1,055  3 of 5      2 of 4       1 of 4
+  qa          1          4      0       6 of 832    3 of 5      2 of 3       1 of 3
 
 Granted, never used:
-  chatgpt: tools path, why; labels Project, Ticket; links DECIDED_IN, IN_PROJECT, SUPERSEDES
-  claude-code: tools path, why; labels Project; links DUPLICATES, IN_PROJECT
-  gemini: labels Project; links IN_PROJECT
+  contractor: labels Project; links IN_PROJECT
+  product: tools path, why; labels Project, Ticket; links DECIDED_IN, IN_PROJECT, SUPERSEDES
+  qa: tools path, why; labels Project; links DUPLICATES, IN_PROJECT
 
 Refused by the gate (calls outside the grant):
-  gemini: 1 call to walk
+  contractor: 1 call to walk
 
 The ratchet's narrower grant, from the same receipts (edgewise ratchet --since 30d):
-  chatgpt: 347 of 1,055 nodes; stop following SUPERSEDES (in), SUPERSEDES (out); start only from Project:TLY; depth 3 to 2
-  claude-code: 416 of 832 nodes; stop following DUPLICATES (in), DUPLICATES (out); start only from Project:QRY
-  gemini: The grant already matches what it used. Nothing to narrow.
+  contractor: The grant already matches what it used. Nothing to narrow.
+  product: 347 of 1,055 nodes; stop following SUPERSEDES (in), SUPERSEDES (out); start only from Project:TLY; depth 3 to 2
+  qa: 416 of 832 nodes; stop following DUPLICATES (in), DUPLICATES (out); start only from Project:QRY
   Issue one with: edgewise ratchet --agent <agent> --store <store> --since 30d
 
 Cypher (ledger):
@@ -773,18 +773,18 @@ need the home and the store), and says so by leaving that block out:
 $ edgewise crew drift --ledger-only --ledger ledger.rl
 Granted against exercised, the last 30 days (since 2026-11-09):
 
-  role         questions  calls  denied  nodes seen  tools used  labels seen  links followed
-  chatgpt      1          4      0       6 of 1,055  3 of 5      2 of 4       1 of 4
-  claude-code  1          4      0       6 of 832    3 of 5      2 of 3       1 of 3
-  gemini       1          2      1       5 of 46     2 of 2      1 of 2       0 of 1
+  role        questions  calls  denied  nodes seen  tools used  labels seen  links followed
+  contractor  1          2      1       5 of 46     2 of 2      1 of 2       0 of 1
+  product     1          4      0       6 of 1,055  3 of 5      2 of 4       1 of 4
+  qa          1          4      0       6 of 832    3 of 5      2 of 3       1 of 3
 
 Granted, never used:
-  chatgpt: tools path, why; labels Project, Ticket; links DECIDED_IN, IN_PROJECT, SUPERSEDES
-  claude-code: tools path, why; labels Project; links DUPLICATES, IN_PROJECT
-  gemini: labels Project; links IN_PROJECT
+  contractor: labels Project; links IN_PROJECT
+  product: tools path, why; labels Project, Ticket; links DECIDED_IN, IN_PROJECT, SUPERSEDES
+  qa: tools path, why; labels Project; links DUPLICATES, IN_PROJECT
 
 Refused by the gate (calls outside the grant):
-  gemini: 1 call to walk
+  contractor: 1 call to walk
 
 (--ledger-only: no sync, no check against the chain, no narrower grant proposed.)
 ```
@@ -802,10 +802,10 @@ WITH r, g, w, collect(e)[0] AS last
 RETURN r.name AS role, g.max_items_per_session - last.items_left AS items_used, g.max_items_per_session AS of_items,
        g.max_chars_per_session - last.chars_left AS chars_used, g.max_chars_per_session AS of_chars,
        g.max_hops_per_session - last.hops_left AS hops_used, g.max_hops_per_session AS of_hops ORDER BY role"
-role         items_used  of_items  chars_used  of_chars  hops_used  of_hops
-chatgpt      6           25        694         12000     2          8
-claude-code  6           25        664         12000     2          8
-gemini       5           20        1357        8000      0          6
+role        items_used  of_items  chars_used  of_chars  hops_used  of_hops
+contractor  5           20        1357        8000      0          6
+product     6           25        694         12000     2          8
+qa          6           25        664         12000     2          8
 ```
 
 There is no money in it: Edgewise does not see what a crew's llm costs (see below).
@@ -818,10 +818,10 @@ that llm shares. Here is the example crew as an AutoGen team, with three tables 
 `edgewise-crew.toml`:
 
 ```toml
-[agents.gemini.budget]
+[agents.contractor.budget]
 find = { calls = 2, per = "1h" }
 
-[agents.claude_code.budget]
+[agents.qa.budget]
 walk = { hours = "09:00-17:00" }
 
 [models."gpt-4o-mini"]
@@ -839,8 +839,8 @@ budget was edited, added or removed fails verification
 $ edgewise crew import my-team --store $WORK/demo-v2.rl --config none
 ...
 Budgets, as each grant pins them:
-  claude_code: walk 09:00-17:00 UTC; model gpt-4o-mini (pool product-crew/gpt-4o-mini): 6,000 characters and 4 calls per 1d
-  gemini: find 2 calls per 1h; model gpt-4o-mini (pool product-crew/gpt-4o-mini): 6,000 characters and 4 calls per 1d
+  contractor: find 2 calls per 1h; model gpt-4o-mini (pool product-crew/gpt-4o-mini): 6,000 characters and 4 calls per 1d
+  qa: walk 09:00-17:00 UTC; model gpt-4o-mini (pool product-crew/gpt-4o-mini): 6,000 characters and 4 calls per 1d
 ```
 
 The pool is named `<crew>/<llm>`, so the crew's roles on the same llm share it. The chart carries each
@@ -849,15 +849,15 @@ crew file (`test_the_chart_reads_the_budgets_from_the_grants`).
 
 Each role then asked three times through AutoGen's own `McpWorkbench` (`tests/live_autogen_check.py`, as
 above). The first two calls of each ran. Each role's third call was refused, for two different reasons:
-gemini's by its tool budget, and claude_code's by the pool, which the four calls before it had used up:
+contractor's by its tool budget, and qa's by the pool, which the four calls before it had used up:
 
 ```text
-$ /tmp/autogen-probe/venv/bin/python -I tests/live_autogen_check.py edgewise serve --store $WORK/demo-v2.rl --grant $WORK/home/grants/gemini.gemini.world-v2-seed-7-scale-1.token --home $WORK/home --text "help center refunds"
+$ /tmp/autogen-probe/venv/bin/python -I tests/live_autogen_check.py edgewise serve --store $WORK/demo-v2.rl --grant $WORK/home/grants/contractor.contractor.world-v2-seed-7-scale-1.token --home $WORK/home --text "help center refunds"
 tools the role sees (5): find, walk, path, answer, why
 find('help center refunds') is_error=True
 Error executing tool find: This role's budget for find is 2 calls per 1h and all are used; the next call is allowed after 01:05 UTC.
 
-$ /tmp/autogen-probe/venv/bin/python -I tests/live_autogen_check.py edgewise serve --store $WORK/demo-v2.rl --grant $WORK/home/grants/claude-code.claude-code.world-v2-seed-7-scale-1.token --home $WORK/home --text "export to CSV fails"
+$ /tmp/autogen-probe/venv/bin/python -I tests/live_autogen_check.py edgewise serve --store $WORK/demo-v2.rl --grant $WORK/home/grants/qa.qa.world-v2-seed-7-scale-1.token --home $WORK/home --text "export to CSV fails"
 tools the role sees (5): find, walk, path, answer, why
 find('export to CSV fails') is_error=True
 Error executing tool find: This role's budget for its model gpt-4o-mini is 4 calls per 1d and all are used; the next call is allowed after 2026-12-11 00:05 UTC.
@@ -873,17 +873,17 @@ Budgets against the receipts, in each window that ends now (2026-12-10 00:04 UTC
 
 Tools:
 
-  role         tool  budget           used    next call  hours   refused
-  claude_code  walk  09:00-17:00 UTC  -       09:00 UTC  closed  0
-  gemini       find  2 per 1h         2 of 2  01:05 UTC  -       1
+  role        tool  budget           used    next call  hours   refused
+  contractor  find  2 per 1h         2 of 2  01:05 UTC  -       1
+  qa          walk  09:00-17:00 UTC  -       09:00 UTC  closed  0
 
 Model pools:
 
-  pool                      roles                calls   characters      per  refused
-  product-crew/gpt-4o-mini  claude_code, gemini  4 of 4  3,808 of 6,000  1d   1
+  pool                      roles           calls   characters      per  refused
+  product-crew/gpt-4o-mini  contractor, qa  4 of 4  3,808 of 6,000  1d   1
 
 Roles that share a tool some role has used up:
-  gemini used up find (2 of 2 calls per 1h); also granted find: chatgpt, claude_code.
+  contractor used up find (2 of 2 calls per 1h); also granted find: product, qa.
 
 Cypher (ledger):
   MATCH (c:Crew)<-[:IN_CREW]-(r:Role)-[u:MAY_USE_TOOL]->(t:Tool)
@@ -977,9 +977,9 @@ Which roles may read tickets, and how big each one's region is:
 ```text
 $ edgewise ledger query "MATCH (r:Role)-[:MAY_READ_DATA]->(d:Data) WHERE 'Ticket' IN d.labels
 RETURN r.name AS role, d.members AS nodes ORDER BY role"
-role         nodes
-chatgpt      1055
-claude-code  832
+role     nodes
+product  1055
+qa       832
 ```
 
 Whose grant runs out in the next four weeks:
@@ -987,8 +987,8 @@ Whose grant runs out in the next four weeks:
 ```text
 $ edgewise ledger query "MATCH (r:Role)-[g:MAY_READ_DATA]->() WHERE g.expires_ms < timestamp() + 28 * 86400000
 RETURN r.name AS role, substring(g.expires, 0, 10) AS expires"
-role    expires
-gemini  2027-01-06
+role        expires
+contractor  2027-01-06
 ```
 
 Which tools a role was granted and never called:
@@ -997,9 +997,9 @@ Which tools a role was granted and never called:
 $ edgewise ledger query "MATCH (r:Role)-[:MAY_USE_TOOL]->(t:Tool)
 WHERE NOT EXISTS { MATCH (w:Walk {agent: r.agent})-[:STEP]->(:Step {tool: t.name}) WHERE w.grant IN r.tokens }
 RETURN r.name AS role, collect(t.name) AS granted_never_called ORDER BY role"
-role         granted_never_called
-chatgpt      ['why', 'path']
-claude-code  ['why', 'path']
+role     granted_never_called
+product  ['why', 'path']
+qa       ['why', 'path']
 ```
 
 Which supervisor's reports were refused by the gate, and for what:
@@ -1008,19 +1008,19 @@ Which supervisor's reports were refused by the gate, and for what:
 $ edgewise ledger query "MATCH (r:Role)<-[:SUPERVISES]-(boss:Role), (x:Entry {decision: 'DENY'})
 WHERE x.agent = r.agent AND x.grant IN r.tokens
 RETURN boss.name AS supervisor, r.name AS role, x.tool AS refused_tool, count(x) AS calls"
-supervisor  role    refused_tool  calls
-chatgpt     gemini  walk          1
+supervisor  role        refused_tool  calls
+product     contractor  walk          1
 ```
 
 Which roles can reach the `walk` tool, on their own or through someone they supervise: a traversal of the
-supervision chain. gemini cannot; chatgpt reaches it on its own and through claude-code.
+supervision chain. contractor cannot; product reaches it on its own and through qa.
 
 ```text
 $ edgewise ledger query "MATCH (boss:Role)-[:SUPERVISES*0..]->(r:Role)-[:MAY_USE_TOOL]->(:Tool {name: 'walk'})
 RETURN boss.name AS role, collect(r.name) AS reaches_walk_through ORDER BY role"
-role         reaches_walk_through
-chatgpt      ['claude-code', 'chatgpt']
-claude-code  ['claude-code']
+role     reaches_walk_through
+product  ['qa', 'product']
+qa       ['qa']
 ```
 
 ## Nothing new over MCP

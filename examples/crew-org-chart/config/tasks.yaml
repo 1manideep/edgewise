@@ -4,18 +4,18 @@ review_decisions:
     List the decisions made in Billing this quarter and the docs each one cites.
   expected_output: >
     One line per decision with its ticket and its cited docs.
-  agent: chatgpt
+  agent: product
 
 verify_fixes:
   description: >
     For each open Exports ticket with a duplicate, say whether a commit fixes it.
   expected_output: >
     A table of ticket, duplicate and fixing commit.
-  agent: claude-code
+  agent: qa
 
 draft_help_answer:
   description: >
     Draft a customer answer from the Help center docs.
   expected_output: >
     A short answer that names the docs it used.
-  agent: gemini
+  agent: contractor

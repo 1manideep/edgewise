@@ -39,7 +39,7 @@ def region_id(i: int) -> str:
 
 
 def build_chart(path: Path, crews: int) -> None:
-    """A ledger holding ``crews`` crews of two roles each (a lead and a gemini who reports to it), every
+    """A ledger holding ``crews`` crews of two roles each (a lead and a contractor who reports to it), every
     role reading its crew's own region, drawn as the org chart draws it, and a store's worth of regions
     that see tickets of two projects."""
     with Ledger.open(path, read_only=False) as db:
@@ -50,14 +50,14 @@ def build_chart(path: Path, crews: int) -> None:
                 "CREATE (c:Crew {name: row.crew}) "
                 "CREATE (lead:Role {crew: row.crew, name: 'lead', agent: row.crew + '-lead', "
                 "status: 'active', tokens: ['t' + toString(row.n)]}) "
-                "CREATE (gemini:Role {crew: row.crew, name: 'Gemini', agent: row.crew + '-gemini', "
-                "status: 'active', tokens: []}) "
-                "CREATE (lead)-[:IN_CREW]->(c), (gemini)-[:IN_CREW]->(c), "
-                "(gemini)-[:REPORTS_TO]->(lead), (lead)-[:SUPERVISES]->(gemini) "
+                "CREATE (contractor:Role {crew: row.crew, name: 'Contractor agent', agent: "
+                "row.crew + '-contractor', status: 'active', tokens: []}) "
+                "CREATE (lead)-[:IN_CREW]->(c), (contractor)-[:IN_CREW]->(c), "
+                "(contractor)-[:REPORTS_TO]->(lead), (lead)-[:SUPERVISES]->(contractor) "
                 "CREATE (d:Data {store: $store, region: row.region, members: row.n, labels: ['Ticket'], "
                 "links: ['FIXES>']}) "
                 "CREATE (lead)-[:MAY_READ_DATA {max_items_per_session: 5, expires: $expires}]->(d) "
-                "CREATE (gemini)-[:MAY_READ_DATA {max_items_per_session: 5, expires: $expires}]->(d) "
+                "CREATE (contractor)-[:MAY_READ_DATA {max_items_per_session: 5, expires: $expires}]->(d) "
                 "MERGE (tool:Tool {name: 'walk'}) "
                 "CREATE (lead)-[:MAY_USE_TOOL]->(tool) "
                 "CREATE (g:EwRegion {id: row.region}) "

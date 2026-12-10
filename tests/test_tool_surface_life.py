@@ -74,7 +74,7 @@ class World:
         with Store.open(self.path, read_only=True) as s:
             self.sid = s.meta.store_id
 
-    def grant(self, agent: str = "chatgpt", *, propose: bool = True, brief: bool = True) -> Grant:
+    def grant(self, agent: str = "product", *, propose: bool = True, brief: bool = True) -> Grant:
         return grant_for_store(
             self.home,
             self.path,
@@ -85,7 +85,7 @@ class World:
             propose=propose,
         )
 
-    def open(self, agent: str = "chatgpt", *, propose: bool = True, **options: Any) -> Edgewise:
+    def open(self, agent: str = "product", *, propose: bool = True, **options: Any) -> Edgewise:
         options.setdefault("as_of", AS_OF)
         g = self.grant(agent, propose=propose)
         return Edgewise.open(self.path, grant=g, home=self.home, embedder=HashEmbedder(DIMS), **options)
@@ -387,7 +387,7 @@ def test_a_proposal_is_inert_receipted_and_the_owner_decides(world: World) -> No
     assert (entry.kind, entry.source, entry.actor, entry.subject, entry.field, entry.value) == (
         "PROPOSE",
         "agent",
-        "chatgpt",
+        "product",
         T5,
         "status",
         "outdated",
@@ -427,7 +427,7 @@ def test_proposals_leave_other_agents_results_byte_identical(world: World) -> No
             ]
 
     before = transcript("dex")
-    with world.open("chatgpt") as ew:
+    with world.open("product") as ew:
         s = seen(ew)
         for i in range(5):
             ew.propose(T5, "tag", f"t{i}", session=s)
@@ -633,7 +633,7 @@ def test_a_grant_with_propose_issued_from_the_command_line(world: World) -> None
             "grant",
             "issue",
             "--agent",
-            "chatgpt",
+            "product",
             "--scope",
             str(world.scope),
             "--store",

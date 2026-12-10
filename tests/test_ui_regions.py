@@ -33,11 +33,11 @@ from tests.conftest import ROOT, grant_file
 
 V2_SCOPES = ROOT / "scopes" / "v2"
 AGENTS = {
-    "claude-code": "link-claude-code-0123456789abcdef",
-    "chatgpt": "link-chatgpt-0123456789abcdef",
-    "gemini": "link-gemini-01234",
+    "qa": "link-qa-0123456789abcdef",
+    "product": "link-product-0123456789abcdef",
+    "contractor": "link-contractor-01234",
 }
-WALKS = {"claude-code": ["q10", "q03", "q13"], "chatgpt": ["q14"]}
+WALKS = {"qa": ["q10", "q03", "q13"], "product": ["q14"]}
 PRIVATE = "LDR"
 FAST_RULES = {"missing", "label", "member", "depth", "no-links", "excluded"}
 # A commit only people link to the crew's projects: no rule here follows MEMBER_OF or AUTHORED_BY.
@@ -254,11 +254,11 @@ def test_who_can_see_and_why_not_match_the_owner_commands(world: tuple[TestClien
 
 def test_an_agent_gets_the_why_path_of_its_own_stars(world: tuple[TestClient, Home, Path]) -> None:
     c, _, store = world
-    base = f"/v/{AGENTS['claude-code']}"
-    members = set(_stored(store)["claude-code"])
+    base = f"/v/{AGENTS['qa']}"
+    members = set(_stored(store)["qa"])
     # A commit that fixes an Exports ticket: two steps from a start, through the ticket it fixes.
     got = c.get(f"{base}/api/access/Commit:16620c6db7").json()
-    assert [r["scope"] for r in got["regions"]] == ["claude-code"]
+    assert [r["scope"] for r in got["regions"]] == ["qa"]
     row = got["regions"][0]
     assert row["sees"] is True
     assert row["why_not"] is None
@@ -266,7 +266,7 @@ def test_an_agent_gets_the_why_path_of_its_own_stars(world: tuple[TestClient, Ho
     assert row["path"]["nodes"][-1] == "Commit:16620c6db7"
     assert set(row["path"]["nodes"]) <= members
     assert row["depth"] == len(row["path"]["edges"])
-    owner = {r["scope"]: r for r in c.get("/api/access/Commit:16620c6db7").json()["regions"]}["claude-code"]
+    owner = {r["scope"]: r for r in c.get("/api/access/Commit:16620c6db7").json()["regions"]}["qa"]
     assert row["path"] == owner["path"]
 
 
@@ -275,20 +275,20 @@ def test_a_damaged_region_covers_nothing(world: tuple[TestClient, Home, Path], t
     copy = tmp_path / "damaged.rl"
     shutil.copy(store, copy)
     with Store.open(copy, read_only=False) as st:
-        rid = _scope(st, "gemini").region_id
+        rid = _scope(st, "contractor").region_id
         st.run(
             "MATCH (:EwRegion {id: $rid})-[s:SEES]->(n:Doc) WITH s LIMIT 1 DELETE s",
             {"rid": rid},
         )
     app = build_app(copy, home, scope_dir=V2_SCOPES, bench_dir=tmp_path / "bench")
     with TestClient(app, base_url="http://127.0.0.1") as c:
-        assert c.get(f"/v/{AGENTS['gemini']}/api/graph").json() == {"nodes": [], "edges": []}
-        view = c.get("/api/graph?scope=gemini").json()
+        assert c.get(f"/v/{AGENTS['contractor']}/api/graph").json() == {"nodes": [], "edges": []}
+        view = c.get("/api/graph?scope=contractor").json()
         assert not any(n["in_scope"] for n in view["nodes"])
         rows = {r["scope"]: r for r in c.get("/api/regions").json()["regions"]}
-        assert rows["gemini"]["intact"] is False
-        assert rows["gemini"]["members"] == []
-        assert rows["claude-code"]["intact"] is True
+        assert rows["contractor"]["intact"] is False
+        assert rows["contractor"]["members"] == []
+        assert rows["qa"]["intact"] is True
 
 
 def test_a_rule_with_no_stored_region_covers_nothing(
@@ -297,35 +297,38 @@ def test_a_rule_with_no_stored_region_covers_nothing(
     _c, home, store = world
     scopes = tmp_path / "scopes"
     scopes.mkdir()
-    text = (V2_SCOPES / "gemini.toml").read_text().replace('id = "gemini"', 'id = "gemini-two"')
-    (scopes / "gemini-two.toml").write_text(text.replace("depth = 1", "depth = 0"))
+    text = (V2_SCOPES / "contractor.toml").read_text().replace('id = "contractor"', 'id = "contractor-two"')
+    (scopes / "contractor-two.toml").write_text(text.replace("depth = 1", "depth = 0"))
     app = build_app(store, home, scope_dir=scopes, bench_dir=tmp_path / "bench")
     with TestClient(app, base_url="http://127.0.0.1") as fresh:
-        view = fresh.get("/api/graph?scope=gemini-two").json()
+        view = fresh.get("/api/graph?scope=contractor-two").json()
         assert not any(n["in_scope"] for n in view["nodes"])
 
 
 def test_a_revoked_grant_stays_listed_but_its_link_is_gone(world: tuple[TestClient, Home, Path]) -> None:
     c, home, store = world
     grant = grant_for_store(
-        home, store, agent="gemini-b", scope_path=V2_SCOPES / "gemini.toml", ttl_seconds=600
+        home, store, agent="contractor-b", scope_path=V2_SCOPES / "contractor.toml", ttl_seconds=600
     )
-    secret = Links(home).add(grant_file(home, "gemini-b", "gemini"))
+    secret = Links(home).add(grant_file(home, "contractor-b", "contractor"))
     assert c.get(f"/v/{secret}/api/regions").status_code == 200
     revoke(home, grant.token_id)
     assert c.get(f"/v/{secret}/api/regions").status_code == 404
-    row = {r["scope"]: r for r in c.get("/api/regions").json()["regions"]}["gemini"]
-    assert {a["name"]: a["status"] for a in row["agents"]} == {"gemini": "active", "gemini-b": "revoked"}
+    row = {r["scope"]: r for r in c.get("/api/regions").json()["regions"]}["contractor"]
+    assert {a["name"]: a["status"] for a in row["agents"]} == {
+        "contractor": "active",
+        "contractor-b": "revoked",
+    }
 
 
-@pytest.mark.parametrize("base", ["", f"/v/{AGENTS['claude-code']}"])
+@pytest.mark.parametrize("base", ["", f"/v/{AGENTS['qa']}"])
 def test_a_recorded_walk_comes_back_by_id_in_step_order_with_its_timing(
     world: tuple[TestClient, Home, Path], base: str
 ) -> None:
     """What a replay draws: each step's receipt line and time, in order, and the answer's path."""
     c, _, _ = world
-    rows = [s for s in c.get(f"{base}/api/sessions").json()["sessions"] if s["agent"] == "claude-code"]
-    assert len(rows) == len(WALKS["claude-code"])
+    rows = [s for s in c.get(f"{base}/api/sessions").json()["sessions"] if s["agent"] == "qa"]
+    assert len(rows) == len(WALKS["qa"])
     for row in rows:
         walk_ = c.get(f"{base}/api/sessions/{row['id']}").json()
         steps = walk_["steps"]

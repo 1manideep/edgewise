@@ -55,44 +55,44 @@ const AGENTS = [
     // Shown on the Grants card in place of the bench scope's own description,
     // which is pinned by hash and so keeps its older wording.
     about: 'The agents’ shared region: the seven projects, every kind, every link in both directions, every field, and nothing whose home is the owner’s private Leadership project.' },
-  { id: 'chatgpt', name: 'ChatGPT', role: 'Product', scope: 'chatgpt', reports: null, tools: ['answer', 'find', 'path', 'walk', 'why'], expires: '2027-01-08' },
-  { id: 'claude-code', name: 'Claude Code', role: 'Engineering', scope: 'claude-code', reports: 'chatgpt', tools: ['answer', 'find', 'path', 'walk', 'why'], expires: '2027-01-08' },
-  { id: 'gemini', name: 'Gemini', role: 'Support', scope: 'gemini', reports: 'chatgpt', tools: ['answer', 'find'], expires: '2027-01-06' },
+  { id: 'product', name: 'Product agent', role: 'Product', scope: 'product', reports: null, tools: ['answer', 'find', 'path', 'walk', 'why'], expires: '2027-01-08' },
+  { id: 'qa', name: 'QA agent', role: 'QA', scope: 'qa', reports: 'product', tools: ['answer', 'find', 'path', 'walk', 'why'], expires: '2027-01-08' },
+  { id: 'contractor', name: 'Contractor agent', role: 'Contractor', scope: 'contractor', reports: 'product', tools: ['answer', 'find'], expires: '2027-01-06' },
 ];
 
 // The org chart example's own output (examples/crew-org-chart/run.sh, run on a copy of data/demo-v2.rl, Dec 9).
 // `ask` is the command as typed (agent ids); the sentences name the agents.
 const CAN = [
-  { ask: 'crew can chatgpt walk Decision:D-527', verdict: 'ChatGPT may call walk on Decision:D-527.', ok: true,
-    gate: ['ALLOW', true], node: ['in ChatGPT’s region, 2 steps from a start node', true], chart: ['allowed', true] },
-  { ask: 'crew can gemini walk Project:HLP', verdict: 'Gemini may not call walk on Project:HLP.', ok: false,
-    gate: ['DENY: this grant does not cover that call', false], node: ['in Gemini’s region, 0 steps from a start node', true], chart: ['refused', false] },
-  { ask: 'crew can claude-code walk Ticket:LDR-13', verdict: 'Claude Code may not call walk on Ticket:LDR-13.', ok: false,
-    gate: ['ALLOW', true], node: ['outside Claude Code’s region', false], chart: ['refused', false] },
+  { ask: 'crew can product walk Decision:D-527', verdict: 'Product agent may call walk on Decision:D-527.', ok: true,
+    gate: ['ALLOW', true], node: ['in Product agent’s region, 2 steps from a start node', true], chart: ['allowed', true] },
+  { ask: 'crew can contractor walk Project:HLP', verdict: 'Contractor agent may not call walk on Project:HLP.', ok: false,
+    gate: ['DENY: this grant does not cover that call', false], node: ['in Contractor agent’s region, 0 steps from a start node', true], chart: ['refused', false] },
+  { ask: 'crew can qa walk Ticket:LDR-13', verdict: 'QA agent may not call walk on Ticket:LDR-13.', ok: false,
+    gate: ['ALLOW', true], node: ['outside QA agent’s region', false], chart: ['refused', false] },
 ];
 const DRIFT = [
-  { role: 'chatgpt', questions: 1, calls: 4, denied: 0, seen: 6, region: 1055, tools: [3, 5], labels: [2, 4], links: [1, 4],
+  { role: 'product', questions: 1, calls: 4, denied: 0, seen: 6, region: 1055, tools: [3, 5], labels: [2, 4], links: [1, 4],
     never: 'tools path, why; labels Project, Ticket; links DECIDED_IN, IN_PROJECT, SUPERSEDES' },
-  { role: 'claude-code', questions: 1, calls: 4, denied: 0, seen: 6, region: 832, tools: [3, 5], labels: [2, 3], links: [1, 3],
+  { role: 'qa', questions: 1, calls: 4, denied: 0, seen: 6, region: 832, tools: [3, 5], labels: [2, 3], links: [1, 3],
     never: 'tools path, why; labels Project; links DUPLICATES, IN_PROJECT' },
-  { role: 'gemini', questions: 1, calls: 2, denied: 1, seen: 5, region: 46, tools: [2, 2], labels: [1, 2], links: [0, 1],
+  { role: 'contractor', questions: 1, calls: 2, denied: 1, seen: 5, region: 46, tools: [2, 2], labels: [1, 2], links: [0, 1],
     never: 'labels Project; links IN_PROJECT' },
 ];
 const RATCHET = [
-  { role: 'chatgpt', now: 1055, next: 347, changes: [['drop', 'Stop following SUPERSEDES, in and out'], ['keep', 'Start only from Project:TLY'], ['drop', 'Depth 3 to 2']] },
-  { role: 'claude-code', now: 832, next: 416, changes: [['drop', 'Stop following DUPLICATES, in and out'], ['keep', 'Start only from Project:QRY']] },
-  { role: 'gemini', now: 46, next: 46, changes: [['keep', 'The grant already matches what it used. Nothing to narrow.']] },
+  { role: 'product', now: 1055, next: 347, changes: [['drop', 'Stop following SUPERSEDES, in and out'], ['keep', 'Start only from Project:TLY'], ['drop', 'Depth 3 to 2']] },
+  { role: 'qa', now: 832, next: 416, changes: [['drop', 'Stop following DUPLICATES, in and out'], ['keep', 'Start only from Project:QRY']] },
+  { role: 'contractor', now: 46, next: 46, changes: [['keep', 'The grant already matches what it used. Nothing to narrow.']] },
 ];
 const LEDGER_NODES = [['Crew', 1], ['Role', 3], ['Data', 3], ['Tool', 5]];
 const LEDGER_LINKS = [['IN_CREW', 3], ['MAY_READ_DATA', 3], ['MAY_USE_TOOL', 12], ['REPORTS_TO', 2], ['SUPERVISES', 2]];
 const GOVERNANCE = [
-  { q: 'Which roles may read tickets, and how big is each region?', a: 'ChatGPT 1,055 nodes, Claude Code 832 nodes',
+  { q: 'Which roles may read tickets, and how big is each region?', a: 'Product agent 1,055 nodes, QA agent 832 nodes',
     cypher: "MATCH (r:Role)-[:MAY_READ_DATA]->(d:Data) WHERE 'Ticket' IN d.labels\nRETURN r.name AS role, d.members AS nodes ORDER BY role" },
-  { q: 'Which tools was a role granted and never called?', a: 'ChatGPT: why, path. Claude Code: why, path.',
+  { q: 'Which tools was a role granted and never called?', a: 'Product agent: why, path. QA agent: why, path.',
     cypher: "MATCH (r:Role)-[:MAY_USE_TOOL]->(t:Tool)\nWHERE NOT EXISTS { MATCH (w:Walk {agent: r.agent})-[:STEP]->(:Step {tool: t.name}) WHERE w.grant IN r.tokens }\nRETURN r.name AS role, collect(t.name) AS granted_never_called ORDER BY role" },
-  { q: 'Which supervisor’s reports were refused by the gate, and for what?', a: 'ChatGPT supervises Gemini: 1 refused call to walk.',
+  { q: 'Which supervisor’s reports were refused by the gate, and for what?', a: 'Product agent supervises Contractor agent: 1 refused call to walk.',
     cypher: "MATCH (r:Role)<-[:SUPERVISES]-(boss:Role), (x:Entry {decision: 'DENY'})\nWHERE x.agent = r.agent AND x.grant IN r.tokens\nRETURN boss.name AS supervisor, r.name AS role, x.tool AS refused_tool, count(x) AS calls" },
-  { q: 'Who can reach walk, on their own or through someone they supervise?', a: 'ChatGPT through Claude Code and itself; Claude Code on its own. Gemini cannot.',
+  { q: 'Who can reach walk, on their own or through someone they supervise?', a: 'Product agent through QA agent and itself; QA agent on its own. Contractor agent cannot.',
     cypher: "MATCH (boss:Role)-[:SUPERVISES*0..]->(r:Role)-[:MAY_USE_TOOL]->(:Tool {name: 'walk'})\nRETURN boss.name AS role, collect(r.name) AS reaches_walk_through ORDER BY role" },
 ];
 
@@ -201,7 +201,7 @@ async function loadWorld() {
     world.into.get(b).push([rel, a]);
   }
   world.edgeCount = d.edges.length;
-  // regions: scope id -> { id: 'claude-code@af1dd51c2eda', set: Set of member ids }
+  // regions: scope id -> { id: 'qa@af1dd51c2eda', set: Set of member ids }
   for (const [rid, members] of Object.entries(d.regions)) world.regions[rid.split('@')[0]] = { id: rid, set: new Set(members) };
   world.scopes = d.scopes;
   world.who = d.who;
@@ -1282,7 +1282,7 @@ function restSky() {
    6. APP SCREENS. Each screen is { title, group, icon, render(main) }. Add one here and it joins the nav.
    ================================================================================================== */
 
-const ui = { whoItem: 'Ticket:QRY-49', whoAgent: 'claude-code', whyAgent: 'claude-code', whyItem: 'Ticket:LDR-13', walk: 'gemini',
+const ui = { whoItem: 'Ticket:QRY-49', whoAgent: 'qa', whyAgent: 'qa', whyItem: 'Ticket:LDR-13', walk: 'contractor',
   rcAgent: 'all', rcDecision: 'all', overviewAgent: 'crew', exAgent: 'crew', exNode: 'Ticket:QRY-49' };
 let screenCanvas = null;   // the current screen's plan, stopped when the screen changes
 
@@ -1434,7 +1434,7 @@ const SCREENS = {
     const n = world.byId.get(ui.whyItem);
     const rule = world.scopes[ag.scope].rule;
     main.innerHTML = head('Why not', 'Why a reader cannot see an item: the first rule of its scope that keeps the item out, the path that shows it, and the statement that checks it.',
-      `<label class="field"><span>Reader</span><select class="select" id="why-agent">${agentOptions(['crew', 'chatgpt', 'claude-code', 'gemini'], ag.id)}</select></label>
+      `<label class="field"><span>Reader</span><select class="select" id="why-agent">${agentOptions(['crew', 'product', 'qa', 'contractor'], ag.id)}</select></label>
        <label class="field"><span>Item</span><select class="select" id="why-item">${PICKS.map((p) => `<option${p === ui.whyItem ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select></label>`) + `
       <div class="cols-side">
         <div class="card">
@@ -1570,16 +1570,16 @@ const SCREENS = {
         <p class="faint" style="font-size:13px">Grant active, expires ${esc(a.expires)}</p></div>`;
     };
     const check = (k, [text, ok]) => `<div class="check"><span class="muted">${k}</span><b class="${ok ? 'allow' : 'deny'}">${esc(text)}</b></div>`;
-    main.innerHTML = head('Org chart', 'Three agents, ChatGPT, Claude Code and Gemini, imported from their CrewAI files onto world v2. Every permission on the chart is read from what is enforced, never from the agents’ own config. The org chart describes; the gate enforces.') + `
+    main.innerHTML = head('Org chart', 'Three agents, Product, QA and Contractor, imported from their CrewAI files onto world v2. Every permission on the chart is read from what is enforced, never from the agents’ own config. The org chart describes; the gate enforces.') + `
       <div class="card card-flat" style="justify-items:center;gap:0;padding:26px 16px">
-        ${role('chatgpt')}
+        ${role('product')}
         <svg width="100%" height="44" viewBox="0 0 400 44" preserveAspectRatio="none" aria-hidden="true" style="max-width:640px"><path d="M200 0V20M100 44V20H300V44" fill="none" stroke="var(--line-3)" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>
-        <div class="cols-2" style="width:100%;max-width:640px;justify-items:center;gap:16px">${role('claude-code')}${role('gemini')}</div>
+        <div class="cols-2" style="width:100%;max-width:640px;justify-items:center;gap:16px">${role('qa')}${role('contractor')}</div>
         <p class="faint" style="font-size:13px;margin-top:16px">REPORTS_TO and SUPERVISES describe the team. MAY_USE_TOOL and MAY_READ_DATA come from each grant.</p>
       </div>
       <div class="section q-list">
         <div class="q"><span class="q-num">1. Who can read it?</span>
-          <p><code>edgewise crew who-can-read Decision:D-527</code>: <strong>1 of 3 roles can read it.</strong> Cannot read it: Claude Code, Gemini.</p>
+          <p><code>edgewise crew who-can-read Decision:D-527</code>: <strong>1 of 3 roles can read it.</strong> Cannot read it: QA agent, Contractor agent.</p>
           ${pathHtml('Project:TLY <-IN_PROJECT- Ticket:TLY-155 <-DECIDED_IN- Decision:D-527', { target: 'Decision:D-527' })}
           <p class="muted">And the private project: <code>crew who-can-read LDR</code> answers that of its 240 items, no role reads any.</p>
         </div>
@@ -1605,7 +1605,7 @@ const SCREENS = {
       </table></div>
       <div class="section cols-2">
         <div><h2 class="h2">Granted, never used</h2><ul style="display:grid;gap:10px;margin-top:14px">${DRIFT.map((d) => `<li><strong>${esc(agentName(d.role))}</strong>: <span class="muted">${esc(d.never)}</span></li>`).join('')}</ul>
-          <h2 class="h2" style="margin-top:28px">Refused by the gate</h2><p style="margin-top:10px"><strong>Gemini</strong>: 1 call to <code>walk</code>, outside its grant.</p></div>
+          <h2 class="h2" style="margin-top:28px">Refused by the gate</h2><p style="margin-top:10px"><strong>Contractor agent</strong>: 1 call to <code>walk</code>, outside its grant.</p></div>
         <div><h2 class="h2">What the ledger holds</h2>
           <div class="cols-2" style="margin-top:14px;gap:20px">
             <dl class="holds">${LEDGER_NODES.map(([k, v]) => `<dt><code>${k}</code></dt><dd class="num">${v}</dd>`).join('')}</dl>
@@ -2989,7 +2989,7 @@ function renderSettings(stay) {
             ${people.map((a) => `<tr><td><strong>${esc(a.name)}</strong><div class="muted">${esc(a.role)}${a.reports ? `, reports to ${esc(agentName(a.reports))}` : ''}</div></td><td><code>${esc(a.scope)}</code></td><td class="r">${size(a.scope)}</td><td>${tools(a.tools)}</td><td>expires ${esc(a.expires)}</td></tr>`).join('')}
           </tbody>
         </table></div>
-        <p class="muted" style="font-size:13.5px">ChatGPT, Claude Code and Gemini are the agents of the org chart example (<code>examples/crew-org-chart</code>), each on its own grant. All three regions sit inside the scoped link’s.</p>
+        <p class="muted" style="font-size:13.5px">The Product, QA and Contractor agents are the agents of the org chart example (<code>examples/crew-org-chart</code>), each on its own grant. All three regions sit inside the scoped link’s.</p>
       </section>
 
       <section class="set-card" id="set-store" aria-labelledby="set-store-h">
@@ -3232,21 +3232,21 @@ function buildCrawl() {
    Agents (#agents; #crew, the old address, still lands here): granted against used, on the sky.
    Everything is read from data/world.json: each agent's region (stored), the receipts of the org chart
    example (what each agent was shown), and the narrower region, worked out here from the narrower scope
-   the ratchet proposes (README, "Granted against used": Claude Code 832 to 416, ChatGPT 1,055 to 347). The page checks its own count against those
+   the ratchet proposes (README, "Granted against used": QA agent 832 to 416, Product agent 1,055 to 347). The page checks its own count against those
    numbers before it shows one.
    ================================================================================================== */
 
 // The ratchet's narrower scopes (README: edgewise ratchet --since 30d), as region rules.
 const NARROWER = {
-  'claude-code': { starts: ['Project:QRY'], depth: 2, rels: { IN_PROJECT: 'in', FIXES: 'in' }, labels: ['Project', 'Ticket', 'Commit'], expect: 416,
+  qa: { starts: ['Project:QRY'], depth: 2, rels: { IN_PROJECT: 'in', FIXES: 'in' }, labels: ['Project', 'Ticket', 'Commit'], expect: 416,
     changes: 'Stop following DUPLICATES and start only from Exports and reports.' },
-  chatgpt: { starts: ['Project:TLY'], depth: 2, rels: { IN_PROJECT: 'in', DECIDED_IN: 'in', CITES: 'out' }, labels: ['Project', 'Ticket', 'Decision', 'Doc'], expect: 347,
+  product: { starts: ['Project:TLY'], depth: 2, rels: { IN_PROJECT: 'in', DECIDED_IN: 'in', CITES: 'out' }, labels: ['Project', 'Ticket', 'Decision', 'Doc'], expect: 347,
     changes: 'Stop following SUPERSEDES, start only from Billing, depth 3 to 2.' },
 };
 const EXCLUDE = { starts: ['Project:LDR'], depth: 2, rels: { IN_PROJECT: 'in', DECIDED_IN: 'in', FIXES: 'in' } };
 const DRIFT_CYPHER = "MATCH (r:Role)-[:MAY_USE_TOOL]->(t:Tool)\nWHERE NOT EXISTS {\n  MATCH (w:Walk {agent: r.agent})-[:STEP]->(:Step {tool: t.name})\n  WHERE w.grant IN r.tokens }\nRETURN r.name AS role, collect(t.name) AS granted_never_called";
 
-const CREW = { agent: 'claude-code', p: 0, from: 0, to: 0, t0: 0, raf: 0, st: null, built: false, cache: {} };
+const CREW = { agent: 'qa', p: 0, from: 0, to: 0, t0: 0, raf: 0, st: null, built: false, cache: {} };
 
 const CREW_VIEW = `
 <div class="frame ask-view crew-view" id="view-crew" data-view="crew" hidden>
@@ -3267,7 +3267,7 @@ const CREW_VIEW = `
       </section>
       <section class="stage sky crew-stage" aria-label="The agent's region on the map">
         <div class="stage-bar">
-          <h2 class="stage-title" id="crew-stage-title">Claude Code’s region</h2>
+          <h2 class="stage-title" id="crew-stage-title">QA agent’s region</h2>
           <div class="sky-tools crew-tools"><div class="crew-agents" id="crew-agents"></div></div>
         </div>
         <div class="stage-map crew-map">
@@ -3611,7 +3611,7 @@ function renderCrewSide() {
    order. */
 const CREW_ROW = { max: 3, row: null };
 function crewAgentList() {
-  return ['claude-code', 'chatgpt', 'gemini'].map((id) => AGENTS.find((a) => a.id === id)).filter(Boolean);
+  return ['qa', 'product', 'contractor'].map((id) => AGENTS.find((a) => a.id === id)).filter(Boolean);
 }
 function crewRowBoot() {
   CREW_ROW.row = crewAgentList().slice(0, CREW_ROW.max).map((a) => a.id);

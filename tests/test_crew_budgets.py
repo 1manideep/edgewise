@@ -45,10 +45,10 @@ NOON = datetime(2026, 12, 10, 12, 30, tzinfo=UTC).timestamp()
 SPAN_MS = {"1h": 3_600_000, "1d": 86_400_000}
 
 BUDGETS = """
-[agents.chatgpt.budget]
+[agents.product.budget]
 walk = { calls = 5, per = "1h" }
 
-[agents.claude-code.budget]
+[agents.qa.budget]
 find = { calls = 10, per = "1h", hours = "08:00-20:00" }
 walk = { calls = 3, per = "1h" }
 
@@ -62,7 +62,7 @@ calls = 100
 per = "1d"
 """
 
-LLMS = {"chatgpt": "gpt-4o", "claude-code": "gpt-4o-mini", "gemini": "gpt-4o-mini"}
+LLMS = {"product": "gpt-4o", "qa": "gpt-4o-mini", "contractor": "gpt-4o-mini"}
 
 
 class Clock:
@@ -132,16 +132,16 @@ def test_a_crewai_crew_gets_its_budgets_pinned_in_each_grant(
         name="gpt-4o-mini", pool="product-crew/gpt-4o-mini", chars=1_000_000, calls=8, per="1h"
     )
     four = ModelBudget(name="gpt-4o", pool="product-crew/gpt-4o", calls=100, per="1d")
-    assert grants["chatgpt"].budget == Budget(tools={"walk": ToolBudget(calls=5, per="1h")}, model=four)
-    assert grants["claude-code"].budget == Budget(
+    assert grants["product"].budget == Budget(tools={"walk": ToolBudget(calls=5, per="1h")}, model=four)
+    assert grants["qa"].budget == Budget(
         tools={
             "find": ToolBudget(calls=10, per="1h", hours="08:00-20:00"),
             "walk": ToolBudget(calls=3, per="1h"),
         },
         model=mini,
     )
-    assert grants["gemini"].budget == Budget(model=mini)  # no tool budget, the shared pool only
-    assert grants["gemini"].tools == ("find", "answer")  # attenuated, and the pin survives it
+    assert grants["contractor"].budget == Budget(model=mini)  # no tool budget, the shared pool only
+    assert grants["contractor"].tools == ("find", "answer")  # attenuated, and the pin survives it
     for g in grants.values():
         assert g.budget is not None
         assert g.call_args()["budget"] == g.budget.digest
@@ -203,9 +203,9 @@ def test_the_chart_reads_the_budgets_from_the_grants(
     path = crew.chart_path(home)
     assert _chart_budgets(path) == _want(roles_of(home))
     tools, models = _chart_budgets(path)
-    assert tools[("claude-code", "walk")] == {"max_calls": 3, "per": "1h", "per_ms": 3_600_000}
-    assert tools[("claude-code", "path")] == {}  # an unbudgeted tool keeps only the grant's keys
-    assert models["gemini"] == {
+    assert tools[("qa", "walk")] == {"max_calls": 3, "per": "1h", "per_ms": 3_600_000}
+    assert tools[("qa", "path")] == {}  # an unbudgeted tool keeps only the grant's keys
+    assert models["contractor"] == {
         "model": "gpt-4o-mini",
         "pool": "product-crew/gpt-4o-mini",
         "max_calls": 8,
@@ -239,17 +239,17 @@ def test_a_crew_without_budgets_draws_the_chart_it_always_did(
 
 def test_an_autogen_team_gets_one_pool_per_model(clock: Clock, v2_store_path: Path, tmp_path: Path) -> None:
     store, home = on_copy(v2_store_path, tmp_path)
-    budgets = BUDGETS.replace("[agents.claude-code.budget]", "[agents.claude_code.budget]")
+    budgets = BUDGETS.replace("[agents.qa.budget]", "[agents.qa.budget]")
     folder = autogen_folder(tmp_path / "src", mapping=team_mapping() + budgets)
     do_import(home, store, folder)
     grants = roles_of(home)
     assert {k: g.budget.model.pool for k, g in grants.items() if g.budget and g.budget.model} == {
-        "chatgpt": "product-crew/gpt-4o",
-        "claude_code": "product-crew/gpt-4o-mini",
-        "gemini": "product-crew/gpt-4o-mini",
+        "product": "product-crew/gpt-4o",
+        "qa": "product-crew/gpt-4o-mini",
+        "contractor": "product-crew/gpt-4o-mini",
     }
-    assert grants["claude_code"].budget is not None
-    assert grants["claude_code"].budget.tools["walk"] == ToolBudget(calls=3, per="1h")
+    assert grants["qa"].budget is not None
+    assert grants["qa"].budget.tools["walk"] == ToolBudget(calls=3, per="1h")
     path = crew.chart_path(home)
     tools, models = _chart_budgets(path)
     want_tools, want_models = _want(grants)
@@ -258,58 +258,60 @@ def test_an_autogen_team_gets_one_pool_per_model(clock: Clock, v2_store_path: Pa
 
 # Refusals ------------------------------------------------------------------------------------------------
 
-GEMINI = f'scope = "{SCOPES}/gemini.toml"\nreports_to = "chatgpt"\nexpires = "7d"\ntools = ["find", "answer"]'
+CONTRACTOR = (
+    f'scope = "{SCOPES}/contractor.toml"\nreports_to = "product"\nexpires = "7d"\ntools = ["find", "answer"]'
+)
 
 REFUSALS = [
     (
         "a tool the role is not granted",
-        '[agents.gemini.budget]\nwalk = { calls = 3, per = "1h" }\n',
-        r"^\[agents\.gemini\.budget\] in edgewise-crew\.toml budgets the tool 'walk', which the agent "
-        r"gemini is not granted: budget one of find, answer\.$",
+        '[agents.contractor.budget]\nwalk = { calls = 3, per = "1h" }\n',
+        r"^\[agents\.contractor\.budget\] in edgewise-crew\.toml budgets the tool 'walk', which the agent "
+        r"contractor is not granted: budget one of find, answer\.$",
     ),
     (
         "no calls",
-        '[agents.gemini.budget]\nfind = { calls = 0, per = "1h" }\n',
-        r"^The budget for find of the agent gemini is not valid \(calls: input should be greater than or "
-        r"equal to 1\): fix find in \[agents\.gemini\.budget\]\.$",
+        '[agents.contractor.budget]\nfind = { calls = 0, per = "1h" }\n',
+        r"^The budget for find of the agent contractor is not valid \(calls: input should be greater than or "
+        r"equal to 1\): fix find in \[agents\.contractor\.budget\]\.$",
     ),
     (
         "calls without a window",
-        "[agents.gemini.budget]\nfind = { calls = 3 }\n",
-        r"^The budget for find of the agent gemini is not valid \(calls and per come together\): fix find in "
-        r"\[agents\.gemini\.budget\]\.$",
+        "[agents.contractor.budget]\nfind = { calls = 3 }\n",
+        r"^The budget for find of the agent contractor is not valid \(calls and per come together\): "
+        r"fix find in \[agents\.contractor\.budget\]\.$",
     ),
     (
         "a window too short",
-        '[agents.gemini.budget]\nfind = { calls = 3, per = "30s" }\n',
-        r"^The budget for find of the agent gemini is not valid \(per: '30s' is not a time span like 90m, "
-        r"24h or 7d\): fix find",
+        '[agents.contractor.budget]\nfind = { calls = 3, per = "30s" }\n',
+        r"^The budget for find of the agent contractor is not valid \(per: "
+        r"'30s' is not a time span like 90m, 24h or 7d\): fix find",
     ),
     (
         "hours that are not hours",
-        '[agents.gemini.budget]\nfind = { hours = "9-17" }\n',
+        '[agents.contractor.budget]\nfind = { hours = "9-17" }\n',
         r"is not valid \(hours: '9-17' is not a window of UTC hours like 09:00-17:00\): fix find",
     ),
     (
         "a setting a budget does not have",
-        '[agents.gemini.budget]\nfind = { calls = 3, per = "1h", burst = 2 }\n',
-        r"is not valid \(burst is not a budget setting\): fix find in \[agents\.gemini\.budget\]\.$",
+        '[agents.contractor.budget]\nfind = { calls = 3, per = "1h", burst = 2 }\n',
+        r"is not valid \(burst is not a budget setting\): fix find in \[agents\.contractor\.budget\]\.$",
     ),
     (
         "calls as text",
-        '[agents.gemini.budget]\nfind = { calls = "3", per = "1h" }\n',
+        '[agents.contractor.budget]\nfind = { calls = "3", per = "1h" }\n',
         r"is not valid \(calls: input should be a valid integer\): fix find",
     ),
     (
         "an empty budget",
-        "[agents.gemini.budget]\n",
-        r"^\[agents\.gemini\.budget\] in edgewise-crew\.toml must give a granted tool its budget, like "
+        "[agents.contractor.budget]\n",
+        r"^\[agents\.contractor\.budget\] in edgewise-crew\.toml must give a granted tool its budget, like "
         r'find = \{ calls = 40, per = "1h" \}\.$',
     ),
     (
         "a tool budget that is not a table",
-        "[agents.gemini.budget]\nfind = 3\n",
-        r"^The budget for find in \[agents\.gemini\.budget\] must be a table, like find = \{ calls = 40, "
+        "[agents.contractor.budget]\nfind = 3\n",
+        r"^The budget for find in \[agents\.contractor\.budget\] must be a table, like find = \{ calls = 40, "
         r'per = "1h" \}\.$',
     ),
     (
@@ -365,12 +367,14 @@ def test_every_invalid_budget_is_one_sentence_and_issues_nothing(
 
 def test_a_budget_inside_the_agent_table_is_refused_too(v2_store_path: Path, tmp_path: Path) -> None:
     folder = crew_folder(
-        tmp_path / "src", mapping=mapping_text(gemini=GEMINI + "\nbudget = 5"), agents=agents_with_llms()
+        tmp_path / "src",
+        mapping=mapping_text(contractor=CONTRACTOR + "\nbudget = 5"),
+        agents=agents_with_llms(),
     )
     res = cli("crew", "import", str(folder), "--store", str(v2_store_path), "--home", str(tmp_path / "home"))
     assert res.exit_code == 1
     assert res.output.strip().startswith(
-        "[agents.gemini.budget] in edgewise-crew.toml must give a granted tool"
+        "[agents.contractor.budget] in edgewise-crew.toml must give a granted tool"
     )
 
 
@@ -402,29 +406,29 @@ def test_a_budget_change_is_planned_and_applied_only_with_yes(
     assert "Nothing to change" in again.output
     assert "Budgets, as each grant pins them:" in again.output
     assert (
-        "  claude-code: find 10 calls per 1h, 08:00-20:00 UTC; walk 3 calls per 1h; model gpt-4o-mini "
+        "  qa: find 10 calls per 1h, 08:00-20:00 UTC; walk 3 calls per 1h; model gpt-4o-mini "
         "(pool product-crew/gpt-4o-mini): 1,000,000 characters and 8 calls per 1h"
     ) in again.output
     assert (
-        "  gemini: model gpt-4o-mini (pool product-crew/gpt-4o-mini): 1,000,000 characters and 8 calls per 1h"
-        in (again.output)
+        "  contractor: model gpt-4o-mini (pool product-crew/gpt-4o-mini): "
+        "1,000,000 characters and 8 calls per 1h" in (again.output)
     )
 
-    # claude-code's walk budget changes, chatgpt's is removed, and gemini's pool changes with the model's.
+    # qa's walk budget changes, product's is removed, and contractor's pool changes with the model's.
     edited = BUDGETS.replace("walk = { calls = 3", "walk = { calls = 4").replace("calls = 8", "calls = 9")
-    edited = edited.replace('[agents.chatgpt.budget]\nwalk = { calls = 5, per = "1h" }\n', "")
+    edited = edited.replace('[agents.product.budget]\nwalk = { calls = 5, per = "1h" }\n', "")
     edited = edited.replace('[models."gpt-4o"]\ncalls = 100\nper = "1d"\n', "")
     folder = budget_folder(tmp_path / "edited", edited)
     res = _import(folder, store, home)
     assert res.exit_code == 0, res.output
-    assert re.search(r"chatgpt\s+change\s+its budget was removed", res.output), res.output
+    assert re.search(r"product\s+change\s+its budget was removed", res.output), res.output
     assert re.search(
-        r"claude-code\s+change\s+its budget changed to find 10 calls per 1h, 08:00-20:00 UTC, walk 4 calls "
+        r"qa\s+change\s+its budget changed to find 10 calls per 1h, 08:00-20:00 UTC, walk 4 calls "
         r"per 1h, model gpt-4o-mini \(pool product-crew/gpt-4o-mini\): 1,000,000 characters and 9 calls "
         r"per 1h",
         res.output,
     ), res.output
-    assert re.search(r"gemini\s+change\s+its budget changed to model gpt-4o-mini", res.output), res.output
+    assert re.search(r"contractor\s+change\s+its budget changed to model gpt-4o-mini", res.output), res.output
     assert "Nothing was changed. Run again with --yes to apply this plan." in res.output
     assert {k: g.token_id for k, g in roles_of(home).items()} == {k: g.token_id for k, g in before.items()}
 
@@ -432,9 +436,9 @@ def test_a_budget_change_is_planned_and_applied_only_with_yes(
     assert res.exit_code == 0, res.output
     assert "Issued 3 grants, revoked 3." in res.output
     after = roles_of(home)
-    assert after["chatgpt"].budget is None
-    assert after["claude-code"].budget is not None
-    assert after["claude-code"].budget.tools["walk"].calls == 4
+    assert after["product"].budget is None
+    assert after["qa"].budget is not None
+    assert after["qa"].budget.tools["walk"].calls == 4
     for key, g in before.items():
         assert crew.grant_status_of(home, g.token_id) == "revoked", key
     assert _chart_budgets(crew.chart_path(home)) == _want(after)
@@ -444,8 +448,8 @@ def test_a_budget_change_is_planned_and_applied_only_with_yes(
 
     # A budget added to a role that had none.
     res = _import(budget_folder(tmp_path / "back", BUDGETS), store, home, "--yes")
-    assert re.search(r"chatgpt\s+change\s+its budget is now walk 5 calls per 1h, model gpt-4o", res.output)
-    assert roles_of(home)["chatgpt"].budget == before["chatgpt"].budget
+    assert re.search(r"product\s+change\s+its budget is now walk 5 calls per 1h, model gpt-4o", res.output)
+    assert roles_of(home)["product"].budget == before["product"].budget
 
 
 def test_an_edited_budget_in_the_chart_is_written_again(
@@ -455,13 +459,10 @@ def test_an_edited_budget_in_the_chart_is_written_again(
     path = crew.chart_path(home)
     want = _chart_budgets(path)
     with ledger.Ledger.open(path, read_only=False) as db:
+        db.run("MATCH (:Role {name: 'qa'})-[u:MAY_USE_TOOL]->(:Tool {name: 'walk'}) SET u.max_calls = 300")
+        db.run("MATCH (:Role {name: 'contractor'})-[u:USES_MODEL]->() REMOVE u.max_chars")
         db.run(
-            "MATCH (:Role {name: 'claude-code'})-[u:MAY_USE_TOOL]->(:Tool {name: 'walk'}) "
-            "SET u.max_calls = 300"
-        )
-        db.run("MATCH (:Role {name: 'gemini'})-[u:USES_MODEL]->() REMOVE u.max_chars")
-        db.run(
-            "MATCH (:Role {name: 'chatgpt'})-[u:MAY_USE_TOOL]->(:Tool {name: 'path'}) "
+            "MATCH (:Role {name: 'product'})-[u:MAY_USE_TOOL]->(:Tool {name: 'path'}) "
             "SET u.hours = '00:00-23:59'"
         )
     assert _chart_budgets(path) != want
@@ -474,9 +475,9 @@ def test_an_edited_budget_in_the_chart_is_written_again(
 # Spending the budgets ------------------------------------------------------------------------------------
 
 PLANS = {
-    "chatgpt": ("pricing decision for invoices", "Decision", ["CITES"]),
-    "claude-code": ("export to CSV fails", "Ticket", ["FIXES"]),
-    "gemini": ("how to reset a password", "Doc", None),
+    "product": ("pricing decision for invoices", "Decision", ["CITES"]),
+    "qa": ("export to CSV fails", "Ticket", ["FIXES"]),
+    "contractor": ("how to reset a password", "Doc", None),
 }
 
 
@@ -529,14 +530,14 @@ def recount(home: Home, now: float, tokens: set[str], tool: str | None, per: int
 
 @pytest.fixture
 def spent(clock: Clock, v2_store_path: Path, tmp_path: Path) -> tuple[Path, Home, Clock]:
-    """The budgeted crew after work: claude-code uses up walk (3 per hour) and is refused a fourth; gemini
-    then takes the gpt-4o-mini pool to its 8 calls and is refused; chatgpt, on its own pool, walks once."""
+    """The budgeted crew after work: qa uses up walk (3 per hour) and is refused a fourth; contractor
+    then takes the gpt-4o-mini pool to its 8 calls and is refused; product, on its own pool, walks once."""
     store, home, _ = imported(v2_store_path, tmp_path)
-    seen = [one_round(store, home, "claude-code", clock, walk=True) for _ in range(4)]
+    seen = [one_round(store, home, "qa", clock, walk=True) for _ in range(4)]
     assert seen == [["ok", "ok"], ["ok", "ok"], ["ok", "ok"], ["ok", "calls"]]
-    assert one_round(store, home, "chatgpt", clock, walk=True) == ["ok", "ok"]  # another pool: no effect
-    assert one_round(store, home, "gemini", clock, walk=False) == ["ok"]  # the pool's 8th call
-    assert one_round(store, home, "gemini", clock, walk=False) == ["model_calls"]
+    assert one_round(store, home, "product", clock, walk=True) == ["ok", "ok"]  # another pool: no effect
+    assert one_round(store, home, "contractor", clock, walk=False) == ["ok"]  # the pool's 8th call
+    assert one_round(store, home, "contractor", clock, walk=False) == ["model_calls"]
     clock.move(300)
     return store, home, clock
 
@@ -548,32 +549,30 @@ def test_crew_budgets_reports_what_the_guard_counts(spent: tuple[Path, Home, Clo
         found = crew.budgets(home, st, store, crew.crews_on(home, st))
     assert found.now == clock.at
     tools = {(r["role"], r["tool"]): r for r in found.tools}
-    assert sorted(tools) == [("chatgpt", "walk"), ("claude-code", "find"), ("claude-code", "walk")]
+    assert sorted(tools) == [("product", "walk"), ("qa", "find"), ("qa", "walk")]
     for (role, tool), row in tools.items():
         spec = grants[role].budget.tools[tool]  # type: ignore[union-attr]
         calls, _, refused = recount(home, clock.at, set(grants[role].token.chain), tool, 3600)
         assert (row["used"], row["refused"]) == (calls, refused), (role, tool)
         assert row["max_calls"] == spec.calls
         assert row["in_hours"] is True
-    assert (tools[("claude-code", "walk")]["used"], tools[("claude-code", "walk")]["refused"]) == (3, 1)
-    assert tools[("claude-code", "find")]["used"] == 4
-    assert tools[("chatgpt", "walk")]["used"] == 1
+    assert (tools[("qa", "walk")]["used"], tools[("qa", "walk")]["refused"]) == (3, 1)
+    assert tools[("qa", "find")]["used"] == 4
+    assert tools[("product", "walk")]["used"] == 1
 
-    # The guard agrees: claude-code's walk is used up, and frees a call when the ledger says it does.
-    with BudgetGuard(home, grants["claude-code"]) as guard:
+    # The guard agrees: qa's walk is used up, and frees a call when the ledger says it does.
+    with BudgetGuard(home, grants["qa"]) as guard:
         with pytest.raises(OverBudget) as refused_walk:
             guard.check("walk")
         assert refused_walk.value.kind == "calls"
         with pytest.raises(OverBudget) as refused_path:
-            guard.check("path")  # no budget of its own, but the pool it shares with gemini is used up
+            guard.check("path")  # no budget of its own, but the pool it shares with contractor is used up
         assert refused_path.value.kind == "model_calls"
-    walk = tools[("claude-code", "walk")]
+    walk = tools[("qa", "walk")]
     walks = sorted(
         e["timestamp"]
         for e in map(json.loads, home.audit_path.read_text().splitlines())
-        if e["tool_name"] == "walk"
-        and e["reason_code"] == "OK"
-        and e["token_id"] in grants["claude-code"].token.chain
+        if e["tool_name"] == "walk" and e["reason_code"] == "OK" and e["token_id"] in grants["qa"].token.chain
     )
     assert walk["next_ms"] == round(walks[0] * 1000) + 3_600_000
     assert walk["next_ms"] is not None
@@ -584,32 +583,32 @@ def test_crew_budgets_reports_what_the_guard_counts(spent: tuple[Path, Home, Clo
     pools = {r["pool"]: r for r in found.pools}
     assert sorted(pools) == ["product-crew/gpt-4o", "product-crew/gpt-4o-mini"]
     mini = pools["product-crew/gpt-4o-mini"]
-    tokens = set(grants["claude-code"].token.chain) | set(grants["gemini"].token.chain)
+    tokens = set(grants["qa"].token.chain) | set(grants["contractor"].token.chain)
     calls, chars, refused = recount(home, clock.at, tokens, None, 3600)
-    # One refusal is the pool's (gemini's); claude-code's refused walk is its tool's, not the pool's.
+    # One refusal is the pool's (contractor's); qa's refused walk is its tool's, not the pool's.
     assert (mini["calls"], mini["chars"], mini["refused"]) == (calls, chars, refused) == (8, chars, 1)
     assert chars > 0
-    assert mini["roles"] == ["claude-code", "gemini"]
+    assert mini["roles"] == ["contractor", "qa"]
     assert (mini["max_calls"], mini["max_chars"], mini["per"]) == (8, 1_000_000, "1h")
     four = pools["product-crew/gpt-4o"]
     assert (four["calls"], four["refused"]) == (2, 0)
 
-    with BudgetGuard(home, grants["gemini"]) as guard, pytest.raises(OverBudget) as pool_used:
+    with BudgetGuard(home, grants["contractor"]) as guard, pytest.raises(OverBudget) as pool_used:
         guard.check("find")
     assert pool_used.value.kind == "model_calls"
-    with BudgetGuard(home, grants["chatgpt"]) as guard:
+    with BudgetGuard(home, grants["product"]) as guard:
         assert guard.check("find").chars_left is None  # its own pool has calls left and no character limit
 
     assert [(r["role"], r["tool"], r["shared_with"]) for r in found.shared] == [
-        ("claude-code", "walk", ["chatgpt"])  # gemini is not granted walk
+        ("qa", "walk", ["product"])  # contractor is not granted walk
     ]
 
 
 KINDS = """
-[agents.chatgpt.budget]
+[agents.product.budget]
 find = { calls = 5, per = "1h" }
 
-[agents.claude-code.budget]
+[agents.qa.budget]
 find = { calls = 10, per = "1h", hours = "12:40-20:00" }
 walk = { calls = 1, per = "1h" }
 
@@ -625,39 +624,39 @@ per = "1h"
 
 def test_each_row_counts_only_its_own_refusals(clock: Clock, v2_store_path: Path, tmp_path: Path) -> None:
     store, home, _ = imported(v2_store_path, tmp_path, KINDS)
-    # hours: at 12:30 claude-code's find is outside its 12:40-20:00.
-    assert one_round(store, home, "claude-code", clock, walk=False) == ["hours"]
+    # hours: at 12:30 qa's find is outside its 12:40-20:00.
+    assert one_round(store, home, "qa", clock, walk=False) == ["hours"]
     clock.move(600)
     # calls: its second walk in the hour.
-    assert one_round(store, home, "claude-code", clock, walk=True) == ["ok", "ok"]
-    assert one_round(store, home, "claude-code", clock, walk=True) == ["ok", "calls"]
-    # model_calls: chatgpt's second find is refused by its pool, not by its find budget (5 per hour).
-    assert one_round(store, home, "chatgpt", clock, walk=False) == ["ok"]
-    assert one_round(store, home, "chatgpt", clock, walk=False) == ["model_calls"]
-    # model_chars: gemini spends the rest of the gpt-4o-mini pool, written as a gate writes any receipt,
+    assert one_round(store, home, "qa", clock, walk=True) == ["ok", "ok"]
+    assert one_round(store, home, "qa", clock, walk=True) == ["ok", "calls"]
+    # model_calls: product's second find is refused by its pool, not by its find budget (5 per hour).
+    assert one_round(store, home, "product", clock, walk=False) == ["ok"]
+    assert one_round(store, home, "product", clock, walk=False) == ["model_calls"]
+    # model_chars: contractor spends the rest of the gpt-4o-mini pool, written as a gate writes any receipt,
     # and its next find is refused.
-    gemini = roles_of(home)["gemini"]
-    with BudgetGuard(home, gemini) as guard:
+    contractor = roles_of(home)["contractor"]
+    with BudgetGuard(home, contractor) as guard:
         left = guard.check("find").chars_left
     assert left is not None
     assert left > 0
-    Gate(home, gemini, load_agent(home, gemini.agent), gemini.store_id).receipt(
+    Gate(home, contractor, load_agent(home, contractor.agent), contractor.store_id).receipt(
         "find", {"session_id": "s", "chars": left}, "OK"
     )
-    assert one_round(store, home, "gemini", clock, walk=False) == ["model_chars"]
+    assert one_round(store, home, "contractor", clock, walk=False) == ["model_chars"]
 
     with Store.open(store) as st:
         found = crew.budgets(home, st, store, crew.crews_on(home, st))
     tools = {(r["role"], r["tool"]): r["refused"] for r in found.tools}
-    assert tools == {("chatgpt", "find"): 0, ("claude-code", "find"): 1, ("claude-code", "walk"): 1}
+    assert tools == {("product", "find"): 0, ("qa", "find"): 1, ("qa", "walk"): 1}
     pools = {r["pool"]: r["refused"] for r in found.pools}
     assert pools == {"product-crew/gpt-4o": 1, "product-crew/gpt-4o-mini": 1}
     grants = roles_of(home)
     for (role, tool), refused in tools.items():
         assert recount(home, clock.at, set(grants[role].token.chain), tool, 3600)[2] == refused, (role, tool)
     for pool, roles in (
-        ("product-crew/gpt-4o", ["chatgpt"]),
-        ("product-crew/gpt-4o-mini", ["claude-code", "gemini"]),
+        ("product-crew/gpt-4o", ["product"]),
+        ("product-crew/gpt-4o-mini", ["qa", "contractor"]),
     ):
         tokens = {t for r in roles for t in grants[r].token.chain}
         assert recount(home, clock.at, tokens, None, 3600)[2] == pools[pool], pool
@@ -678,15 +677,15 @@ def test_the_window_frees_the_calls_and_the_report_follows(spent: tuple[Path, Ho
     assert all(r["used"] == 0 and r["next_ms"] is None for r in found.tools)
     assert found.shared == ()
     assert {r["pool"]: r["calls"] for r in found.pools} == {
-        "product-crew/gpt-4o": 2,  # a day's window: chatgpt's find and walk still count
+        "product-crew/gpt-4o": 2,  # a day's window: product's find and walk still count
         "product-crew/gpt-4o-mini": 0,
     }
-    assert one_round(store, home, "claude-code", clock, walk=True) == ["ok", "ok"]
+    assert one_round(store, home, "qa", clock, walk=True) == ["ok", "ok"]
     closed = {(r["role"], r["tool"]): r["in_hours"] for r in later.tools}
     assert closed == {
-        ("chatgpt", "walk"): True,
-        ("claude-code", "find"): False,
-        ("claude-code", "walk"): True,
+        ("product", "walk"): True,
+        ("qa", "find"): False,
+        ("qa", "walk"): True,
     }
 
 
@@ -697,14 +696,12 @@ def test_the_cli_prints_the_budgets_and_the_cypher_it_ran(spent: tuple[Path, Hom
     out = res.output
     stamp = datetime.fromtimestamp(clock.at, UTC).strftime("%Y-%m-%d %H:%M UTC")
     assert f"Budgets against the receipts, in each window that ends now ({stamp}):" in out
-    assert re.search(r"claude-code\s+walk\s+3 per 1h\s+3 of 3\s+\d\d:\d\d UTC\s+-\s+1\n", out), out
-    assert re.search(r"claude-code\s+find\s+10 per 1h, 08:00-20:00 UTC\s+4 of 10\s+now\s+open\s+0\n", out), (
-        out
-    )
+    assert re.search(r"qa\s+walk\s+3 per 1h\s+3 of 3\s+\d\d:\d\d UTC\s+-\s+1\n", out), out
+    assert re.search(r"qa\s+find\s+10 per 1h, 08:00-20:00 UTC\s+4 of 10\s+now\s+open\s+0\n", out), out
     assert re.search(
-        r"product-crew/gpt-4o-mini\s+claude-code, gemini\s+8 of 8\s+[\d,]+ of 1,000,000\s+1h\s+1\n", out
+        r"product-crew/gpt-4o-mini\s+contractor, qa\s+8 of 8\s+[\d,]+ of 1,000,000\s+1h\s+1\n", out
     )
-    assert re.search(r"claude-code used up walk \(3 of 3 calls per 1h\); also granted walk: chatgpt\.", out)
+    assert re.search(r"qa used up walk \(3 of 3 calls per 1h\); also granted walk: product\.", out)
     blocks = re.findall(r"Cypher \(ledger\):\n((?:  .*\n?)+)", out)
     assert len(blocks) == 3
     for body in blocks:
@@ -736,22 +733,20 @@ def test_drift_counts_the_refusals_and_the_ledger_stays_whole(spent: tuple[Path,
     with Store.open(store) as st:
         d = crew.drift(home, st, store, crew.crews_on(home, st))
     rows = {r.role: r.row for r in d.roles}
-    assert rows["claude-code"]["refused"] == 1
-    assert rows["gemini"]["refused"] == 1
-    assert rows["claude-code"]["calls"] == 8  # 7 that ran and the refused walk: every step it asked for
+    assert rows["qa"]["refused"] == 1
+    assert rows["contractor"]["refused"] == 1
+    assert rows["qa"]["calls"] == 8  # 7 that ran and the refused walk: every step it asked for
     refusals = q(
         crew.chart_path(home),
         "MATCH (x:Entry {reason: 'OVER_BUDGET'}) RETURN x.tool AS tool, x.agent AS agent ORDER BY agent",
     )
-    assert refusals == [{"tool": "walk", "agent": "claude-code"}, {"tool": "find", "agent": "gemini"}]
+    assert refusals == [{"tool": "find", "agent": "contractor"}, {"tool": "walk", "agent": "qa"}]
     assert ledger.check(home).ok
     verified = cli("audit", "verify", "--home", str(home.root))
     assert verified.exit_code == 0, verified.output
     drift = cli("crew", "drift", "--home", str(home.root))
     assert drift.exit_code == 0, drift.output
-    ratchet = cli(
-        "ratchet", "--agent", "claude-code", "--store", str(store), "--home", str(home.root), input="n\n"
-    )
+    ratchet = cli("ratchet", "--agent", "qa", "--store", str(store), "--home", str(home.root), input="n\n")
     assert ratchet.exit_code == 0, ratchet.output
 
 

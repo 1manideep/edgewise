@@ -494,9 +494,9 @@ def test_export_command(tmp_path: Path) -> None:
     path = build_store(tmp_path / "s.rl")
     home = tmp_path / "home"
     grant = grant_for_store(
-        Home(home), path, agent="claude-code", scope_path=SCOPES / "project-only.toml", ttl_seconds=600
+        Home(home), path, agent="qa", scope_path=SCOPES / "project-only.toml", ttl_seconds=600
     )
-    grant_file = Home(home).grant_path("claude-code", grant.scope_id, grant.store_id)
+    grant_file = Home(home).grant_path("qa", grant.scope_id, grant.store_id)
     common = ["--store", str(path), "--home", str(home)]
 
     def run(*args: str, code: int = 0) -> str:
@@ -504,13 +504,13 @@ def test_export_command(tmp_path: Path) -> None:
         assert result.exit_code == code, result.output
         return result.output
 
-    out = tmp_path / "claude-code.rl"
+    out = tmp_path / "qa.rl"
     text = run("export", "--grant", str(grant_file), str(out), *common)
     with Store.open(path) as src, Store.open(out) as exported:
         check_export(src, exported, grant.scope())
         nodes = exported.counts()["nodes"]
     lines = text.splitlines()
-    assert lines[0] == f"{out}  region {grant.region_id} of claude-code's grant, {sum(nodes.values())} nodes"
+    assert lines[0] == f"{out}  region {grant.region_id} of qa's grant, {sum(nodes.values())} nodes"
     assert lines[1] == "  nodes: " + ", ".join(f"{k} {n}" for k, n in nodes.items() if n)
     assert lines[3] == "  left out: Project.summary, Ticket.body, Ticket.created, Ticket.updated"
     assert lines[4] == f"  serve it: edgewise serve --store {out} --grant {grant_file}"
@@ -518,12 +518,12 @@ def test_export_command(tmp_path: Path) -> None:
     run("export", "region", "--grant", str(grant_file), str(tmp_path / "again.rl"), *common)
     assert '"nodes"' in run("export", "json", str(out))
     # An agent's name stands for its one active grant on the store, and the output names the file.
-    by_name = run("export", "--grant", "claude-code", str(tmp_path / "by-name.rl"), *common).splitlines()
+    by_name = run("export", "--grant", "qa", str(tmp_path / "by-name.rl"), *common).splitlines()
     assert by_name[4] == f"  serve it: edgewise serve --store {tmp_path / 'by-name.rl'} --grant {grant_file}"
     nobody = run("export", "--grant", "nobody", str(tmp_path / "n.rl"), *common, code=1)
     assert "neither a grant file nor an agent with a grant" in nobody
-    grant_for_store(Home(home), path, agent="claude-code", scope_path=SCOPES / "open.toml", ttl_seconds=600)
-    two = run("export", "--grant", "claude-code", str(tmp_path / "two.rl"), *common, code=1)
+    grant_for_store(Home(home), path, agent="qa", scope_path=SCOPES / "open.toml", ttl_seconds=600)
+    two = run("export", "--grant", "qa", str(tmp_path / "two.rl"), *common, code=1)
     assert "holds 2 active grants" in two
     assert str(grant_file) in two
     # Refused: an existing file, a name that is not .rl, another store, a revoked grant.
@@ -549,8 +549,8 @@ def test_export_command(tmp_path: Path) -> None:
     assert sorted(p.name for p in tmp_path.iterdir() if p.suffix == ".rl") == [
         "again.rl",
         "by-name.rl",
-        "claude-code.rl",
         "other.rl",
+        "qa.rl",
         "s.rl",
     ]
 

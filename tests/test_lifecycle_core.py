@@ -86,7 +86,7 @@ def problems_of(home: Home) -> tuple[str, ...]:
     return caught.value.problems
 
 
-def walker_receipt(home: Home, fact: F.Fact, *, agent: str = "gemini", store: str = SID) -> None:
+def walker_receipt(home: Home, fact: F.Fact, *, agent: str = "contractor", store: str = SID) -> None:
     """The ``propose`` tool's RESULT receipt, as the walker writes it (``grants.Session.receipt``)."""
     sink = SharedAuditSink(home.audit_path)
     sink.append(
@@ -104,7 +104,7 @@ def walker_receipt(home: Home, fact: F.Fact, *, agent: str = "gemini", store: st
     )
 
 
-def proposed(home: Home, subject: str, field: str, value: str, *, agent: str = "gemini") -> F.Fact:
+def proposed(home: Home, subject: str, field: str, value: str, *, agent: str = "contractor") -> F.Fact:
     fact = L.propose(home, SID, agent, subject, field, value)
     walker_receipt(home, fact, agent=agent)
     return fact
@@ -383,7 +383,7 @@ def test_history_and_the_rules_entry(home: Home) -> None:
 )
 def test_an_agent_can_propose_what_section_6_lists(home: Home, field: str, value: str) -> None:
     f = proposed(home, A, field, value)
-    assert (f.source, f.actor, f.seq) == ("agent", "gemini", 1)
+    assert (f.source, f.actor, f.seq) == ("agent", "contractor", 1)
     assert L.read(home, SID).owner_facts == (), "a proposal is never the owner's word"
     assert [p.state for p in L.proposals(home, SID)] == ["open"]
     assert L.verify(home, SID) == []
@@ -407,12 +407,12 @@ def test_an_agent_can_propose_what_section_6_lists(home: Home, field: str, value
 )
 def test_an_agent_cannot_propose_anything_else(home: Home, field: str, value: str, op: F.Op | None) -> None:
     with pytest.raises(L.ProposalRefused) as caught:
-        L.propose(home, SID, "gemini", A, field, value, op=op)
+        L.propose(home, SID, "contractor", A, field, value, op=op)
     assert str(caught.value) == L.NOT_PROPOSABLE
     assert L.read(home, SID).entries == ()
 
 
-@pytest.mark.parametrize("agent", ["", "Gemini", "owner\n", "x" * 60, "human:mani"])
+@pytest.mark.parametrize("agent", ["", "Contractor agent", "owner\n", "x" * 60, "human:mani"])
 def test_a_proposal_needs_an_agent_name(home: Home, agent: str) -> None:
     with pytest.raises(L.ProposalRefused):
         L.propose(home, SID, agent, A, "status", "outdated")
@@ -422,24 +422,24 @@ def test_proposals_are_limited_per_agent_per_hour(home: Home, monkeypatch: pytes
     now = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
     monkeypatch.setattr(L, "_now", lambda: now)
     for n in range(3):
-        L.propose(home, SID, "gemini", f"Ticket:ATL-{n}", "tag", "x", per_hour=3)
+        L.propose(home, SID, "contractor", f"Ticket:ATL-{n}", "tag", "x", per_hour=3)
     with pytest.raises(L.ProposalRefused, match="3 proposals in the last hour"):
-        L.propose(home, SID, "gemini", B, "tag", "x", per_hour=3)
+        L.propose(home, SID, "contractor", B, "tag", "x", per_hour=3)
     L.propose(home, SID, "other", B, "tag", "x", per_hour=3)  # another agent's count is its own
     now += timedelta(minutes=59)
     with pytest.raises(L.ProposalRefused):
-        L.propose(home, SID, "gemini", B, "tag", "x", per_hour=3)
+        L.propose(home, SID, "contractor", B, "tag", "x", per_hour=3)
     now += timedelta(minutes=2)
-    L.propose(home, SID, "gemini", B, "tag", "x", per_hour=3)
+    L.propose(home, SID, "contractor", B, "tag", "x", per_hour=3)
     assert len(L.read(home, SID).entries) == 5
 
 
 def test_the_default_limit_has_the_pinned_sentence(home: Home, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(L, "_now", lambda: datetime(2026, 12, 1, 9, 0, tzinfo=UTC))
     for n in range(L.PROPOSALS_PER_HOUR):
-        L.propose(home, SID, "gemini", f"Ticket:ATL-{n}", "tag", "x")
+        L.propose(home, SID, "contractor", f"Ticket:ATL-{n}", "tag", "x")
     with pytest.raises(L.ProposalRefused) as caught:
-        L.propose(home, SID, "gemini", A, "tag", "x")
+        L.propose(home, SID, "contractor", A, "tag", "x")
     assert str(caught.value) == L.TOO_MANY
 
 
@@ -600,7 +600,7 @@ def test_every_change_to_the_log_is_caught(written: Home, case: str) -> None:
     with pytest.raises(L.LifecycleLogError):
         L.mark(written, SID, A, "tier", "draft")  # a writer never signs over it
     with pytest.raises(L.LifecycleLogError):
-        L.propose(written, SID, "gemini", A, "tag", "x")
+        L.propose(written, SID, "contractor", A, "tag", "x")
 
 
 def test_an_edited_head_is_caught(written: Home) -> None:
@@ -760,15 +760,15 @@ def test_a_signed_owner_mark_without_a_receipt_is_named_by_verify(written: Home)
     [
         ({"kind": "PROPOSE", "source": "owner", "actor": "owner"}, "agent's"),
         (
-            {"kind": "PROPOSE", "source": "agent", "actor": "gemini", "value": "truth"},
+            {"kind": "PROPOSE", "source": "agent", "actor": "contractor", "value": "truth"},
             "only the owner can set",
         ),
         (
-            {"kind": "PROPOSE", "source": "agent", "actor": "gemini", "field": "status", "value": "live"},
+            {"kind": "PROPOSE", "source": "agent", "actor": "contractor", "field": "status", "value": "live"},
             "only",
         ),
-        ({"kind": "MARK", "source": "agent", "actor": "gemini"}, "owner's alone"),
-        ({"kind": "MARK", "source": "owner", "actor": "gemini"}, "owner's alone"),
+        ({"kind": "MARK", "source": "agent", "actor": "contractor"}, "owner's alone"),
+        ({"kind": "MARK", "source": "owner", "actor": "contractor"}, "owner's alone"),
         ({"kind": "MARK", "source": "rule", "actor": "owner"}, "owner's alone"),
         ({"kind": "ACCEPT", "cites": 99}, "not an open proposal"),
         ({"kind": "ACCEPT", "cites": 1}, "not an open proposal"),
@@ -796,13 +796,13 @@ def test_an_accept_that_states_another_fact_than_its_proposal_is_refused(home: H
 
 
 def test_a_proposal_receipt_by_another_agent_is_named(home: Home) -> None:
-    f = L.propose(home, SID, "gemini", A, "tag", "x")
+    f = L.propose(home, SID, "contractor", A, "tag", "x")
     walker_receipt(home, f, agent="mallory")
-    assert any("is gemini's proposal, but its receipt is mallory's" in p for p in L.verify(home, SID))
+    assert any("is contractor's proposal, but its receipt is mallory's" in p for p in L.verify(home, SID))
 
 
 def test_a_proposal_without_its_receipt_is_named(home: Home) -> None:
-    L.propose(home, SID, "gemini", A, "tag", "x")
+    L.propose(home, SID, "contractor", A, "tag", "x")
     assert any("(PROPOSE) has no receipt" in p for p in L.verify(home, SID))
 
 
@@ -817,7 +817,7 @@ def test_a_receipt_twice_or_for_an_entry_never_written_is_named(home: Home) -> N
 
 
 def test_a_receipt_for_another_store_does_not_count(home: Home) -> None:
-    f = L.propose(home, SID, "gemini", A, "tag", "x")
+    f = L.propose(home, SID, "contractor", A, "tag", "x")
     walker_receipt(home, f, store="other-store")
     assert any("has no receipt" in p for p in L.verify(home, SID))
 
@@ -1259,7 +1259,7 @@ def damaged(kind: str) -> dict[str, Any]:
     elif kind == "owner":
         props = signed_props(fact(seq=9, source="owner", actor="owner", subject=B))
     elif kind == "agent":
-        props = signed_props(fact(seq=9, source="agent", actor="gemini", subject=B))
+        props = signed_props(fact(seq=9, source="agent", actor="contractor", subject=B))
     elif kind == "rule":
         props = signed_props(fact(seq=9, source="rule", actor="x:1", subject=B, origin="home"))
     elif kind == "missing":

@@ -4,7 +4,7 @@ Short answers, each with where to check it. The words region, brief and grant ar
 
 ### Why not one store file per agent?
 
-For a crew on shared data, copies go stale, a file cut by project cannot hide part of a project (one demo agent may read tickets but not their bodies), nothing answers "who sees what" across files, and there are no shared receipts. When a file per agent is right (a sandboxed or offline agent), cut it from the grant: `edgewise export region --grant claude-code claude-code.rl` wrote that agent's 832-node region without its hidden fields.
+For a crew on shared data, copies go stale, a file cut by project cannot hide part of a project (one demo agent may read tickets but not their bodies), nothing answers "who sees what" across files, and there are no shared receipts. When a file per agent is right (a sandboxed or offline agent), cut it from the grant: `edgewise export region --grant qa qa.rl` wrote that agent's 832-node region without its hidden fields.
 
 ### Why not Relate's own MCP server with `--read-only`?
 

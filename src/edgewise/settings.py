@@ -1181,7 +1181,7 @@ def load(
 ) -> Settings:
     """Resolve every setting: forced > flags > environment > file > default, each value with its source.
 
-    ``flags`` maps a key (``tags.inline``, ``agents.chatgpt.memory``, or ``home``) to the value given for this
+    ``flags`` maps a key (``tags.inline``, ``agents.product.memory``, or ``home``) to the value given for this
     run. ``widen`` is the owner step for this run: it lets a widening value from a flag or the environment
     through (a widening value in the file needs the acknowledgement ``change`` writes, never this).
     Raises ``SettingsError`` listing every problem, or ``WideningRefused``.

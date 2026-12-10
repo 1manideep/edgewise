@@ -76,7 +76,7 @@ export function routeText(route: Route): string {
   return [route.nodes[0], ...steps.map((s) => (s.way === "out" ? `-${s.type}-> ${s.to}` : `<-${s.type}- ${s.to}`))].join(" ");
 }
 
-/** "claude-code", "claude-code and chatgpt", "claude-code, chatgpt and gemini"; "no one" for none. */
+/** "qa", "qa and product", "qa, product and contractor"; "no one" for none. */
 export function joinNames(names: readonly string[]): string {
   if (!names.length) return "no one";
   if (names.length === 1) return names[0]!;

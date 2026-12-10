@@ -10,9 +10,9 @@ const kofi = {
   ],
 };
 const rows = [
-  { region: "r2", scope: "gemini", holders: [], sees: false, line: "The rule leaves out every Ticket.", detail: "x", rule: "label" },
-  { region: "r1", scope: "claude-code", holders: [{ name: "claude-code" }], sees: true, depth: 2, path: kofi },
-  { region: "r3", scope: "chatgpt", holders: [{ name: "chatgpt" }, { name: "ada" }], sees: true, depth: 1, path: kofi },
+  { region: "r2", scope: "contractor", holders: [], sees: false, line: "The rule leaves out every Ticket.", detail: "x", rule: "label" },
+  { region: "r1", scope: "qa", holders: [{ name: "qa" }], sees: true, depth: 2, path: kofi },
+  { region: "r3", scope: "product", holders: [{ name: "product" }, { name: "ada" }], sees: true, depth: 1, path: kofi },
 ];
 
 test("a path reads as the owner's command prints it", () => {
@@ -23,13 +23,13 @@ test("a path reads as the owner's command prints it", () => {
 });
 
 test("the owner sees every region, the ones that see the node first", () => {
-  assert.deepEqual(visibleRows(rows, "owner").map((r) => r.scope), ["chatgpt", "claude-code", "gemini"]);
+  assert.deepEqual(visibleRows(rows, "owner").map((r) => r.scope), ["product", "qa", "contractor"]);
   assert.equal(visibleRows(rows, "owner")[2].line, "The rule leaves out every Ticket.");
 });
 
 test("an agent never gets a region that does not see the node, nor any why-not", () => {
   const mine = visibleRows(rows, "agent");
-  assert.deepEqual(mine.map((r) => r.scope), ["chatgpt", "claude-code"]);
+  assert.deepEqual(mine.map((r) => r.scope), ["product", "qa"]);
   for (const r of mine) {
     assert.equal(r.line, undefined);
     assert.equal(r.detail, undefined);
@@ -39,7 +39,7 @@ test("an agent never gets a region that does not see the node, nor any why-not",
 });
 
 test("who can see, in one line", () => {
-  assert.equal(seenBy(rows), "claude-code, chatgpt and ada");
+  assert.equal(seenBy(rows), "qa, product and ada");
   assert.equal(seenBy([rows[0]]), "no one");
   assert.equal(joinNames(["a", "b"]), "a and b");
 });

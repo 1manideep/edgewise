@@ -286,11 +286,11 @@ The demo crew is three agents on world v2, each with one grant from a scope file
 
 | Agent | Role | May read |
 |---|---|---|
-| Claude Code (`claude-code`) | Engineering | Tickets in Exports and Mobile, their duplicates and the commits that fix them. No people, no decisions, no ticket bodies. |
-| ChatGPT (`chatgpt`) | Product | The decisions in Billing, Search and Accounts, the tickets they were made on and the docs they cite. No commits, no people. |
-| Gemini (`gemini`) | Support | The Help center's docs, nothing else. |
+| QA agent (`qa`) | QA | Tickets in Exports and Mobile, their duplicates and the commits that fix them. No people, no decisions, no ticket bodies. |
+| Product agent (`product`) | Product | The decisions in Billing, Search and Accounts, the tickets they were made on and the docs they cite. No commits, no people. |
+| Contractor agent (`contractor`) | Contractor | The Help center's docs, nothing else. |
 
-A scope names the kinds of node, the links and their directions, the fields, where the region starts and what it must never enter ([scopes/v2/claude-code.toml](scopes/v2/claude-code.toml)). `bash examples/crew-org-chart/run.sh` runs the example on world v2 in about 25 s, with scripted calls and no model. Every output here is from that run: the commands it prints, and two queries on its store and ledger.
+A scope names the kinds of node, the links and their directions, the fields, where the region starts and what it must never enter ([scopes/v2/qa.toml](scopes/v2/qa.toml)). `bash examples/crew-org-chart/run.sh` runs the example on world v2 in about 25 s, with scripted calls and no model. Every output here is from that run: the commands it prints, and two queries on its store and ledger.
 
 **1. "Who can read people's records?" is one query.** World v2's personal data is its 32 people:
 
@@ -301,12 +301,12 @@ RETURN g.id AS region, count(p) AS people ORDER BY region
 ```
 
 ```text
-region                    people
-chatgpt@5f7e86b2d480      0
-claude-code@af1dd51c2eda  0
-gemini@69a2cf697008       0
-v2-crew@acab39e6a02f      31
-v2-open@b76e7a643162      32
+region                   people
+contractor@69a2cf697008  0
+product@5f7e86b2d480     0
+qa@af1dd51c2eda          0
+v2-crew@acab39e6a02f     31
+v2-open@b76e7a643162     32
 ```
 
 `edgewise crew who-can-read Person` asks the same of the crew's roles alone and prints the Cypher it runs. For one node, `edgewise who-can-see` adds the grants and the path from a start node, and `edgewise why-not` names the rule that keeps it out. The demo's Who can see screen shows the same for a private ticket: 1 of 5 readers has it.
@@ -323,8 +323,8 @@ ORDER BY line
 ```
 
 ```text
-line  agent   tool  why
-19    gemini  walk  CAVEAT_NOT_SATISFIED
+line  agent       tool  why
+3     contractor  walk  CAVEAT_NOT_SATISFIED
 ```
 
 In the example's run, one role's grant has no `walk`, so the check refused that call before it ran. An item outside a region is never refused, because to that agent it does not exist: a search does not return it, and a walk from its id fails as an unknown id, which this query lists too.

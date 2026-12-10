@@ -109,9 +109,17 @@ def test_chatgpt_needs_its_exclude(v2_store_path: Path) -> None:
     assert found & private == LEADERSHIP_DOCS
 
 
-def test_the_v2_scopes_are_the_four_clients() -> None:
-    """The demo agents moved to the client scopes: scopes/v2 holds those four files and no others."""
-    assert sorted(p.stem for p in V2_SCOPES.glob("*.toml")) == ["chatgpt", "claude", "claude-code", "gemini"]
+def test_the_v2_scopes_are_the_four_clients_and_the_three_agents() -> None:
+    """scopes/v2 holds the four client scopes and the three demo agents' scopes, and no others."""
+    assert sorted(p.stem for p in V2_SCOPES.glob("*.toml")) == [
+        "chatgpt",
+        "claude",
+        "claude-code",
+        "contractor",
+        "gemini",
+        "product",
+        "qa",
+    ]
 
 
 def test_the_demo_clients_as_the_spec_sets_them_up(v2_store_path: Path, tmp_path: Path) -> None:

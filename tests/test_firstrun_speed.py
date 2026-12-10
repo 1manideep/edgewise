@@ -242,7 +242,7 @@ def test_the_regions_are_the_ones_ensure_stored_one_by_one_fences_included(
     with Store.open(new, read_only=True) as st:
         member = next(
             iter(
-                region.members(st, compile_scope(Scope.load(V2_SCOPES / "chatgpt.toml"), st.schema).region_id)
+                region.members(st, compile_scope(Scope.load(V2_SCOPES / "product.toml"), st.schema).region_id)
             )
         )
     for path in (old, new):

@@ -279,9 +279,7 @@ def test_new_data_stays_outside_until_refresh(tmp_path: Path) -> None:
     path = build_store(tmp_path / "s.rl")
     (tmp_path / "two.toml").write_text(TWO_TICKETS)
     home = Home(tmp_path / "home")
-    grant = grant_for_store(
-        home, path, agent="claude-code", scope_path=tmp_path / "two.toml", ttl_seconds=600
-    )
+    grant = grant_for_store(home, path, agent="qa", scope_path=tmp_path / "two.toml", ttl_seconds=600)
     scope = compiled(TWO_TICKETS)
     with Store.open(path, read_only=False) as st:
         _add_a_ticket_by_hand(st)
@@ -365,9 +363,7 @@ def _run(shared: Path, tmp_path: Path) -> tuple[dict[str, Any], list[Any]]:
     tmp_path.mkdir(exist_ok=True)
     (tmp_path / "two.toml").write_text(TWO_TICKETS)
     home = Home(tmp_path / "home")
-    grant = grant_for_store(
-        home, shared, agent="claude-code", scope_path=tmp_path / "two.toml", ttl_seconds=600
-    )
+    grant = grant_for_store(home, shared, agent="qa", scope_path=tmp_path / "two.toml", ttl_seconds=600)
     with Edgewise.open(shared, grant=grant, home=home) as ew:
         seen = _walk(ew)
     return seen, [r for r in read_receipts(home.audit_path) if r.decision == "RESULT"]
@@ -701,18 +697,18 @@ def test_region_commands(tmp_path: Path) -> None:
     )
     run("region", "add", *common, code=1)
 
-    grant_for_store(Home(home), path, agent="claude-code", scope_path=scopes / "two.toml", ttl_seconds=600)
+    grant_for_store(Home(home), path, agent="qa", scope_path=scopes / "two.toml", ttl_seconds=600)
     listed = run("region", "list", *common, "--home", str(home))
     assert (
-        f"{rid}  from Ticket:ATL-2, depth 1\n  3 nodes: Project 1, Ticket 2\n  grants: claude-code (active)\n"
+        f"{rid}  from Ticket:ATL-2, depth 1\n  3 nodes: Project 1, Ticket 2\n  grants: qa (active)\n"
         in listed
     )
     assert "every node of its labels" in listed
 
     seen = run("who-can-see", "Ticket:ATL-1", *common, "--scopes", str(scopes), "--home", str(home))
     assert seen.splitlines()[0] == "Ticket:ATL-1 is seen by 4 regions."
-    assert f"{rid} (grants: claude-code (active)), depth 1:\n  Ticket:ATL-2 -BLOCKS-> Ticket:ATL-1\n" in seen
-    assert run("why-not", "Ticket:ATL-5", "--agent", "claude-code", *common, "--home", str(home)) == (
+    assert f"{rid} (grants: qa (active)), depth 1:\n  Ticket:ATL-2 -BLOCKS-> Ticket:ATL-1\n" in seen
+    assert run("why-not", "Ticket:ATL-5", "--agent", "qa", *common, "--home", str(home)) == (
         "two-tickets: Ticket:ATL-5 is 2 steps away and the depth is 1: "
         "Ticket:ATL-2 -IN_PROJECT-> Project:ATL <-IN_PROJECT- Ticket:ATL-5.\n"
     )
@@ -734,11 +730,11 @@ def test_region_commands(tmp_path: Path) -> None:
     )
 
     refused = run("region", "remove", rid, *common, "--home", str(home), code=1)
-    assert "in use by claude-code (active). Revoke those grants first." in refused
+    assert "in use by qa (active). Revoke those grants first." in refused
     for g in list_grants(Home(home)):
         revoke(Home(home), g.token_id)
     assert "the grant is revoked" in run(
-        "why-not", "Ticket:ATL-5", "--agent", "claude-code", *common, "--home", str(home)
+        "why-not", "Ticket:ATL-5", "--agent", "qa", *common, "--home", str(home)
     )
     assert run("region", "remove", rid, *common, "--home", str(home)) == f"removed {rid}\n"
     assert "No region" in run("region", "remove", rid, *common, "--home", str(home), code=1)

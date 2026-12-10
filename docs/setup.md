@@ -208,7 +208,7 @@ The same questions as plain Cypher, to run with Relate's own CLI, are in [docs/r
 
 ## World v2
 
-World v2 is the bench's world and the demo's default: 3,949 nodes and 14,618 relationships in 15 types at seed 7, seven crew projects and the owner's private Leadership project (`LDR`), with crew tickets that link into it, so a boundary by project alone is not enough. Its scopes are in `scopes/v2/` (`claude-code`, `chatgpt` and `gemini` for the demo agents, `claude` for the open link), and the bench's crew region (`bench/v2/scope-crew.toml`) holds 3,708 nodes.
+World v2 is the bench's world and the demo's default: 3,949 nodes and 14,618 relationships in 15 types at seed 7, seven crew projects and the owner's private Leadership project (`LDR`), with crew tickets that link into it, so a boundary by project alone is not enough. Its scopes are in `scopes/v2/` (`qa`, `product` and `contractor` for the demo agents, `claude` for the open link), and the bench's crew region (`bench/v2/scope-crew.toml`) holds 3,708 nodes.
 
 `edgewise demo` builds it on first use as `data/demo-v2.rl` (git-ignored; outside a checkout, in `~/.cache/edgewise/worlds`), and `edgewise demo generate --world v2` rebuilds it on demand. Both fail unless its graph digest matches the one in `data/demo-v2-graph/README.md`. The build leaves about 119 MB; when the optional Relate 1.5.0 CLI is on the machine, `relate clone` compacts it to about 47 MB and the digest is checked again. The committed mirror `data/demo-v2-graph/` holds the same graph as one markdown file per node, to browse on GitHub. The 285-node world of the first bench is still there: `edgewise demo --world v1`.
 

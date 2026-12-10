@@ -39,12 +39,12 @@ step edgewise crew who-can-read LDR
 edgewise crew who-can-read LDR
 
 # 2. Is this call allowed? (exit 0: allowed, 1: refused, 2: the org chart disagrees with the gate)
-step edgewise crew can chatgpt walk Decision:D-527
-edgewise crew can chatgpt walk Decision:D-527 || true
-step edgewise crew can gemini walk Project:HLP
-edgewise crew can gemini walk Project:HLP || true
-step edgewise crew can claude-code walk Ticket:LDR-13
-edgewise crew can claude-code walk Ticket:LDR-13 || true
+step edgewise crew can product walk Decision:D-527
+edgewise crew can product walk Decision:D-527 || true
+step edgewise crew can contractor walk Project:HLP
+edgewise crew can contractor walk Project:HLP || true
+step edgewise crew can qa walk Ticket:LDR-13
+edgewise crew can qa walk Ticket:LDR-13 || true
 
 # 3. Granted against exercised
 step edgewise crew drift

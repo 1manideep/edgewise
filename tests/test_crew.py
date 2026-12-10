@@ -46,7 +46,7 @@ SCOPES = ROOT / "scopes" / "v2"
 
 def mapping_text(**changes: str) -> str:
     """The example's mapping with its scope paths made absolute (the folder is copied away from the repo),
-    and a table replaced or added per keyword (``claude-code="...toml body..."``)."""
+    and a table replaced or added per keyword (``qa="...toml body..."``)."""
     text = (EXAMPLE / crew.MAPPING).read_text().replace("../../scopes/v2/", f"{SCOPES}/")
     for key, body in changes.items():
         table = re.compile(rf"\[agents\.{key}\]\n(?:[^\[\n].*\n|\n)*")
@@ -92,13 +92,13 @@ def grant_of(home: Home, role: str) -> Grant:
 
 
 def scripted_walks(store_path: Path, home: Home) -> None:
-    """What the example's walks.py does over MCP, through the walker directly: chatgpt and claude-code find,
-    walk and answer; gemini finds, tries a walk its grant does not allow (the gate refuses it), and
+    """What the example's walks.py does over MCP, through the walker directly: product and qa find,
+    walk and answer; contractor finds, tries a walk its grant does not allow (the gate refuses it), and
     answers."""
     plans = {
-        "chatgpt": ("pricing decision for invoices", "Decision", ["CITES"]),
-        "claude-code": ("export to CSV fails", "Ticket", ["FIXES"]),
-        "gemini": ("how to reset a password", "Doc", None),
+        "product": ("pricing decision for invoices", "Decision", ["CITES"]),
+        "qa": ("export to CSV fails", "Ticket", ["FIXES"]),
+        "contractor": ("how to reset a password", "Doc", None),
     }
     for role, (text, label, types) in plans.items():
         with Edgewise.open(store_path, grant=grant_of(home, role), home=home) as ew:
@@ -161,7 +161,7 @@ def q(path: Path, cypher: str) -> list[dict[str, Any]]:
 
 def test_import_gives_each_role_its_own_identity_and_grant(crewed: Crewed) -> None:
     rec = record(crewed.home)
-    assert sorted(rec["roles"]) == ["chatgpt", "claude-code", "gemini"]
+    assert sorted(rec["roles"]) == ["contractor", "product", "qa"]
     for key, role in rec["roles"].items():
         g = Grant.load(role["grant_file"])
         assert g.agent == key
@@ -169,9 +169,10 @@ def test_import_gives_each_role_its_own_identity_and_grant(crewed: Crewed) -> No
         assert grant_status(crewed.home, g) == "active"
         assert load_agent(crewed.home, key).uri.startswith(f"ratchet://{key}/")
         assert Scope.from_toml(g.scope_toml) == Scope.load(SCOPES / f"{key}.toml")
-    assert grant_of(crewed.home, "gemini").tools == ("find", "answer")  # the signed caveat, not the mapping
-    assert grant_of(crewed.home, "claude-code").tools == TOOLS
-    days = (grant_of(crewed.home, "gemini").expires_at - ratchet.now().timestamp()) / 86400
+    # the signed caveat, not the mapping
+    assert grant_of(crewed.home, "contractor").tools == ("find", "answer")
+    assert grant_of(crewed.home, "qa").tools == TOOLS
+    days = (grant_of(crewed.home, "contractor").expires_at - ratchet.now().timestamp()) / 86400
     assert 27.9 < days <= 28.0
 
 
@@ -188,7 +189,7 @@ def test_the_org_chart_says_what_the_grants_enforce(crewed: Crewed) -> None:
         "COLLECT { MATCH (r)-[:REPORTS_TO]->(b:Role) RETURN b.name } AS boss, "
         "COLLECT { MATCH (r)-[:SUPERVISES]->(b:Role) RETURN b.name ORDER BY b.name } AS team ORDER BY role",
     )
-    assert [r["role"] for r in rows] == ["chatgpt", "claude-code", "gemini"]
+    assert [r["role"] for r in rows] == ["contractor", "product", "qa"]
     for r in rows:
         s = states[r["role"]]
         assert s.grant is not None
@@ -210,11 +211,11 @@ def test_the_org_chart_says_what_the_grants_enforce(crewed: Crewed) -> None:
         assert r["d"]["members_digest"] == s.region.members_digest
         assert r["d"]["labels"] == sorted(s.scope.labels)
     by = {r["role"]: r for r in rows}
-    assert by["claude-code"]["boss"] == ["chatgpt"]
-    assert by["gemini"]["boss"] == ["chatgpt"]
-    assert by["chatgpt"]["boss"] == []
-    assert by["chatgpt"]["team"] == ["claude-code", "gemini"]
-    assert by["claude-code"]["tasks"] == ["verify_fixes"]
+    assert by["qa"]["boss"] == ["product"]
+    assert by["contractor"]["boss"] == ["product"]
+    assert by["product"]["boss"] == []
+    assert by["product"]["team"] == ["contractor", "qa"]
+    assert by["qa"]["tasks"] == ["verify_fixes"]
     # No llm is named in agents.yaml, so no Model node: nothing is invented.
     assert q(crewed.chart, "MATCH (m:Model) RETURN count(m) AS n") == [{"n": 0}]
 
@@ -243,10 +244,10 @@ def test_cli_import_prints_the_plan_the_chart_and_both_configs(v2_store_path: Pa
     assert res.exit_code == 0, res.output
     out = res.output
     assert "product-crew: a crewai crew of 3 agents" in out
-    assert re.search(r"chatgpt\s+add\s+new", out)
+    assert re.search(r"product\s+add\s+new", out)
     assert "Issued 3 grants, revoked 0." in out
-    assert "CrewAI, claude-code (crewai_tools.MCPServerAdapter over stdio)" in out
-    assert "LangGraph, gemini (langchain_mcp_adapters.MultiServerMCPClient over stdio)" in out
+    assert "CrewAI, qa (crewai_tools.MCPServerAdapter over stdio)" in out
+    assert "LangGraph, contractor (langchain_mcp_adapters.MultiServerMCPClient over stdio)" in out
     assert "Cypher (ledger):" in out
     again = runner.invoke(
         app, ["crew", "import", str(folder), "--store", str(store), "--home", str(home), "--config", "none"]
@@ -263,27 +264,27 @@ def test_a_changed_crew_is_planned_and_applied_only_with_yes(fresh: Crewed) -> N
     old = record(fresh.home)["roles"]
     revoked_before = fresh.home.revoked_path.read_bytes() if fresh.home.revoked_path.exists() else b""
     agents = (EXAMPLE / "config" / "agents.yaml").read_text()
-    agents = agents[: agents.index("gemini:")]  # gemini leaves the crew
+    agents = agents[: agents.index("contractor:")]  # contractor leaves the crew
     tasks = (EXAMPLE / "config" / "tasks.yaml").read_text()
     tasks = tasks[: tasks.index("draft_help_answer:")]
     mapping = mapping_text(
-        gemini="",
+        contractor="",
         # fewer tools: a new grant
-        **{"claude-code": f'scope = "{SCOPES}/claude-code.toml"\ntools = ["find", "walk", "answer"]'},
-        chatgpt=f'scope = "{SCOPES}/chatgpt.toml"\nreports_to = "claude-code"',  # only the chart changes
+        qa=f'scope = "{SCOPES}/qa.toml"\ntools = ["find", "walk", "answer"]',
+        product=f'scope = "{SCOPES}/product.toml"\nreports_to = "qa"',  # only the chart changes
     )
     folder = crew_folder(fresh.store.parent / "edited", mapping=mapping, agents=agents, tasks=tasks)
     res = runner.invoke(
         app, ["crew", "import", str(folder), "--store", str(fresh.store), "--home", str(fresh.home.root)]
     )
     assert res.exit_code == 0, res.output
-    assert re.search(r"chatgpt\s+change\s+its reports_to changed", res.output)
-    assert re.search(r"claude-code\s+change\s+its tools changed to find, walk, answer", res.output)
-    assert re.search(r"gemini\s+remove\s+no longer in the crew", res.output)
+    assert re.search(r"product\s+change\s+its reports_to changed", res.output)
+    assert re.search(r"qa\s+change\s+its tools changed to find, walk, answer", res.output)
+    assert re.search(r"contractor\s+remove\s+no longer in the crew", res.output)
     assert "Nothing was changed. Run again with --yes to apply this plan." in res.output
     assert (
-        "--yes also revokes the grant claude-code holds now and issues the new one; "
-        "revokes the grant of gemini, who left the crew." in res.output
+        "--yes also revokes the grant of contractor, who left the crew; "
+        "revokes the grant qa holds now and issues the new one." in res.output
     )
     assert record(fresh.home)["roles"] == old  # nothing changed
     now = fresh.home.revoked_path.read_bytes() if fresh.home.revoked_path.exists() else b""
@@ -293,21 +294,19 @@ def test_a_changed_crew_is_planned_and_applied_only_with_yes(fresh: Crewed) -> N
         ["crew", "import", str(folder), "--store", str(fresh.store), "--home", str(fresh.home.root), "--yes"],
     )
     assert res.exit_code == 0, res.output
-    assert (
-        "Issued 1 grant, revoked 2." in res.output
-    )  # claude-code's new grant; claude-code's old one and gemini's
+    assert "Issued 1 grant, revoked 2." in res.output  # qa's new grant; qa's old one and contractor's
     roles = record(fresh.home)["roles"]
-    assert sorted(roles) == ["chatgpt", "claude-code"]
-    assert roles["chatgpt"]["issued"] == old["chatgpt"]["issued"]  # the chart changed, the grant did not
-    assert Grant.load(roles["claude-code"]["grant_file"]).tools == ("find", "walk", "answer")
-    for key in ("claude-code", "gemini"):
+    assert sorted(roles) == ["product", "qa"]
+    assert roles["product"]["issued"] == old["product"]["issued"]  # the chart changed, the grant did not
+    assert Grant.load(roles["qa"]["grant_file"]).tools == ("find", "walk", "answer")
+    for key in ("qa", "contractor"):
         assert crew.grant_status_of(fresh.home, old[key]["issued"]) == "revoked"
     rows = q(
         crew.chart_path(fresh.home),
         "MATCH (r:Role {crew: 'product-crew'}) "
         "RETURN r.name AS role, COLLECT { MATCH (r)-[:REPORTS_TO]->(b) RETURN b.name } AS boss ORDER BY role",
     )
-    assert rows == [{"role": "chatgpt", "boss": ["claude-code"]}, {"role": "claude-code", "boss": []}]
+    assert rows == [{"role": "product", "boss": ["qa"]}, {"role": "qa", "boss": []}]
 
 
 def test_a_new_role_on_a_first_import_never_takes_a_live_grant_silently(
@@ -315,7 +314,7 @@ def test_a_new_role_on_a_first_import_never_takes_a_live_grant_silently(
 ) -> None:
     other = crew_folder(tmp_path / "other", mapping=mapping_text().replace("product-crew", "night-crew"))
     with pytest.raises(
-        crew.CrewError, match=r"belongs to the crew product-crew: give the agent chatgpt its own"
+        crew.CrewError, match=r"belongs to the crew product-crew: give the agent contractor its own"
     ):
         do_import(fresh.home, fresh.store, other)
 
@@ -328,9 +327,7 @@ def test_a_first_import_over_a_grant_it_did_not_issue_asks_for_yes(
     home = Home(tmp_path / "home")
     from edgewise.grants import grant_for_store
 
-    held = grant_for_store(
-        home, store, agent="claude-code", scope_path=SCOPES / "claude-code.toml", ttl_seconds=3600
-    )
+    held = grant_for_store(home, store, agent="qa", scope_path=SCOPES / "qa.toml", ttl_seconds=3600)
     plan = do_import(home, store, crew_folder(tmp_path))
     assert plan.first
     assert plan.needs_yes
@@ -349,7 +346,7 @@ def test_a_narrowed_grant_counts_as_unchanged(fresh: Crewed) -> None:
         [
             "ratchet",
             "--agent",
-            "claude-code",
+            "qa",
             "--store",
             str(fresh.store),
             "--home",
@@ -358,23 +355,19 @@ def test_a_narrowed_grant_counts_as_unchanged(fresh: Crewed) -> None:
         ],
     )
     assert res.exit_code == 0, res.output
-    narrowed = grant_of(fresh.home, "claude-code")
+    narrowed = grant_of(fresh.home, "qa")
     assert len(narrowed.bindings) == 2
     plan = do_import(fresh.home, fresh.store, fresh.folder)
     assert [s.action for s in plan.steps] == ["keep", "keep", "keep"]
-    assert grant_of(fresh.home, "claude-code").token_id == narrowed.token_id
+    assert grant_of(fresh.home, "qa").token_id == narrowed.token_id
     with Store.open(fresh.store) as st:
-        claude_code = next(
-            s for s in crew.states(fresh.home, st, record(fresh.home)) if s.key == "claude-code"
-        )
+        qa = next(s for s in crew.states(fresh.home, st, record(fresh.home)) if s.key == "qa")
     row = q(
         crew.chart_path(fresh.home),
-        "MATCH (:Role {name: 'claude-code'})-[g:MAY_READ_DATA]->(d:Data) "
+        "MATCH (:Role {name: 'qa'})-[g:MAY_READ_DATA]->(d:Data) "
         "RETURN d.members AS members, g.scope_digest AS digest, d.region AS region",
     )
-    assert row == [
-        {"members": len(claude_code.served), "digest": narrowed.scope_digest, "region": narrowed.region_id}
-    ]
+    assert row == [{"members": len(qa.served), "digest": narrowed.scope_digest, "region": narrowed.region_id}]
 
 
 # Refusals: one sentence, the agent and the fix ----------------------------------------------------------
@@ -389,69 +382,79 @@ REFUSALS: list[tuple[str, dict[str, Any], str]] = [
     ),
     (
         "agent with no mapping",
-        {"mapping": mapping_text(gemini="")},
-        r"The agent gemini in config/agents\.yaml has no \[agents\.gemini\] table in edgewise-crew\.toml: "
-        r"add one",
+        {"mapping": mapping_text(contractor="")},
+        r"The agent contractor in config/agents\.yaml has no \[agents\.contractor\] table in "
+        r"edgewise-crew\.toml: add one",
     ),
     (
         "mapping for an unknown agent",
-        {"mapping": mapping_text(ivy=f'scope = "{SCOPES}/gemini.toml"')},
+        {"mapping": mapping_text(ivy=f'scope = "{SCOPES}/contractor.toml"')},
         r"\[agents\.ivy\] in edgewise-crew\.toml names no agent of config/agents\.yaml: remove it or add ivy",
     ),
     (
         "missing scope file",
-        {"mapping": mapping_text(gemini='scope = "nowhere/gemini.toml"')},
-        r"The scope file nowhere/gemini\.toml for the agent gemini does not exist: "
-        r"fix scope in \[agents\.gemini\]",
+        {"mapping": mapping_text(contractor='scope = "nowhere/contractor.toml"')},
+        r"The scope file nowhere/contractor\.toml for the agent contractor does not exist: "
+        r"fix scope in \[agents\.contractor\]",
     ),
     (
         "no scope",
-        {"mapping": mapping_text(gemini='reports_to = "chatgpt"')},
-        r"\[agents\.gemini\] in edgewise-crew\.toml has no scope: add scope = ",
+        {"mapping": mapping_text(contractor='reports_to = "product"')},
+        r"\[agents\.contractor\] in edgewise-crew\.toml has no scope: add scope = ",
     ),
     (
         "invalid scope",
-        {"mapping": mapping_text(gemini=f'scope = "{ROOT}/pyproject.toml"')},
-        r"for the agent gemini is not a valid scope \(.*\): fix the file",
+        {"mapping": mapping_text(contractor=f'scope = "{ROOT}/pyproject.toml"')},
+        r"for the agent contractor is not a valid scope \(.*\): fix the file",
     ),
     (
         "scope that does not fit the store",
-        {"mapping": mapping_text(gemini=f'scope = "{ROOT}/scopes/relate/contributor.toml"')},
-        r"The scope contributor of the agent gemini does not fit this store \(.*\): "
+        {"mapping": mapping_text(contractor=f'scope = "{ROOT}/scopes/relate/contributor.toml"')},
+        r"The scope contributor of the agent contractor does not fit this store \(.*\): "
         r"fix contributor\.toml or import the crew on the store it was written for\.",
     ),
     (
         "reports to a stranger",
-        {"mapping": mapping_text(gemini=f'scope = "{SCOPES}/gemini.toml"\nreports_to = "boss"')},
-        r"The agent gemini reports to boss, which is not an agent of this crew: "
-        r"fix reports_to in \[agents\.gemini\]",
+        {"mapping": mapping_text(contractor=f'scope = "{SCOPES}/contractor.toml"\nreports_to = "boss"')},
+        r"The agent contractor reports to boss, which is not an agent of this crew: "
+        r"fix reports_to in \[agents\.contractor\]",
     ),
     (
         "reports in a circle",
-        {"mapping": mapping_text(chatgpt=f'scope = "{SCOPES}/chatgpt.toml"\nreports_to = "claude-code"')},
-        r"The agents chatgpt -> claude-code -> chatgpt report to each other in a circle: "
+        {"mapping": mapping_text(product=f'scope = "{SCOPES}/product.toml"\nreports_to = "qa"')},
+        r"The agents product -> qa -> product report to each other in a circle: "
         r"break it in edgewise-crew\.toml",
     ),
     (
         "bad agent name",
-        {"mapping": mapping_text(gemini=f'scope = "{SCOPES}/gemini.toml"\nagent = "Gemini!"')},
-        r"'Gemini!' is not a valid Edgewise agent name for gemini .*: set agent = in \[agents\.gemini\]",
+        {
+            "mapping": mapping_text(
+                contractor=f'scope = "{SCOPES}/contractor.toml"\nagent = "Contractor agent!"'
+            )
+        },
+        r"'Contractor agent!' is not a valid Edgewise agent name for contractor .*: "
+        r"set agent = in \[agents\.contractor\]",
     ),
     (
         "two roles, one grant",
-        {"mapping": mapping_text(gemini=f'scope = "{SCOPES}/claude-code.toml"\nagent = "claude-code"')},
-        r"The agents claude-code and gemini would share one grant \(claude-code on scope claude-code\): "
+        {"mapping": mapping_text(contractor=f'scope = "{SCOPES}/qa.toml"\nagent = "qa"')},
+        r"The agents qa and contractor would share one grant \(qa on scope qa\): "
         r"give one of them its own",
     ),
     (
         "bad lifetime",
-        {"mapping": mapping_text(gemini=f'scope = "{SCOPES}/gemini.toml"\nexpires = "forever"')},
-        r"The lifetime 'forever' in \[agents\.gemini\] is not a time span like 30d, 12h or 90m",
+        {"mapping": mapping_text(contractor=f'scope = "{SCOPES}/contractor.toml"\nexpires = "forever"')},
+        r"The lifetime 'forever' in \[agents\.contractor\] is not a time span like 30d, 12h or 90m",
     ),
     (
         "a tool a crew cannot hold",
-        {"mapping": mapping_text(gemini=f'scope = "{SCOPES}/gemini.toml"\ntools = ["find", "remember"]')},
-        r"The agent gemini asks for the tool 'remember', which a crew role cannot be granted: choose from",
+        {
+            "mapping": mapping_text(
+                contractor=f'scope = "{SCOPES}/contractor.toml"\ntools = ["find", "remember"]'
+            )
+        },
+        r"The agent contractor asks for the tool 'remember', which a crew role cannot be granted: "
+        r"choose from",
     ),
     (
         "a task for a stranger",
@@ -460,8 +463,8 @@ REFUSALS: list[tuple[str, dict[str, Any], str]] = [
     ),
     (
         "unknown setting",
-        {"mapping": mapping_text(gemini=f'scope = "{SCOPES}/gemini.toml"\nllm = "x"')},
-        r"\[agents\.gemini\] in edgewise-crew\.toml has an unknown setting 'llm': the settings are",
+        {"mapping": mapping_text(contractor=f'scope = "{SCOPES}/contractor.toml"\nllm = "x"')},
+        r"\[agents\.contractor\] in edgewise-crew\.toml has an unknown setting 'llm': the settings are",
     ),
     (
         "bad framework",
@@ -513,9 +516,9 @@ def test_a_langgraph_crew_needs_no_agents_yaml_and_names_its_llm(v2_store_path: 
     folder.mkdir()
     (folder / crew.MAPPING).write_text(
         'crew = "graph-crew"\nframework = "langgraph"\n\n'
-        f'[[agents]]\nname = "triage"\nscope = "{SCOPES}/claude-code.toml"\nagent = "triage"\n'
+        f'[[agents]]\nname = "triage"\nscope = "{SCOPES}/qa.toml"\nagent = "triage"\n'
         'role = "Triage"\ngoal = "Route tickets"\nllm = "anthropic:claude-sonnet"\n\n'
-        f'[[agents]]\nname = "lead"\nscope = "{SCOPES}/chatgpt.toml"\nagent = "lead"\n'
+        f'[[agents]]\nname = "lead"\nscope = "{SCOPES}/product.toml"\nagent = "lead"\n'
     )
     store = tmp_path / "v2.rl"
     shutil.copyfile(v2_store_path, store)
@@ -578,8 +581,8 @@ def test_crewais_json_first_layout_draws_the_same_chart(
             )
         )
     assert rows[0] == rows[1]
-    assert [r["tasks"] for r in rows[1]] == [["review_decisions"], ["verify_fixes"], ["draft_help_answer"]]
-    assert rows[1][0]["title"] == "Product lead for Billing, Search and Accounts"
+    assert [r["tasks"] for r in rows[1]] == [["draft_help_answer"], ["review_decisions"], ["verify_fixes"]]
+    assert rows[1][1]["title"] == "Product lead for Billing, Search and Accounts"
     assert record(Home(tmp_path / "home-json"))["layout"] == "jsonc"
     run_printed_configs(Home(tmp_path / "home-json"), tmp_path / "json", monkeypatch)
 
@@ -605,12 +608,12 @@ JSON_REFUSALS: list[tuple[str, str, str]] = [
     (
         "agent file missing",
         "no-file",
-        r"crew\.jsonc lists the agent gemini, but there is no agents/gemini\.jsonc: add it",
+        r"crew\.jsonc lists the agent contractor, but there is no agents/contractor\.jsonc: add it",
     ),
     (
         "not JSONC",
         "broken",
-        r"agents/claude-code\.jsonc is not valid JSONC \(.*\): fix it and import again\.",
+        r"agents/qa\.jsonc is not valid JSONC \(.*\): fix it and import again\.",
     ),
     ("bad agent name", "name", r"The agent name '\.\./x' in crew\.jsonc must be letters, digits, _ and -\."),
     (
@@ -631,13 +634,13 @@ def test_every_json_first_refusal_is_one_sentence(
         (folder / "config").mkdir()
         (folder / "config" / "agents.yaml").write_text(AGENTS)
     elif how == "no-file":
-        (folder / "agents" / "gemini.jsonc").unlink()
+        (folder / "agents" / "contractor.jsonc").unlink()
     elif how == "broken":
-        (folder / "agents" / "claude-code.jsonc").write_text('{"role": "QA" "goal": "x"}')
+        (folder / "agents" / "qa.jsonc").write_text('{"role": "QA" "goal": "x"}')
     elif how == "name":
-        crew_file.write_text(crew_file.read_text().replace('"chatgpt"', '"../x"', 1))
+        crew_file.write_text(crew_file.read_text().replace('"product"', '"../x"', 1))
     else:
-        crew_file.write_text(crew_file.read_text().replace('"agent": "claude-code"', '"agent": "nobody"'))
+        crew_file.write_text(crew_file.read_text().replace('"agent": "qa"', '"agent": "nobody"'))
     home = tmp_path / "home"
     res = runner.invoke(
         app, ["crew", "import", str(folder), "--store", str(v2_store_path), "--home", str(home)]
@@ -657,11 +660,11 @@ def test_a_ledger_with_a_crew_passes_ledger_check_and_ratchet(crewed: Crewed) ->
     assert ledger.check(crewed.home).ok
     res = runner.invoke(
         app,
-        ["ratchet", "--agent", "chatgpt", "--store", str(crewed.store), "--home", str(crewed.home.root)],
+        ["ratchet", "--agent", "product", "--store", str(crewed.store), "--home", str(crewed.home.root)],
         input="n\n",
     )
     assert res.exit_code == 0, res.output
-    assert "chatgpt" in res.output
+    assert "product" in res.output
 
 
 def _tampered(crewed: Crewed, tmp_path: Path, cypher: str) -> Path:
@@ -676,7 +679,7 @@ def _tampered(crewed: Crewed, tmp_path: Path, cypher: str) -> Path:
     ("cypher", "problem"),
     [
         (
-            "MATCH (r:Role {name: 'claude-code'}), (e:Entry {line: 1}) CREATE (r)-[:MAY_READ_DATA]->(e)",
+            "MATCH (r:Role {name: 'qa'}), (e:Entry {line: 1}) CREATE (r)-[:MAY_READ_DATA]->(e)",
             "the ledger mixes the org chart into the chain",
         ),
         (
@@ -684,7 +687,7 @@ def _tampered(crewed: Crewed, tmp_path: Path, cypher: str) -> Path:
             "the ledger mixes the org chart into the chain",
         ),
         (
-            "MATCH (r:Role {name: 'claude-code'}), (p:Project) WITH r, p LIMIT 1 CREATE (p)-[:NEXT]->(r)",
+            "MATCH (r:Role {name: 'qa'}), (p:Project) WITH r, p LIMIT 1 CREATE (p)-[:NEXT]->(r)",
             "the ledger mixes the org chart into the chain",
         ),
         (
@@ -692,12 +695,11 @@ def _tampered(crewed: Crewed, tmp_path: Path, cypher: str) -> Path:
             "the ledger mixes the org chart into the chain",
         ),
         (
-            "MATCH (r:Ref) WITH r LIMIT 1 MATCH (q:Role {name: 'claude-code'}) CREATE (q)-[:REPORTS_TO]->(r)",
+            "MATCH (r:Ref) WITH r LIMIT 1 MATCH (q:Role {name: 'qa'}) CREATE (q)-[:REPORTS_TO]->(r)",
             "the ledger mixes the org chart into the chain",
         ),
         (
-            "MATCH (p:Project) WITH p LIMIT 1 MATCH (q:Role {name: 'claude-code'}) "
-            "CREATE (q)-[:MAY_READ_DATA]->(p)",
+            "MATCH (p:Project) WITH p LIMIT 1 MATCH (q:Role {name: 'qa'}) CREATE (q)-[:MAY_READ_DATA]->(p)",
             "the ledger mixes the org chart into the chain",
         ),
         (
@@ -709,7 +711,7 @@ def _tampered(crewed: Crewed, tmp_path: Path, cypher: str) -> Path:
             "the ledger mixes the org chart into the chain",
         ),
         ("CREATE (:Secret {x: 1})", "holds what the chain does not say: Secret"),
-        ("MATCH (r:Role {name: 'claude-code'}) SET r:Secret", "holds what the chain does not say: Secret"),
+        ("MATCH (r:Role {name: 'qa'}) SET r:Secret", "holds what the chain does not say: Secret"),
     ],
 )
 def test_any_mix_of_chart_and_chain_fails_the_check(
@@ -733,7 +735,7 @@ def test_any_mix_of_chart_and_chain_fails_the_check(
         "MATCH (e:Entry {line: 1}) SET e:Role",
         "MATCH (r:Ref) WITH r LIMIT 1 SET r:Tool",
         "CREATE (:Role {crew: 'product-crew'})",
-        "MATCH (r:Role {name: 'claude-code'}) CREATE (:Role {crew: r.crew, name: r.name})",
+        "MATCH (r:Role {name: 'qa'}) CREATE (:Role {crew: r.crew, name: r.name})",
     ],
 )
 def test_the_ledger_refuses_an_org_node_without_its_key(crewed: Crewed, tmp_path: Path, cypher: str) -> None:
@@ -750,40 +752,40 @@ def test_the_ledger_refuses_an_org_node_without_its_key(crewed: Crewed, tmp_path
 def test_an_edited_chart_is_written_again_from_the_grants(fresh: Crewed) -> None:
     path = crew.chart_path(fresh.home)
     with ledger.Ledger.open(path, read_only=False) as db:
-        db.run("MATCH (:Role {name: 'gemini'})-[u:MAY_USE_TOOL]->(:Tool {name: 'answer'}) DELETE u")
-        db.run("MATCH (r:Role {name: 'gemini'}), (t:Tool {name: 'walk'}) CREATE (r)-[:MAY_USE_TOOL]->(t)")
+        db.run("MATCH (:Role {name: 'contractor'})-[u:MAY_USE_TOOL]->(:Tool {name: 'answer'}) DELETE u")
+        db.run("MATCH (r:Role {name: 'contractor'}), (t:Tool {name: 'walk'}) CREATE (r)-[:MAY_USE_TOOL]->(t)")
     with Store.open(fresh.store) as st:
-        v = crew.can(fresh.home, st, fresh.recs(st), "gemini", "walk", "Project:HLP")
+        v = crew.can(fresh.home, st, fresh.recs(st), "contractor", "walk", "Project:HLP")
     assert v.gate == "DENY"
     assert not v.chart
     assert v.agrees  # the chart was rewritten before it was asked
-    tools = q(path, "MATCH (:Role {name: 'gemini'})-[:MAY_USE_TOOL]->(t) RETURN t.name AS t ORDER BY t")
+    tools = q(path, "MATCH (:Role {name: 'contractor'})-[:MAY_USE_TOOL]->(t) RETURN t.name AS t ORDER BY t")
     assert tools == [{"t": "answer"}, {"t": "find"}]
 
 
 def test_a_revoked_grant_shows_at_once(fresh: Crewed) -> None:
-    revoke(fresh.home, grant_of(fresh.home, "claude-code").token_id)
+    revoke(fresh.home, grant_of(fresh.home, "qa").token_id)
     with Store.open(fresh.store) as st:
-        v = crew.can(fresh.home, st, fresh.recs(st), "claude-code", "find", "Project:QRY")
+        v = crew.can(fresh.home, st, fresh.recs(st), "qa", "find", "Project:QRY")
         readers = crew.who_can_read(fresh.home, st, fresh.recs(st), "Project:QRY")
     assert (v.gate, v.reason, v.allowed, v.chart, v.agrees) == ("DENY", "REVOKED", False, False, True)
-    claude_code = next(r for r in readers.readers if r.role == "claude-code")
-    assert claude_code.status == "revoked"
-    assert not claude_code.active
+    qa = next(r for r in readers.readers if r.role == "qa")
+    assert qa.status == "revoked"
+    assert not qa.active
     res = runner.invoke(app, ["crew", "show", "--home", str(fresh.home.root)])
-    assert re.search(r"claude-code\s+claude-code\s+chatgpt\s+revoked", res.output), res.output
+    assert re.search(r"qa\s+qa\s+product\s+revoked", res.output), res.output
 
 
 def test_an_expired_grant_shows_at_once(fresh: Crewed, monkeypatch: pytest.MonkeyPatch) -> None:
-    """gemini's grant lives 28 days. Twenty-nine days on (the clock moved for Ratchet and Edgewise alike), the
-    gate refuses it as expired, the chart says so with no import, and the 30-day grants still work."""
+    """contractor's grant lives 28 days. Twenty-nine days on (the clock moved for Ratchet and Edgewise alike),
+    the gate refuses it as expired, the chart says so with no import, and the 30-day grants still work."""
     import time
 
     later = time.time() + 29 * 86400
     monkeypatch.setattr(time, "time", lambda: later)
     with Store.open(fresh.store) as st:
-        expired = crew.can(fresh.home, st, fresh.recs(st), "gemini", "find", "Project:HLP")
-        active = crew.can(fresh.home, st, fresh.recs(st), "claude-code", "find", "Project:QRY")
+        expired = crew.can(fresh.home, st, fresh.recs(st), "contractor", "find", "Project:HLP")
+        active = crew.can(fresh.home, st, fresh.recs(st), "qa", "find", "Project:QRY")
     assert (expired.gate, expired.reason, expired.allowed, expired.chart, expired.agrees) == (
         "DENY",
         "EXPIRED",
@@ -792,10 +794,10 @@ def test_an_expired_grant_shows_at_once(fresh: Crewed, monkeypatch: pytest.Monke
         True,
     )
     assert (active.gate, active.allowed, active.agrees) == ("ALLOW", True, True)
-    status = q(fresh.chart, "MATCH (r:Role {name: 'gemini'}) RETURN r.status AS status")
+    status = q(fresh.chart, "MATCH (r:Role {name: 'contractor'}) RETURN r.status AS status")
     assert status == [{"status": "expired"}]
     res = runner.invoke(app, ["crew", "show", "--home", str(fresh.home.root)])
-    assert re.search(r"gemini\s+gemini\s+chatgpt\s+expired", res.output), res.output
+    assert re.search(r"contractor\s+contractor\s+product\s+expired", res.output), res.output
 
 
 # can: the gate's answer -------------------------------------------------------------------------------
@@ -804,9 +806,9 @@ def test_an_expired_grant_shows_at_once(fresh: Crewed, monkeypatch: pytest.Monke
 def test_can_asks_the_gate_without_writing_to_the_owners_log(crewed: Crewed) -> None:
     before = crewed.home.audit_path.read_bytes()
     with Store.open(crewed.store) as st:
-        allowed = crew.can(crewed.home, st, crewed.recs(st), "claude-code", "walk", "Project:QRY")
-        refused = crew.can(crewed.home, st, crewed.recs(st), "gemini", "walk", "Project:HLP")
-        hidden = crew.can(crewed.home, st, crewed.recs(st), "chatgpt", "find", "Ticket:LDR-13")
+        allowed = crew.can(crewed.home, st, crewed.recs(st), "qa", "walk", "Project:QRY")
+        refused = crew.can(crewed.home, st, crewed.recs(st), "contractor", "walk", "Project:HLP")
+        hidden = crew.can(crewed.home, st, crewed.recs(st), "product", "find", "Ticket:LDR-13")
     assert (allowed.gate, allowed.allowed, allowed.agrees) == ("ALLOW", True, True)
     assert (refused.gate, refused.reason, refused.allowed, refused.agrees) == (
         "DENY",
@@ -826,44 +828,42 @@ def test_can_asks_the_gate_without_writing_to_the_owners_log(crewed: Crewed) -> 
 
 def test_can_exit_codes(crewed: Crewed) -> None:
     base = ["--home", str(crewed.home.root)]
-    ok = runner.invoke(app, ["crew", "can", "claude-code", "find", "Project:QRY", *base])
-    no = runner.invoke(app, ["crew", "can", "gemini", "walk", "Project:HLP", *base])
+    ok = runner.invoke(app, ["crew", "can", "qa", "find", "Project:QRY", *base])
+    no = runner.invoke(app, ["crew", "can", "contractor", "walk", "Project:HLP", *base])
     assert ok.exit_code == 0
-    assert "claude-code may call find on Project:QRY." in ok.output
+    assert "qa may call find on Project:QRY." in ok.output
     assert no.exit_code == 1
-    assert "gemini may not call walk on Project:HLP." in no.output
+    assert "contractor may not call walk on Project:HLP." in no.output
     assert "CAVEAT_NOT_SATISFIED" in no.output
     assert "The org chart agrees with the gate and the walker." in no.output
 
 
 def test_a_fence_after_the_import_stops_the_role_until_its_region_is_refreshed(fresh: Crewed) -> None:
-    """A fence added after the regions were written: the walker refuses to open claude-code's region at all
-    (it serves claude-code nothing, not even what the fence leaves alone) until ``edgewise region refresh``
+    """A fence added after the regions were written: the walker refuses to open qa's region at all
+    (it serves qa nothing, not even what the fence leaves alone) until ``edgewise region refresh``
     takes the fenced node out of it. can and who-can-read say so, with the walker's own reason."""
     with Store.open(fresh.store) as st:
-        claude_code = next(
-            s for s in crew.states(fresh.home, st, record(fresh.home)) if s.key == "claude-code"
-        )
-        tickets = sorted(n for n in claude_code.served if n.startswith("Ticket:QRY"))
+        qa = next(s for s in crew.states(fresh.home, st, record(fresh.home)) if s.key == "qa")
+        tickets = sorted(n for n in qa.served if n.startswith("Ticket:QRY"))
     node, other = tickets[0], tickets[-1]
     with Store.open(fresh.store, read_only=False) as st:
         st.add_fences([{"id": "f-test", "selector": "test", "origin": "test", "items": [node]}])
     with Store.open(fresh.store) as st:
-        v = crew.can(fresh.home, st, fresh.recs(st), "claude-code", "walk", other)
+        v = crew.can(fresh.home, st, fresh.recs(st), "qa", "walk", other)
         readers = crew.who_can_read(fresh.home, st, fresh.recs(st), other)
     assert (v.gate, v.allowed, v.chart, v.agrees) == ("ALLOW", False, False, True)
     assert v.unserved is not None
     assert "written before a fence" in v.unserved
-    assert "claude-code" in readers.others
-    assert dict(readers.unserved)["claude-code"] == v.unserved
+    assert "qa" in readers.others
+    assert dict(readers.unserved)["qa"] == v.unserved
     with pytest.raises(EdgewiseUnavailable, match="written before a fence"):
-        Edgewise.open(fresh.store, grant=grant_of(fresh.home, "claude-code"), home=fresh.home)
+        Edgewise.open(fresh.store, grant=grant_of(fresh.home, "qa"), home=fresh.home)
     res = runner.invoke(
         app,
         [
             "crew",
             "can",
-            "claude-code",
+            "qa",
             "walk",
             other,
             "--home",
@@ -873,41 +873,37 @@ def test_a_fence_after_the_import_stops_the_role_until_its_region_is_refreshed(f
         ],
     )
     assert res.exit_code == 1, res.output
-    assert "claude-code's region is not served now: The region" in res.output
+    assert "qa's region is not served now: The region" in res.output
 
-    region.add(
-        fresh.store, [SCOPES / "claude-code.toml"], refresh=True, home=fresh.home
-    )  # edgewise region refresh
+    region.add(fresh.store, [SCOPES / "qa.toml"], refresh=True, home=fresh.home)  # edgewise region refresh
     with Store.open(fresh.store) as st:
-        fenced = crew.can(fresh.home, st, fresh.recs(st), "claude-code", "walk", node)
-        back = crew.can(fresh.home, st, fresh.recs(st), "claude-code", "walk", other)
+        fenced = crew.can(fresh.home, st, fresh.recs(st), "qa", "walk", node)
+        back = crew.can(fresh.home, st, fresh.recs(st), "qa", "walk", other)
         readers = crew.who_can_read(fresh.home, st, fresh.recs(st), node)
         seen = region.who_can_see(st, node, {}, home=fresh.home)
     assert (fenced.unserved, fenced.linked, fenced.allowed, fenced.agrees) == (None, False, False, True)
     assert (back.unserved, back.allowed, back.agrees) == (None, True, True)
-    assert "claude-code" in readers.others
+    assert "qa" in readers.others
     assert not readers.unserved
     assert not seen
-    with Edgewise.open(fresh.store, grant=grant_of(fresh.home, "claude-code"), home=fresh.home) as ew:
+    with Edgewise.open(fresh.store, grant=grant_of(fresh.home, "qa"), home=fresh.home) as ew:
         assert node not in ew.members
         assert other in ew.members
     assert ledger.check(fresh.home).ok
 
 
 def test_a_withdrawn_item_is_held_back_from_the_role_at_once(fresh: Crewed) -> None:
-    """The sync withdraws a node claude-code's region links to (its signed list, as a deleted note is): with
+    """The sync withdraws a node qa's region links to (its signed list, as a deleted note is): with
     no refresh, the walker stops serving it, and can, who-can-read and the chart's member count say so."""
     from edgewise import sync
 
     with Store.open(fresh.store) as st:
-        claude_code = next(
-            s for s in crew.states(fresh.home, st, record(fresh.home)) if s.key == "claude-code"
-        )
-        node = sorted(n for n in claude_code.served if n.startswith("Ticket:QRY"))[0]
-        before = len(claude_code.served)
+        qa = next(s for s in crew.states(fresh.home, st, record(fresh.home)) if s.key == "qa")
+        node = sorted(n for n in qa.served if n.startswith("Ticket:QRY"))[0]
+        before = len(qa.served)
         sync._write_withdrawn(fresh.home, st.meta.store_id, [node])
     with Store.open(fresh.store) as st:
-        v = crew.can(fresh.home, st, fresh.recs(st), "claude-code", "walk", node)
+        v = crew.can(fresh.home, st, fresh.recs(st), "qa", "walk", node)
         readers = crew.who_can_read(fresh.home, st, fresh.recs(st), node)
         seen = region.who_can_see(st, node, {}, home=fresh.home)
     assert (v.gate, v.linked, v.held, v.allowed, v.chart, v.agrees) == (
@@ -918,23 +914,21 @@ def test_a_withdrawn_item_is_held_back_from_the_role_at_once(fresh: Crewed) -> N
         False,
         True,
     )
-    held = next(r for r in readers.readers if r.role == "claude-code")
+    held = next(r for r in readers.readers if r.role == "qa")
     assert (held.count, held.held) == (0, 1)
-    assert "claude-code" in readers.others
+    assert "qa" in readers.others
     assert not seen  # who-can-see holds it back too
-    with Edgewise.open(fresh.store, grant=grant_of(fresh.home, "claude-code"), home=fresh.home) as ew:
+    with Edgewise.open(fresh.store, grant=grant_of(fresh.home, "qa"), home=fresh.home) as ew:
         assert node not in ew.members
         assert len(ew.members) == before - 1
-    data = q(
-        fresh.chart, "MATCH (:Role {name: 'claude-code'})-[:MAY_READ_DATA]->(d:Data) RETURN d.members AS n"
-    )
+    data = q(fresh.chart, "MATCH (:Role {name: 'qa'})-[:MAY_READ_DATA]->(d:Data) RETURN d.members AS n")
     assert data == [{"n": before - 1}]
     res = runner.invoke(
         app,
         [
             "crew",
             "can",
-            "claude-code",
+            "qa",
             "walk",
             node,
             "--home",
@@ -979,11 +973,11 @@ def test_who_can_read_a_label_or_project_counts_what_each_role_reads(crewed: Cre
     assert tickets.total == total
     for r in tickets.readers:
         assert r.ids == frozenset(n for n in states[r.role].served if n.startswith("Ticket:"))
-    assert {r.role for r in tickets.readers if r.count} == {"chatgpt", "claude-code"}
-    assert tickets.others == ("gemini",)
+    assert {r.role for r in tickets.readers if r.count} == {"product", "qa"}
+    assert tickets.others == ("contractor",)
     assert qry.kind == "project"
     assert qry.target == "Project:QRY"
-    assert [r.role for r in qry.readers if r.count] == ["claude-code"]
+    assert [r.role for r in qry.readers if r.count] == ["qa"]
 
 
 def test_who_can_read_refuses_what_it_cannot_name(crewed: Crewed) -> None:
@@ -1020,13 +1014,13 @@ def test_drift_counts_what_the_ratchet_counts(crewed: Crewed) -> None:
             assert d.proposal is not None
             assert ratchet.render(d.proposal, s.agent, "30d") == ratchet.render(mine, s.agent, "30d")
     by = {d.role: d.row for d in found.roles}
-    assert by["gemini"]["denied"] == 1
-    assert by["gemini"]["tools_denied"] == ["walk"]
-    assert by["claude-code"]["denied"] == 0
-    assert by["claude-code"]["questions"] == 1
-    assert by["gemini"]["tools_called"] == ["find", "answer"]
-    assert by["gemini"]["tools_unused"] == []
-    assert "path" in by["claude-code"]["tools_unused"]
+    assert by["contractor"]["denied"] == 1
+    assert by["contractor"]["tools_denied"] == ["walk"]
+    assert by["qa"]["denied"] == 0
+    assert by["qa"]["questions"] == 1
+    assert by["contractor"]["tools_called"] == ["find", "answer"]
+    assert by["contractor"]["tools_unused"] == []
+    assert "path" in by["qa"]["tools_unused"]
 
 
 def test_drift_from_a_ledger_alone(crewed: Crewed, tmp_path: Path) -> None:
@@ -1042,7 +1036,7 @@ def test_drift_from_a_ledger_alone(crewed: Crewed, tmp_path: Path) -> None:
         app, ["crew", "drift", "--ledger-only", "--ledger", str(copy), "--home", str(tmp_path / "none")]
     )
     assert res.exit_code == 0, res.output
-    assert "gemini: 1 call to walk" in res.output
+    assert "contractor: 1 call to walk" in res.output
     assert "--ledger-only" in res.output
     assert not (tmp_path / "none").exists()  # nothing was made where there is no home
 
@@ -1058,10 +1052,7 @@ def test_every_printed_statement_runs_as_printed(crewed: Crewed) -> None:
         made.append((s, rows))
         for target in ("Ticket:QRY-12", "Ticket", "QRY"):
             made += [(x, None) for x in crew.who_can_read(crewed.home, st, recs, target).statements]
-        made += [
-            (x, None)
-            for x in crew.can(crewed.home, st, recs, "claude-code", "walk", "Ticket:QRY-12").statements
-        ]
+        made += [(x, None) for x in crew.can(crewed.home, st, recs, "qa", "walk", "Ticket:QRY-12").statements]
         drift = crew.drift(crewed.home, st, crewed.store, recs)
         made += [(x, None) for x in drift.statements]
         for statement, expected in made:
@@ -1080,7 +1071,7 @@ def test_every_printed_statement_runs_as_printed(crewed: Crewed) -> None:
 
 def test_the_cli_prints_the_cypher_it_ran(crewed: Crewed) -> None:
     base = ["--home", str(crewed.home.root)]
-    for args in (["show"], ["who-can-read", "QRY"], ["can", "chatgpt", "find", "Project:TLY"], ["drift"]):
+    for args in (["show"], ["who-can-read", "QRY"], ["can", "product", "find", "Project:TLY"], ["drift"]):
         res = runner.invoke(app, ["crew", *args, *base])
         assert res.exit_code == 0, res.output
         blocks = re.findall(r"Cypher \((ledger|store)\):\n((?:  .*\n?)+)", res.output)
@@ -1119,7 +1110,7 @@ def test_configs_start_edgewise_serve_with_the_roles_own_grant(crewed: Crewed) -
             "config",
             "product-crew",
             "--role",
-            "gemini",
+            "contractor",
             "--for",
             "langgraph",
             "--home",
@@ -1127,7 +1118,7 @@ def test_configs_start_edgewise_serve_with_the_roles_own_grant(crewed: Crewed) -
         ],
     )
     assert res.exit_code == 0
-    assert "edgewise-gemini" in res.output
+    assert "edgewise-contractor" in res.output
     assert "CrewAI" not in res.output
 
 
@@ -1202,7 +1193,7 @@ def run_printed_configs(home: Home, folder: Path, monkeypatch: pytest.MonkeyPatc
             asyncio.run(pending)
         server = f"edgewise-{key}"
         assert got["langgraph"] == {server: {"command": "edgewise", "args": args, "transport": "stdio"}}
-        var = re.sub(r"\W", "_", key)  # the printed code names claude-code's tools claude_code_tools
+        var = re.sub(r"\W", "_", key)  # the printed code names qa's tools qa_tools
         assert names[f"{var}_tools"] == [server]
 
 
@@ -1216,7 +1207,7 @@ def test_nothing_new_is_reachable_over_mcp(crewed: Crewed) -> None:
     from edgewise.mcp_server import Worker, build_server
 
     async def run() -> tuple[list[str], str, str, str]:
-        grant = grant_of(crewed.home, "gemini")
+        grant = grant_of(crewed.home, "contractor")
         worker = Worker(lambda: Edgewise.open(crewed.store, grant=grant, home=crewed.home))
 
         async def resolve(ctx: Any) -> Worker:
@@ -1245,7 +1236,7 @@ def _text(result: Any) -> str:
 
 
 def test_hidden_and_missing_look_the_same_to_a_crew_role(crewed: Crewed) -> None:
-    with Edgewise.open(crewed.store, grant=grant_of(crewed.home, "claude-code"), home=crewed.home) as ew:
+    with Edgewise.open(crewed.store, grant=grant_of(crewed.home, "qa"), home=crewed.home) as ew:
         s = ew.start()
         refusals = []
         for node in ("Ticket:LDR-13", "Ticket:QRY-99999"):  # private and real; not in the store at all
@@ -1266,4 +1257,4 @@ def test_record_is_private(crewed: Crewed) -> None:
     assert path.stat().st_mode & 0o777 == 0o600
     body = json.loads(path.read_text())
     assert body["format"] == crew.FORMAT
-    assert body["store"] == grant_of(crewed.home, "chatgpt").store_id
+    assert body["store"] == grant_of(crewed.home, "product").store_id

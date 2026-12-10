@@ -4,8 +4,8 @@ its agent would, through the exact server its printed config starts (``edgewise 
 
 The calls are scripted, not chosen by a model: no llm runs and nothing is paid for. What they leave is
 real: every call goes through the gate and leaves a receipt in the home's audit chain, which is what
-``edgewise crew drift`` reads. Gemini's grant allows find and answer only, so its walk is refused by the
-gate, as an agent's would be.
+``edgewise crew drift`` reads. Contractor agent's grant allows find and answer only, so its walk is refused by
+the gate, as an agent's would be.
 
     python examples/crew-org-chart/walks.py [--home <home>] [--crew product-crew]
 
@@ -35,21 +35,21 @@ SESSION = re.compile(r"\bsession (s-[0-9a-z-]+|[0-9a-f-]{8,})")
 # Per role: what it asks, as (tool, arguments). "{n}" is the n-th node id the walk has been shown so far,
 # so a step can follow from what an earlier step returned, as an agent would.
 SCRIPT: dict[str, list[tuple[str, dict[str, Any]]]] = {
-    "chatgpt": [
+    "product": [
         ("find", {"text": "pricing decision for invoices", "labels": ["Decision"]}),
         ("walk", {"node": "{0}", "types": ["CITES"]}),
         ("walk", {"node": "{0}", "types": ["DECIDED_IN"]}),
         ("answer", {"text": "The invoice pricing decision and the docs it cites.", "cites": ["{0}", "{1}"]}),
     ],
-    "claude-code": [
+    "qa": [
         ("find", {"text": "export to CSV fails", "labels": ["Ticket"]}),
         ("walk", {"node": "{0}", "types": ["DUPLICATES"]}),
         ("walk", {"node": "{0}", "types": ["FIXES"]}),
         ("answer", {"text": "The CSV export ticket, its duplicates and what fixes it.", "cites": ["{0}"]}),
     ],
-    "gemini": [
+    "contractor": [
         ("find", {"text": "how to reset a password", "labels": ["Doc"]}),
-        ("walk", {"node": "{0}"}),  # not in Gemini's grant: the gate refuses it
+        ("walk", {"node": "{0}"}),  # not in Contractor agent's grant: the gate refuses it
         ("answer", {"text": "The help doc on resetting a password.", "cites": ["{0}"]}),
     ],
 }
@@ -92,7 +92,7 @@ async def walk_role(home: Home, rec: dict[str, Any], key: str) -> None:
             result = await client.call_tool(tool, args)
             text = "".join(getattr(c, "text", "") for c in result.content)
             if result.is_error:
-                print(f"  {key:<11} {tool:<7} refused: {text.strip().splitlines()[0]}")
+                print(f"  {key:<10} {tool:<7} refused: {text.strip().splitlines()[0]}")
                 continue
             for node in ID.findall(text):
                 if node not in seen:
@@ -101,7 +101,7 @@ async def walk_role(home: Home, rec: dict[str, Any], key: str) -> None:
             if m and session is None:
                 session = m.group(1)
             shown = ", ".join(ID.findall(text)[:3])
-            print(f"  {key:<11} {tool:<7} ok: {shown or text.strip().splitlines()[0][:80]}")
+            print(f"  {key:<10} {tool:<7} ok: {shown or text.strip().splitlines()[0][:80]}")
     log.close()
 
 

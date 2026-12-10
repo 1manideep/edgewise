@@ -1,6 +1,6 @@
 """Export world v2 for the Edgewise app mockup, with the real engine.
 
-Reads the crew example's store copy (regions for chatgpt, claude-code and gemini already stored there) and
+Reads the crew example's store copy (regions for product, qa and contractor already stored there) and
 writes one trimmed JSON file the page fetches: nodes, typed links, each region's members, who-can-see and
 why-not for a handful of items, and the receipts of the crew example's scripted walks.
 
@@ -22,9 +22,9 @@ from edgewise.store import Store
 
 INTEG = Path(__file__).resolve().parents[2]
 SCOPES = {
-    "chatgpt": INTEG / "scopes/v2/chatgpt.toml",
-    "claude-code": INTEG / "scopes/v2/claude-code.toml",
-    "gemini": INTEG / "scopes/v2/gemini.toml",
+    "product": INTEG / "scopes/v2/product.toml",
+    "qa": INTEG / "scopes/v2/qa.toml",
+    "contractor": INTEG / "scopes/v2/contractor.toml",
     "v2-crew": INTEG / "bench/v2/scope-crew.toml",
 }
 TITLE = {
@@ -44,7 +44,7 @@ KEY = {
     "Commit": "sha",
 }
 # The crew example's three agents (examples/crew-org-chart), as their regions are named in the store.
-AGENTS = ("chatgpt", "claude-code", "gemini")
+AGENTS = ("product", "qa", "contractor")
 PICKS = [
     "Ticket:QRY-49",
     "Ticket:LDR-13",

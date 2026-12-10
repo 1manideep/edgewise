@@ -54,7 +54,7 @@ def home(tmp_path: Path) -> Path:
 
 def mem(
     home: Path,
-    agent: str = "chatgpt",
+    agent: str = "product",
     region: str = REGION,
     *,
     live: object = None,
@@ -76,11 +76,11 @@ def mem(
     )
 
 
-def file_of(home: Path, agent: str = "chatgpt", region: str = REGION) -> Path:
+def file_of(home: Path, agent: str = "product", region: str = REGION) -> Path:
     return home / "pathmem" / agent / f"{region}.json"
 
 
-def body(home: Path, agent: str = "chatgpt", region: str = REGION) -> dict:  # type: ignore[type-arg]
+def body(home: Path, agent: str = "product", region: str = REGION) -> dict:  # type: ignore[type-arg]
     return json.loads(file_of(home, agent, region).read_text())
 
 
@@ -494,17 +494,17 @@ def test_explicit_clear(home: Path) -> None:
 
 
 def test_clear_agent_leaves_other_agents(home: Path) -> None:
-    for agent in ("chatgpt", "dex"):
+    for agent in ("product", "dex"):
         use(mem(home, agent), 2, ["N-1"])
         use(mem(home, agent, "other@aaaaaaaaaaaa"), 2, ["N-1"])
-    assert clear_agent(home, "chatgpt") == 2
-    assert not file_of(home, "chatgpt").exists()
+    assert clear_agent(home, "product") == 2
+    assert not file_of(home, "product").exists()
     assert mem(home, "dex").count("N-1") == 2.0
     assert clear_agent(home, "ghost") == 0
 
 
 def test_clear_region_clears_every_agent_for_that_region_only(home: Path) -> None:
-    for agent in ("chatgpt", "dex"):
+    for agent in ("product", "dex"):
         use(mem(home, agent), 1, ["N-1"])
         use(mem(home, agent, "other@aaaaaaaaaaaa"), 1, ["N-1"])
     assert clear_region(home, REGION) == 2
@@ -514,17 +514,17 @@ def test_clear_region_clears_every_agent_for_that_region_only(home: Path) -> Non
 
 def test_a_grant_change_drops_regions_the_agent_no_longer_holds(home: Path) -> None:
     for region in ("a@111111111111", "b@222222222222", "c@333333333333"):
-        use(mem(home, "chatgpt", region), 1, ["N-1"])
-    assert retain_regions(home, "chatgpt", {"b@222222222222"}) == 2
-    assert mem(home, "chatgpt", "b@222222222222").count("N-1") == 1.0
-    assert mem(home, "chatgpt", "a@111111111111").count("N-1") == 0.0
-    assert retain_regions(home, "chatgpt", set()) == 1  # a revoke
+        use(mem(home, "product", region), 1, ["N-1"])
+    assert retain_regions(home, "product", {"b@222222222222"}) == 2
+    assert mem(home, "product", "b@222222222222").count("N-1") == 1.0
+    assert mem(home, "product", "a@111111111111").count("N-1") == 0.0
+    assert retain_regions(home, "product", set()) == 1  # a revoke
 
 
 def test_clearing_removes_leftover_temp_files(home: Path) -> None:
     use(mem(home), 1, ["N-1"])
     (file_of(home).parent / f".{REGION}.json.zzzz.tmp").write_bytes(b"half")
-    clear_agent(home, "chatgpt")
+    clear_agent(home, "product")
     assert [p.name for p in file_of(home).parent.iterdir() if p.name.endswith(".tmp")] == []
 
 
@@ -560,7 +560,7 @@ def test_a_damaged_file_is_reset(home: Path, damage: str) -> None:
 def _sealed(**changes: object) -> bytes:
     good: dict[str, object] = {
         "v": 1,
-        "agent": "chatgpt",
+        "agent": "product",
         "region": REGION,
         "members_digest": DIGEST,
         "life_digest": "L0",
@@ -611,17 +611,17 @@ def test_a_sealed_file_of_the_wrong_shape_is_reset(home: Path, changes: dict[str
 def test_a_file_made_with_another_key_is_rejected(home: Path) -> None:
     use(mem(home), 2, ["N-1"])
     other = PathMemory.open(
-        home, "chatgpt", REGION, key=derive_key(b"t" * 32), members_digest=DIGEST, live=IDS, today=DAY0
+        home, "product", REGION, key=derive_key(b"t" * 32), members_digest=DIGEST, live=IDS, today=DAY0
     )
     assert other.count("N-1") == 0.0
 
 
 def test_the_key_must_be_real(home: Path) -> None:
     with pytest.raises(PathMemoryError):
-        PathMemory.open(home, "chatgpt", REGION, key=b"short", members_digest=DIGEST, live=IDS)
+        PathMemory.open(home, "product", REGION, key=b"short", members_digest=DIGEST, live=IDS)
 
 
-@pytest.mark.parametrize("agent", ["", "ChatGPT", "../x", "a/b", "x" * 60])
+@pytest.mark.parametrize("agent", ["", "Product agent", "../x", "a/b", "x" * 60])
 def test_bad_agent_names_refused(home: Path, agent: str) -> None:
     with pytest.raises(PathMemoryError):
         mem(home, agent)
@@ -630,14 +630,14 @@ def test_bad_agent_names_refused(home: Path, agent: str) -> None:
 @pytest.mark.parametrize("region", ["", "../x", "a/b", ".hidden", "x" * 200])
 def test_bad_region_ids_refused(home: Path, region: str) -> None:
     with pytest.raises(PathMemoryError):
-        mem(home, "chatgpt", region)
+        mem(home, "product", region)
 
 
 # Isolation ----------------------------------------------------------------------------------------------
 
 
 def test_agents_never_share(home: Path) -> None:
-    use(mem(home, "chatgpt"), 5, ["N-1", "N-2"], HOP)
+    use(mem(home, "product"), 5, ["N-1", "N-2"], HOP)
     b = mem(home, "dex")
     assert b.count("N-1") == 0.0
     assert b.top_items() == []
@@ -647,19 +647,19 @@ def test_agents_never_share(home: Path) -> None:
 
 
 def test_regions_never_share(home: Path) -> None:
-    use(mem(home, "chatgpt", "a@111111111111"), 5, ["N-1"])
-    assert mem(home, "chatgpt", "b@222222222222").count("N-1") == 0.0
+    use(mem(home, "product", "a@111111111111"), 5, ["N-1"])
+    assert mem(home, "product", "b@222222222222").count("N-1") == 0.0
 
 
 def test_a_sealed_file_moved_to_another_agent_or_region_is_rejected(home: Path) -> None:
-    use(mem(home, "chatgpt"), 3, ["N-1"])
+    use(mem(home, "product"), 3, ["N-1"])
     target = file_of(home, "dex")
     target.parent.mkdir(parents=True)
-    target.write_bytes(file_of(home, "chatgpt").read_bytes())
+    target.write_bytes(file_of(home, "product").read_bytes())
     assert mem(home, "dex").count("N-1") == 0.0
-    other = file_of(home, "chatgpt", "x@111111111111")
-    other.write_bytes(file_of(home, "chatgpt").read_bytes())
-    assert mem(home, "chatgpt", "x@111111111111").count("N-1") == 0.0
+    other = file_of(home, "product", "x@111111111111")
+    other.write_bytes(file_of(home, "product").read_bytes())
+    assert mem(home, "product", "x@111111111111").count("N-1") == 0.0
 
 
 def test_a_sealed_file_naming_a_foreign_item_says_nothing_about_it(home: Path) -> None:
@@ -667,7 +667,7 @@ def test_a_sealed_file_naming_a_foreign_item_says_nothing_about_it(home: Path) -
     state.items = {"N-1": (3.0, DAY0.toordinal()), "PRIVATE-7": (9.0, DAY0.toordinal())}
     path = file_of(home)
     path.parent.mkdir(parents=True)
-    path.write_bytes(pathmem._to_json(state, "chatgpt", REGION, KEY))
+    path.write_bytes(pathmem._to_json(state, "product", REGION, KEY))
     m = mem(home, live={"N-1", "N-2"})
     assert m.count("PRIVATE-7") == 0.0
     assert m.top_items() == [("N-1", 3.0)]
@@ -734,14 +734,14 @@ def test_nothing_one_agent_does_changes_another_agents_results(actions: list[tup
         for root in (Path(quiet), Path(busy)):
             use(mem(root, "dex"), 3, ["N-1", "N-2"], HOP)
             use(mem(root, "dex"), 2, ["N-2", "N-3"], HOP, tag="more")
-        a = mem(Path(busy), "chatgpt")
+        a = mem(Path(busy), "product")
         for n, action in enumerate(actions):
             kind = action[0]
             if kind == "record":
                 a.record(f"a{n}", items=list(action[1]), patterns=[HOP] if action[2] else [])  # type: ignore[call-overload]
             elif kind == "clear":
                 a.clear()
-                clear_agent(busy, "chatgpt")
+                clear_agent(busy, "product")
             elif kind == "shrink":
                 a.sync(live=action[1], life_digest=f"L{n}")  # type: ignore[arg-type]
             else:
@@ -750,11 +750,11 @@ def test_nothing_one_agent_does_changes_another_agents_results(actions: list[tup
 
 
 def test_a_pattern_an_agent_plants_helps_no_one_else(home: Path) -> None:
-    use(mem(home, "chatgpt"), 8, ["N-1"], HOP)  # an injected agent repeats a path
-    assert [m.pattern for m in mem(home, "chatgpt").learned()] == [HOP]
+    use(mem(home, "product"), 8, ["N-1"], HOP)  # an injected agent repeats a path
+    assert [m.pattern for m in mem(home, "product").learned()] == [HOP]
     assert mem(home, "dex").learned() == []
     seen = proposals(home, REGION, key=KEY, members_digest=DIGEST, today=DAY0)
-    assert [(p.pattern, p.agents) for p in seen] == [(HOP, ("chatgpt",))]  # an owner step, nothing applied
+    assert [(p.pattern, p.agents) for p in seen] == [(HOP, ("product",))]  # an owner step, nothing applied
 
 
 # The neutral path --------------------------------------------------------------------------------------
@@ -775,7 +775,7 @@ def test_no_memory_is_the_old_ranking(fused: list[tuple[str, float]], ids: list[
         NO_MEMORY,
         PathMemory.open(
             Path("/nonexistent-pathmem-home"),
-            "chatgpt",
+            "product",
             REGION,
             key=KEY,
             members_digest=DIGEST,
@@ -907,7 +907,7 @@ def test_tiles_are_kept_and_ranked(home: Path) -> None:
 
 def test_known_tiles_filter(home: Path) -> None:
     m = PathMemory.open(
-        home, "chatgpt", REGION, key=KEY, members_digest=DIGEST, live=IDS, known_tiles={"t1"}, today=DAY0
+        home, "product", REGION, key=KEY, members_digest=DIGEST, live=IDS, known_tiles={"t1"}, today=DAY0
     )
     m.record("a", tiles=["t1", "t2"])
     assert set(body(home)["tiles"]) == {"t1"}
@@ -992,9 +992,9 @@ def test_learned_are_strongest_first(home: Path) -> None:
 
 
 def test_proposals_gather_agents_and_skip_the_untrusted(home: Path) -> None:
-    use(mem(home, "chatgpt"), 6, [], HOP)
+    use(mem(home, "product"), 6, [], HOP)
     use(mem(home, "dex"), 8, [], HOP)
-    use(mem(home, "claude-code"), 2, [], HOP)  # below the thresholds
+    use(mem(home, "qa"), 2, [], HOP)  # below the thresholds
     use(mem(home, "vera"), 6, [], HOP)
     forged = body(home, "vera")
     forged["patterns"][str(HOP)][0] = 99.0  # an edit that does not re-seal
@@ -1002,7 +1002,7 @@ def test_proposals_gather_agents_and_skip_the_untrusted(home: Path) -> None:
     got = proposals(home, REGION, key=KEY, members_digest=DIGEST, today=DAY0)
     assert len(got) == 1
     assert got[0].pattern == HOP
-    assert got[0].agents == ("chatgpt", "dex")
+    assert got[0].agents == ("dex", "product")
     assert got[0].uses == 8.0
     assert got[0].questions == 8
     assert proposals(home, REGION, key=KEY, members_digest="f" * 64, today=DAY0) == []  # another region state
@@ -1058,9 +1058,9 @@ def child(home: Path, agent: str, point: str, *extra: str) -> subprocess.Popen[b
 def test_killed_mid_write_leaves_a_valid_store(home: Path, point: str, survives: bool) -> None:
     mem(home).record("first", items=["N-1"])
     before = file_of(home).read_bytes()
-    proc = child(home, "chatgpt", point)
+    proc = child(home, "product", point)
     assert proc.wait(timeout=60) == 9
-    status, state = pathmem._read(file_of(home), "chatgpt", REGION, KEY)
+    status, state = pathmem._read(file_of(home), "product", REGION, KEY)
     assert status == "ok"
     assert state is not None
     assert ("N-2" in state.items) is survives
@@ -1075,7 +1075,7 @@ def test_killed_mid_write_leaves_a_valid_store(home: Path, point: str, survives:
 
 
 def test_killed_before_the_first_file_leaves_nothing_to_trust(home: Path) -> None:
-    assert child(home, "chatgpt", "replace").wait(timeout=60) == 9
+    assert child(home, "product", "replace").wait(timeout=60) == 9
     assert not file_of(home).exists()
     assert mem(home).top_items() == []
 
@@ -1084,13 +1084,13 @@ def test_a_hard_kill_at_any_moment_leaves_a_valid_file(home: Path) -> None:
     rng = random.Random(7)
     last = 0.0
     for _ in range(5):
-        proc = child(home, "chatgpt", "loop")
+        proc = child(home, "product", "loop")
         assert proc.stdout is not None
         assert proc.stdout.readline().strip() == b"ready"
         time.sleep(rng.uniform(0.05, 0.4))
         proc.kill()
         proc.wait(timeout=30)
-        status, state = pathmem._read(file_of(home), "chatgpt", REGION, KEY)
+        status, state = pathmem._read(file_of(home), "product", REGION, KEY)
         assert status in ("ok", "missing"), status
         if state is not None:
             total = sum(c for c, _ in state.items.values())
@@ -1099,10 +1099,10 @@ def test_a_hard_kill_at_any_moment_leaves_a_valid_file(home: Path) -> None:
 
 
 def test_processes_recording_at_once_lose_nothing(home: Path) -> None:
-    procs = [child(home, "chatgpt", "many", str(k)) for k in range(4)]
+    procs = [child(home, "product", "many", str(k)) for k in range(4)]
     for p in procs:
         assert p.wait(timeout=120) == 0, p.stderr.read() if p.stderr else b""
-    state = pathmem._read(file_of(home), "chatgpt", REGION, KEY)[1]
+    state = pathmem._read(file_of(home), "product", REGION, KEY)[1]
     assert state is not None
     assert sum(c for c, _ in state.items.values()) == 100.0
     assert len(state.patterns) == 0

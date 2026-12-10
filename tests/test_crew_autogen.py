@@ -44,9 +44,9 @@ CHART = (
 
 
 def team_mapping(**changes: str) -> str:
-    """The example's mapping for an AutoGen team: claude_code is the name AutoGen needs."""
+    """The example's mapping for an AutoGen team: qa is the name AutoGen needs."""
     text = mapping_text(**changes).replace('framework = "crewai"', 'framework = "autogen"')
-    return text.replace("[agents.claude-code]", "[agents.claude_code]")
+    return text.replace("[agents.qa]", "[agents.qa]")
 
 
 def autogen_folder(
@@ -97,24 +97,24 @@ def test_the_example_crew_as_an_autogen_team_draws_the_same_chart(
         drawn[name] = (home, q(crew.chart_path(home), CHART))
     home, rows = drawn["autogen"]
     crewai_rows = drawn["crewai"][1]
-    assert [r["role"] for r in rows] == ["chatgpt", "claude_code", "gemini"]
-    assert [r["agent"] for r in rows] == ["chatgpt", "claude-code", "gemini"]
+    assert [r["role"] for r in rows] == ["contractor", "product", "qa"]
+    assert [r["agent"] for r in rows] == ["contractor", "product", "qa"]
     for got, want in zip(rows, crewai_rows, strict=True):
         assert got["role"].replace("_", "-") == want["role"]
         assert got["crew"] == want["crew"]
         assert got["title"] == want["title"]
         assert got["boss"] == (want["boss"].replace("-", "_") if want["boss"] else None)
         assert got["tools"] == want["tools"]
-    assert rows[0]["title"] == "Product lead for Billing, Search and Accounts"
-    assert rows[0]["goal"].startswith("Know the decisions made in Billing")
+    assert rows[1]["title"] == "Product lead for Billing, Search and Accounts"
+    assert rows[1]["goal"].startswith("Know the decisions made in Billing")
     models = q(
         crew.chart_path(home),
         "MATCH (r:Role)-[:USES_MODEL]->(m:Model) RETURN r.name AS role, m.name AS model ORDER BY role",
     )
     assert models == [
-        {"role": "chatgpt", "model": "gpt-4o"},
-        {"role": "claude_code", "model": "gpt-4o-mini"},
-        {"role": "gemini", "model": "gpt-4o-mini"},
+        {"role": "contractor", "model": "gpt-4o-mini"},
+        {"role": "product", "model": "gpt-4o"},
+        {"role": "qa", "model": "gpt-4o-mini"},
     ]
     crews = q(crew.chart_path(home), "MATCH (c:Crew) RETURN c.framework AS fw")
     assert crews == [{"fw": "autogen"}]
@@ -131,7 +131,7 @@ def test_the_import_says_what_it_read(v2_store_path: Path, tmp_path: Path) -> No
     first = res.output.splitlines()[0]
     assert first == f"product-crew: an autogen crew (RoundRobinGroupChat) of 3 agents, on {store}"
     assert "UserProxyAgent" not in res.output
-    assert "AutoGen, claude_code (autogen_ext McpWorkbench over stdio):" in res.output
+    assert "AutoGen, qa (autogen_ext McpWorkbench over stdio):" in res.output
     assert "CrewAI," not in res.output
     assert "LangGraph," not in res.output
 
@@ -145,7 +145,7 @@ def test_a_user_proxy_is_a_person_with_no_role_and_no_grant(v2_store_path: Path,
     assert lines[0] == f"product-crew: an autogen crew (SelectorGroupChat) of 3 agents, on {store}"
     assert lines[1] == "user is a UserProxyAgent, a person: it gets no role and no grant."
     rec = record(home)
-    assert sorted(rec["roles"]) == ["chatgpt", "claude_code", "gemini"]
+    assert sorted(rec["roles"]) == ["contractor", "product", "qa"]
     assert not list((home.root / "grants").glob("user*"))
     assert q(crew.chart_path(home), "MATCH (r:Role {name: 'user'}) RETURN r.name AS n") == []
     assert "gpt-4o" in {  # the selector's model client is not an agent's llm
@@ -158,7 +158,7 @@ def test_a_mapping_table_for_the_person_is_refused(v2_store_path: Path, tmp_path
     folder = autogen_folder(
         tmp_path,
         "selector-with-user",
-        mapping=team_mapping() + f'\n[agents.user]\nscope = "{SCOPES}/gemini.toml"\n',
+        mapping=team_mapping() + f'\n[agents.user]\nscope = "{SCOPES}/contractor.toml"\n',
     )
     res = run(["crew", "import", str(folder), "--store", str(store), "--home", str(home.root)])
     assert res.exit_code == 1
@@ -172,8 +172,8 @@ def test_the_swarm_imports(v2_store_path: Path, tmp_path: Path) -> None:
     store, home = on_store(v2_store_path, tmp_path)
     mapping = (
         'crew = "product-crew"\nframework = "autogen"\n\n'
-        f'[agents.planner]\nscope = "{SCOPES}/chatgpt.toml"\n\n'
-        f'[agents.coder]\nscope = "{SCOPES}/claude-code.toml"\nreports_to = "planner"\n'
+        f'[agents.planner]\nscope = "{SCOPES}/product.toml"\n\n'
+        f'[agents.coder]\nscope = "{SCOPES}/qa.toml"\nreports_to = "planner"\n'
     )
     folder = autogen_folder(tmp_path, "swarm", mapping=mapping)
     res = run(["crew", "import", str(folder), "--store", str(store), "--home", str(home.root)])
@@ -192,7 +192,7 @@ def test_an_agent_with_an_mcp_workbench_imports(v2_store_path: Path, tmp_path: P
     assert len(names) == len(set(names))
     mapping = 'crew = "product-crew"\nframework = "autogen"\n\n' + "".join(
         f'[agents.{n}]\nscope = "{SCOPES}/{s}.toml"\nagent = "{n.replace("_", "-")}"\n\n'
-        for n, s in zip(names, ("chatgpt", "claude-code", "gemini"), strict=False)
+        for n, s in zip(names, ("product", "qa", "contractor"), strict=False)
     )
     folder = autogen_folder(tmp_path, "mcp-workbench", mapping=mapping)
     store, home = on_store(v2_store_path, tmp_path)
@@ -266,52 +266,52 @@ REFUSALS: list[tuple[str, dict[str, Any], str]] = [
     ),
     (
         "a duplicate name",
-        {"edit": lambda d: _agent(d, 1).update(name="chatgpt")},
-        r"team\.json has two participants named chatgpt: AutoGen needs the names to differ",
+        {"edit": lambda d: _agent(d, 1).update(name="product")},
+        r"team\.json has two participants named product: AutoGen needs the names to differ",
     ),
     (
         "a participant that is a team",
         {"edit": lambda d: _part(d).update(component_type="team")},
-        r"The participant chatgpt in team\.json is a team component \(AssistantAgent\), not an agent: list "
+        r"The participant product in team\.json is a team component \(AssistantAgent\), not an agent: list "
         r"its agents as participants",
     ),
     (
         "an agent that holds a team",
         {"edit": lambda d: _agent(d).update(team={"provider": "a.B"})},
-        r"The participant chatgpt in team\.json wraps a team \(AssistantAgent\): list the agents of "
+        r"The participant product in team\.json wraps a team \(AssistantAgent\): list the agents of "
         r"that team",
     ),
     (
         "a description that is not text",
         {"edit": lambda d: _agent(d).update(description=["x"])},
-        r"description of the participant chatgpt in team\.json must be text",
+        r"description of the participant product in team\.json must be text",
     ),
     (
         "a system message that is not text",
         {"edit": lambda d: _agent(d).update(system_message=3)},
-        r"system_message of the participant chatgpt in team\.json must be text",
+        r"system_message of the participant product in team\.json must be text",
     ),
     (
         "a model client that is not a component",
         {"edit": lambda d: _agent(d).update(model_client="gpt-4o")},
-        r"model_client of the participant chatgpt in team\.json must be a component whose config names "
+        r"model_client of the participant product in team\.json must be a component whose config names "
         r"a model",
     ),
     (
         "a model that is not text",
         {"edit": lambda d: _agent(d)["model_client"]["config"].update(model=4)},
-        r"model_client of the participant chatgpt in team\.json must be a component whose config names "
+        r"model_client of the participant product in team\.json must be a component whose config names "
         r"a model",
     ),
     (
         "an agent with no table",
-        {"mapping": team_mapping(gemini="")},
-        r"The agent gemini in team\.json has no \[agents\.gemini\] table in edgewise-crew\.toml: add one "
-        r"with its scope file",
+        {"mapping": team_mapping(contractor="")},
+        r"The agent contractor in team\.json has no \[agents\.contractor\] table in edgewise-crew\.toml: "
+        r"add one with its scope file",
     ),
     (
         "a table with no agent",
-        {"mapping": team_mapping() + f'\n[agents.ivy]\nscope = "{SCOPES}/gemini.toml"\n'},
+        {"mapping": team_mapping() + f'\n[agents.ivy]\nscope = "{SCOPES}/contractor.toml"\n'},
         r"\[agents\.ivy\] in edgewise-crew\.toml names no agent of team\.json: remove it or add ivy there",
     ),
     (
@@ -450,7 +450,7 @@ def test_autogen_is_detected_from_team_json_and_set_by_framework_or_team(
             file="squad.json",
         )
     )
-    assert [r.key for r in explicit.roles] == ["chatgpt", "claude_code", "gemini"]
+    assert [r.key for r in explicit.roles] == ["contractor", "product", "qa"]
 
 
 def test_a_crewai_folder_with_a_stray_team_json_stays_crewai(tmp_path: Path) -> None:
@@ -490,12 +490,12 @@ def test_reimport_is_idempotent_and_shows_a_changed_description(v2_store_path: P
     edited_team(folder, lambda d: _agent(d).update(description="Head of product"))
     refused = run(args)
     assert "Nothing was changed. Run again with --yes" in refused.output
-    assert q(crew.chart_path(home), CHART)[0]["title"] != "Head of product"
+    assert q(crew.chart_path(home), CHART)[1]["title"] != "Head of product"
     changed = run([*args, "--yes"])
     assert changed.exit_code == 0, changed.output
     assert {k: v["issued"] for k, v in record(home)["roles"].items()} == issued  # a description is no regrant
     rows = q(crew.chart_path(home), CHART)
-    assert rows[0]["title"] == "Head of product"
+    assert rows[1]["title"] == "Head of product"
     run(args)
     assert q(crew.chart_path(home), CHART) == rows
 
@@ -587,21 +587,21 @@ def test_the_block_for_a_role_with_a_dash_names_its_agent_with_an_identifier(
     """``crew config --for autogen`` also works on a CrewAI crew, whose keys may hold a dash."""
     home, _, _ = imported(v2_store_path, tmp_path)
     rec = record(home)
-    rec["roles"]["claude-code"] = rec["roles"].pop("claude_code")
-    text = dict(crew.autogen_configs(home, rec))["claude-code"]
+    rec["roles"]["qa"] = rec["roles"].pop("qa")
+    text = dict(crew.autogen_configs(home, rec))["qa"]
     compile(text, "<dash>", "exec", flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
-    assert "claude_code_workbench" in text
+    assert "qa_workbench" in text
 
 
 def test_crew_config_for_autogen_through_the_cli(v2_store_path: Path, tmp_path: Path) -> None:
     home, store, _ = imported(v2_store_path, tmp_path)
     base = ["crew", "config", "product-crew", "--home", str(home.root)]
-    res = run([*base, "--role", "gemini", "--for", "autogen"])
+    res = run([*base, "--role", "contractor", "--for", "autogen"])
     assert res.exit_code == 0, res.output
-    assert "AutoGen, gemini (autogen_ext McpWorkbench over stdio):" in res.output
-    assert "claude_code" not in res.output
-    assert "McpWorkbench(server_params=gemini_edgewise)" in res.output
-    assert f'"{record(home)["roles"]["gemini"]["grant_file"]}"' in res.output
+    assert "AutoGen, contractor (autogen_ext McpWorkbench over stdio):" in res.output
+    assert "qa" not in res.output
+    assert "McpWorkbench(server_params=contractor_edgewise)" in res.output
+    assert f'"{record(home)["roles"]["contractor"]["grant_file"]}"' in res.output
     assert f'"{store}"' in res.output
     default = run(base)  # for an AutoGen crew, both means its own block
     assert default.exit_code == 0

@@ -193,7 +193,7 @@ TAMPERS = {
     "an entry removed": ("MATCH (e:Entry {line: 3}) DETACH DELETE e", "is missing from the ledger"),
     "the order": ("MATCH (:Entry {line: 4})-[r:NEXT]->() DELETE r", "NEXT links"),
     "a step number": ("MATCH ()-[s:STEP]->(:Step {tool: 'answer'}) SET s.seq = 7", "its STEP link"),
-    "a walk's agent": ("MATCH (w:Walk) SET w.agent = 'claude-code'", "agent is claude-code in the ledger"),
+    "a walk's agent": ("MATCH (w:Walk) SET w.agent = 'qa'", "agent is qa in the ledger"),
     "an entry added": (
         "MATCH (e:Entry {line: 8}) "
         "CREATE (e)-[:NEXT]->(:Entry {line: 9, entry_hash: 'x', prev_hash: e.entry_hash})",
@@ -281,7 +281,7 @@ def _record(
 ) -> dict:
     return {
         "timestamp": 1_000_000.0 + at,
-        "delegation_chain": ["ratchet://claude-code/abc"],
+        "delegation_chain": ["ratchet://qa/abc"],
         "tool_name": tool,
         "args_digest": json.dumps({"session_id": session, **body}),
         "resource": "edgewise://s1",
@@ -309,7 +309,7 @@ def test_walks_split_on_an_answer_an_idle_gap_and_a_grant() -> None:
     ]  # fmt: skip
     assert walks["s-1"].answer_id == "a1"
     assert walks["s-1"].steps == 3
-    assert walks["s-1"].agent == "claude-code"
+    assert walks["s-1"].agent == "qa"
     assert walks["s-6"].grant == "t2"
     assert ledger.walks_until(out, walks, 2)["s-1"].steps == 2
 

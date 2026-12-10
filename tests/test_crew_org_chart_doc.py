@@ -160,4 +160,4 @@ def test_the_governance_queries_answer_as_printed(crewed: Crewed) -> None:  # no
         assert first.split() == header, f"{cypher[:60]}: printed {first!r}, the page shows {header}"
     reach = next(c for c, _ in queries if "SUPERVISES*0.." in c)
     rows = {r["role"]: set(r["reaches_walk_through"]) for r in ledger.query(crewed.chart, reach)}
-    assert rows == {"chatgpt": {"chatgpt", "claude-code"}, "claude-code": {"claude-code"}}
+    assert rows == {"product": {"product", "qa"}, "qa": {"qa"}}

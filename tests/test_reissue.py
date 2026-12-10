@@ -27,7 +27,7 @@ from tests.conftest import SCOPES, build_store, grant_file
 NO_PEOPLE = SCOPES / "no-people.toml"
 
 
-def _issue(home: Home, store: Path, scope: Path = NO_PEOPLE, agent: str = "gemini") -> Grant:
+def _issue(home: Home, store: Path, scope: Path = NO_PEOPLE, agent: str = "contractor") -> Grant:
     return grant_for_store(home, store, agent=agent, scope_path=scope, ttl_seconds=3600)
 
 
@@ -37,8 +37,9 @@ def _revoked(home: Home) -> set[str]:
 
 def test_reissuing_a_grant_revokes_the_token_it_replaces(store_path: Path, home: Home) -> None:
     old = _issue(home, store_path)
-    kept = home.root.parent / "gemini-copy.token"  # a copy of the old file, as an agent or a link holds it
-    kept.write_text(grant_file(home, "gemini", "no-people").read_text())
+    # a copy of the old file, as an agent or a link holds it
+    kept = home.root.parent / "contractor-copy.token"
+    kept.write_text(grant_file(home, "contractor", "no-people").read_text())
 
     new = _issue(home, store_path)
 
@@ -52,16 +53,16 @@ def test_reissuing_a_grant_revokes_the_token_it_replaces(store_path: Path, home:
         pytest.raises(EdgewiseDenied, match="revoked"),
     ):
         ew.find("export", k=1)
-    with Edgewise.open(store_path, grant=grant_file(home, "gemini", "no-people"), home=home) as ew:
+    with Edgewise.open(store_path, grant=grant_file(home, "contractor", "no-people"), home=home) as ew:
         assert ew.find("export", k=1).nodes
 
 
 def test_grant_issue_says_which_token_it_revoked(store_path: Path, home: Home) -> None:
-    args = ["grant", "issue", "--agent", "gemini", "--scope", str(NO_PEOPLE), "--store", str(store_path)]
+    args = ["grant", "issue", "--agent", "contractor", "--scope", str(NO_PEOPLE), "--store", str(store_path)]
     first = CliRunner().invoke(cli, [*args, "--home", str(home.root)])
     assert first.exit_code == 0, first.output
     assert "revoked" not in first.output
-    old = Grant.load(grant_file(home, "gemini", "no-people")).token_id
+    old = Grant.load(grant_file(home, "contractor", "no-people")).token_id
 
     again = CliRunner().invoke(cli, [*args, "--home", str(home.root)])
 
@@ -71,10 +72,10 @@ def test_grant_issue_says_which_token_it_revoked(store_path: Path, home: Home) -
 
 
 def test_client_add_again_says_which_token_it_revoked(store_path: Path, home: Home) -> None:
-    args = ["client", "add", "gemini", "--display", "Gemini", "--scope", str(NO_PEOPLE)]
+    args = ["client", "add", "contractor", "--display", "Contractor agent", "--scope", str(NO_PEOPLE)]
     args += ["--store", str(store_path)]
     assert CliRunner().invoke(cli, [*args, "--home", str(home.root)]).exit_code == 0
-    old = Grant.load(grant_file(home, "gemini", "no-people")).token_id
+    old = Grant.load(grant_file(home, "contractor", "no-people")).token_id
     again = CliRunner().invoke(cli, [*args, "--home", str(home.root)])
     assert again.exit_code == 0, again.output
     assert f"revoked {old}  (the token this grant replaces)" in again.output.splitlines()
@@ -85,18 +86,18 @@ def test_only_the_grant_the_file_held_for_its_agent_and_scope_is_revoked(
 ) -> None:
     """A dead grant needs no revoking; a file that does not verify, or that holds another agent's grant,
     names no token this re-issue replaces (revoking it would let a planted file take a live grant down)."""
-    expired = grant_for_store(home, store_path, agent="gemini", scope_path=NO_PEOPLE, ttl_seconds=0.001)
-    path = grant_file(home, "gemini", "no-people")
+    expired = grant_for_store(home, store_path, agent="contractor", scope_path=NO_PEOPLE, ttl_seconds=0.001)
+    path = grant_file(home, "contractor", "no-people")
     assert grant_status(home, expired, now=expired.expires_at) == "expired"
     _issue(home, store_path)
     assert _revoked(home) == set()
 
-    other = _issue(home, store_path, agent="owner-bot")  # live, and copied over gemini's file
+    other = _issue(home, store_path, agent="owner-bot")  # live, and copied over contractor's file
     path.write_text(grant_file(home, "owner-bot", "no-people").read_text())
     _issue(home, store_path)
     assert grant_status(home, other) == "active"
 
-    body = json.loads(path.read_text())  # gemini's live grant, made not to verify
+    body = json.loads(path.read_text())  # contractor's live grant, made not to verify
     body["fingerprint"] = "0" * 16
     live = Grant.load(path)
     path.write_text(json.dumps(body))
@@ -113,7 +114,7 @@ def test_reissues_at_once_leave_one_live_token(store_path: Path, home: Home) -> 
     text = NO_PEOPLE.read_text()
     issued = [
         issue_grant(
-            home, store_id=first.store_id, agent="gemini", scope=scope, scope_toml=text, ttl_seconds=3600
+            home, store_id=first.store_id, agent="contractor", scope=scope, scope_toml=text, ttl_seconds=3600
         )
         for _ in range(8)
     ]
@@ -129,7 +130,7 @@ def test_reissues_at_once_leave_one_live_token(store_path: Path, home: Home) -> 
     for t in threads:
         t.join()
     live = [g for g in (first, *issued) if grant_status(home, g) == "active"]
-    assert [g.token_id for g in live] == [Grant.load(grant_file(home, "gemini", "no-people")).token_id]
+    assert [g.token_id for g in live] == [Grant.load(grant_file(home, "contractor", "no-people")).token_id]
 
 
 def test_the_same_scope_on_another_store_is_a_grant_of_its_own(
@@ -140,8 +141,8 @@ def test_the_same_scope_on_another_store_is_a_grant_of_its_own(
     other_store = build_store(tmp_path / "other.rl", store_id="other-store")
     here, there = _issue(home, store_path), _issue(home, other_store)
     assert here.store_id != there.store_id
-    files = sorted(p.name for p in (home.root / "grants").glob("gemini.no-people.*.token"))
-    assert files == sorted(f"gemini.no-people.{g.store_id}.token" for g in (here, there))
+    files = sorted(p.name for p in (home.root / "grants").glob("contractor.no-people.*.token"))
+    assert files == sorted(f"contractor.no-people.{g.store_id}.token" for g in (here, there))
     assert _revoked(home) == set()
     assert {g.token_id for g in list_grants(home)} >= {here.token_id, there.token_id}
 

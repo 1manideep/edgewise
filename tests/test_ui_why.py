@@ -97,9 +97,9 @@ def test_rules_name_the_check_that_decided(explained: Path) -> None:
 # World v2's demo scopes, and the rules that decide for their nodes, so the check below cannot quietly
 # stop meeting one.
 V2_SCOPES = {
-    "chatgpt": (ROOT / "scopes/v2/chatgpt.toml", {"direction", "excluded", "label", "member"}),
-    "claude-code": (ROOT / "scopes/v2/claude-code.toml", {"excluded", "label", "links", "member"}),
-    "gemini": (ROOT / "scopes/v2/gemini.toml", {"excluded", "label", "links", "member"}),
+    "product": (ROOT / "scopes/v2/product.toml", {"direction", "excluded", "label", "member"}),
+    "qa": (ROOT / "scopes/v2/qa.toml", {"excluded", "label", "links", "member"}),
+    "contractor": (ROOT / "scopes/v2/contractor.toml", {"excluded", "label", "links", "member"}),
     "crew": (ROOT / "bench/v2/scope-crew.toml", {"excluded", "fenced", "member"}),
 }
 

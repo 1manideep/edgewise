@@ -17,8 +17,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-AGENTS = ("claude-code", "chatgpt", "gemini")
-WALKS = {"claude-code": ["q10", "q03", "q13"], "chatgpt": ["q14"]}
+AGENTS = ("qa", "product", "contractor")
+WALKS = {"qa": ["q10", "q03", "q13"], "product": ["q14"]}
 
 
 def setup(home_dir: Path, store_src: Path, scopes: Path, port: int) -> Path:

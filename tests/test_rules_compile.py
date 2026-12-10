@@ -90,12 +90,12 @@ def test_compiled_scope_file_bytes() -> None:
         'agent claude sees folder "Work/**" except folder "Work/Clients/**"',
         'agent claude sees label Ticket and project ATL except folder "Work/Clients/**"',
         "agent claude limits hops 6 chars 9000",
-        "agent claude-code sees label Ticket and not project LDR",
-        "agent claude-code sees private label Person",
+        "agent qa sees label Ticket and not project LDR",
+        "agent qa sees private label Person",
         "private label Person",
     )
     compiled = C.compile_scopes(files, SCHEMA)
-    assert sorted(compiled) == ["claude", "claude-code"]
+    assert sorted(compiled) == ["claude", "qa"]
     assert compiled["claude"].text == text(
         'id = "claude"',
         'description = "Compiled from rules lines 1 to 3. Do not edit; edit the rules file."',
@@ -117,10 +117,10 @@ def test_compiled_scope_file_bytes() -> None:
         """any = ['folder "Work/**"', 'label Ticket and project ATL']""",
         """except = ['folder "Work/Clients/**"']""",
     )
-    claude_code = compiled["claude-code"]
-    assert claude_code.labels == ("Ticket", "Person")
-    assert claude_code.select.any == ("label Ticket and not project LDR", "label Person")
-    assert claude_code.select.private == ("label Person",)
+    qa = compiled["qa"]
+    assert qa.labels == ("Ticket", "Person")
+    assert qa.select.any == ("label Ticket and not project LDR", "label Person")
+    assert qa.select.private == ("label Person",)
     # The ordinary part loads as a scope today; [region.select] reads back to the same spec.
     for c in compiled.values():
         plain, spec = C.load_compiled(c.text)
@@ -130,8 +130,8 @@ def test_compiled_scope_file_bytes() -> None:
         assert sc.start is None  # every member is chosen by [region.select]
     # Same text, same bytes; a comment or a blank line changes nothing but the line numbers.
     again = C.compile_scopes({"home": "# who sees what\n\n" + files["home"]}, SCHEMA)
-    assert again["claude-code"].select == claude_code.select
-    assert again["claude-code"].text.replace("lines 6 to 7", "lines 4 to 5") == claude_code.text
+    assert again["qa"].select == qa.select
+    assert again["qa"].text.replace("lines 6 to 7", "lines 4 to 5") == qa.text
 
 
 def test_relationships_are_the_types_between_allowed_labels() -> None:

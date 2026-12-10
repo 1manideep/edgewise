@@ -159,15 +159,15 @@ def test_rules_lists_lines_with_counts_and_where_it_stands(setup: Setup, owner: 
 
 
 def test_proposals_and_memory_are_counts_for_the_owner(setup: Setup, owner: TestClient) -> None:
-    lifecycle.propose(setup.home, setup.sid, "chatgpt", T1, "status", "outdated")
-    lifecycle.propose(setup.home, setup.sid, "chatgpt", T5, "tag", "stale")
+    lifecycle.propose(setup.home, setup.sid, "product", T1, "status", "outdated")
+    lifecycle.propose(setup.home, setup.sid, "product", T5, "tag", "stale")
     lifecycle.reject(setup.home, setup.sid, 2)
     got = owner.get("/api/proposals").json()
     assert [
         (p["seq"], p["state"], p["agent"], p["subject"], p["field"], p["value"]) for p in got["proposals"]
     ] == [
-        (1, "open", "chatgpt", T1, "status", "outdated"),
-        (2, "rejected", "chatgpt", T5, "tag", "stale"),
+        (1, "open", "product", T1, "status", "outdated"),
+        (2, "rejected", "product", T5, "tag", "stale"),
     ]
     assert got["proposals"][1]["answered"] == 3
     assert got["shortcuts"] == []
@@ -177,15 +177,15 @@ def test_proposals_and_memory_are_counts_for_the_owner(setup: Setup, owner: Test
         members = frozenset(region.members(st, r.id))
     key = pathmem.derive_key(setup.home.store_secret(setup.sid))
     pathmem.PathMemory.open(
-        setup.home.root, "chatgpt", r.id, key=key, members_digest=r.members_digest, live=members
+        setup.home.root, "product", r.id, key=key, members_digest=r.members_digest, live=members
     ).record("q", items=[T1, T2])
-    assert owner.get("/api/memory/chatgpt").json() == {
-        "agent": "chatgpt",
+    assert owner.get("/api/memory/product").json() == {
+        "agent": "product",
         "regions": [{"region": r.id, "verified": True, "items": 2, "patterns": 0, "tiles": 0}],
     }
     assert owner.get("/api/memory/nobody").json() == {"agent": "nobody", "regions": []}
     assert owner.get("/api/memory/Not%20An%20Agent").status_code == 404
-    assert T1 not in json.dumps(owner.get("/api/memory/chatgpt").json())  # counts, not ids
+    assert T1 not in json.dumps(owner.get("/api/memory/product").json())  # counts, not ids
 
 
 def _regions(setup: Setup) -> list[region.Region]:
@@ -200,8 +200,8 @@ def test_a_links_view_answers_every_lifecycle_route_as_a_path_that_is_not_there(
     setup: Setup, owner: TestClient
 ) -> None:
     secret, _ = setup.link("viewer")
-    lifecycle.propose(setup.home, setup.sid, "chatgpt", T1, "status", "outdated")
-    for path in (f"/api/lifecycle/{T1}", "/api/rules", "/api/proposals", "/api/memory/chatgpt", *WRITES):
+    lifecycle.propose(setup.home, setup.sid, "product", T1, "status", "outdated")
+    for path in (f"/api/lifecycle/{T1}", "/api/rules", "/api/proposals", "/api/memory/product", *WRITES):
         for send in (owner.get, owner.post):
             got = send(f"/v/{secret}{path}")
             assert got.status_code in (404, 405), (path, got.status_code)
@@ -322,8 +322,8 @@ def test_rules_apply_refuses_errors_and_widening_without_the_owners_step(
 
 
 def test_proposals_are_answered_by_number(setup: Setup, owner: TestClient) -> None:
-    lifecycle.propose(setup.home, setup.sid, "chatgpt", T1, "status", "outdated")
-    lifecycle.propose(setup.home, setup.sid, "chatgpt", T5, "tag", "stale")
+    lifecycle.propose(setup.home, setup.sid, "product", T1, "status", "outdated")
+    lifecycle.propose(setup.home, setup.sid, "product", T5, "tag", "stale")
     h = token(owner)
     yes = owner.post("/api/proposals/1", json={"answer": "accept"}, headers=h)
     assert yes.status_code == 200
@@ -350,7 +350,7 @@ def _write_requests(c: TestClient) -> list[tuple[str, dict[str, Any]]]:
 
 
 def test_a_write_without_the_token_or_with_a_wrong_one_is_refused(setup: Setup, owner: TestClient) -> None:
-    lifecycle.propose(setup.home, setup.sid, "chatgpt", T1, "status", "outdated")
+    lifecycle.propose(setup.home, setup.sid, "product", T1, "status", "outdated")
     for path, body in _write_requests(owner):
         for headers in (
             {},

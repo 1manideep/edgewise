@@ -1,29 +1,29 @@
 # A CrewAI crew, as `crewai create crew` lays it out: one entry per agent. Edgewise reads role and goal
 # (and llm, when an agent names one) into the org chart; what each agent may read comes from the scope
 # file that edgewise-crew.toml maps it to, never from this file.
-chatgpt:
+product:
   role: >
     Product lead for Billing, Search and Accounts
   goal: >
     Know the decisions made in Billing, Search and Accounts, the tickets they were made on and the
     docs they cite, and keep the other agents' answers consistent with them
   backstory: >
-    ChatGPT owns the product calls. It reads decisions and their sources, never commits and never
+    Product agent owns the product calls. It reads decisions and their sources, never commits and never
     anything about people.
 
-claude-code:
+qa:
   role: >
-    Engineer for Exports and Mobile
+    QA for Exports and Mobile
   goal: >
     Track the tickets in Exports and Mobile, their duplicates and the commits that fix them
   backstory: >
-    Claude Code checks that what was reported was fixed. Decisions, ticket bodies and people are out
+    QA agent checks that what was reported was fixed. Decisions, ticket bodies and people are out
     of reach.
 
-gemini:
+contractor:
   role: >
-    Support for the Help center
+    Contractor for the Help center
   goal: >
     Answer from the Help center's docs and nothing else
   backstory: >
-    Gemini answers customers on a short grant with a narrow brief: the published help docs.
+    Contractor agent is an outside contractor on a short grant with a narrow brief: the published help docs.
