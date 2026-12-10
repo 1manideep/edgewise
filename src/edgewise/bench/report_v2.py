@@ -161,10 +161,14 @@ def accuracy_by_hops(
 # Checked with the dataviz palette validator in both modes, in the order the columns stand (F, A, R,
 # E): yellow never stands next to orange. E takes blue, the first slot, because it is the arm the
 # chart is about. Light orange, aqua and yellow sit under 3:1 on white, so every value is also in
-# the report's table. X, after E when a set has it, takes the palette's magenta (slot 5): F, A, R, E, X
-# passes every adjacent check in both modes (light magenta is also under 3:1, and in the table).
-LIGHT = {"F": "#f47230", "A": "#00b894", "R": "#f2a600", "E": "#257de0", "X": "#ee7fac"}
-DARK = {"F": "#e76624", "A": "#00a888", "R": "#d28e05", "E": "#338ced", "X": "#e24d8b"}
+# the report's table.
+LIGHT = {"F": "#f47230", "A": "#00b894", "R": "#f2a600", "E": "#257de0"}
+DARK = {"F": "#e76624", "A": "#00a888", "R": "#d28e05", "E": "#338ced"}
+# X, after E when a set has it, takes the palette's magenta (slot 5): F, A, R, E, X passes every
+# adjacent check in both modes (light magenta is also under 3:1, and in the table). Kept apart from
+# LIGHT and DARK so a chart without X keeps exactly its colors.
+EXTRA_LIGHT = {"X": "#ee7fac"}
+EXTRA_DARK = {"X": "#e24d8b"}
 INK = {
     "surface": ("#ffffff", "#191919"),
     "ink": ("#191919", "#efefef"),
@@ -180,7 +184,7 @@ def _style(extra: Sequence[str] = ()) -> str:
 
     def block(mode: int) -> str:
         names = [f"--{k}: {v[mode]};" for k, v in INK.items()]
-        colors = LIGHT if mode == 0 else DARK
+        colors = {**LIGHT, **EXTRA_LIGHT} if mode == 0 else {**DARK, **EXTRA_DARK}
         names += [f"--arm-{a}: {colors[a]};" for a in charted]
         return " ".join(names)
 
