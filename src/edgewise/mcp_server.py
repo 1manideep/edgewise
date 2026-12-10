@@ -34,7 +34,7 @@ from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.types import Receive, Scope, Send
 
-from . import durable, membership
+from . import brief_args, durable, membership
 from ._version import __version__
 from .grants import BRIEF_TOOL, Grant, GrantError, Home, verify_grant
 from .hosts import HostGuard, Hosts
@@ -58,6 +58,14 @@ MaxHops = Annotated[Any, WithJsonSchema({"type": "integer", "default": 4})]
 # lists it always did. Like ``max_hops`` the server does not coerce it: the walker refuses anything but
 # true or false with one sentence.
 History = Annotated[Any, WithJsonSchema({"type": "boolean", "description": "Include outdated items."})]
+
+# ``brief``'s arguments are published as they always were (a string and two lists of strings), but the
+# server takes whatever a model sends and the walker reads it leniently (``brief_args``): a label passed as
+# a link type, a key given as a number or one string where a list was asked never dead-ends the call.
+Question = Annotated[Any, WithJsonSchema({"type": "string"})]
+Names = Annotated[
+    Any, WithJsonSchema({"anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}]})
+]
 
 INSTRUCTIONS = (
     "Edgewise shows you one region of a work graph.\n"
@@ -424,6 +432,10 @@ class _Server(MCPServer[Any]):
         except ToolError as e:
             if isinstance(e.__cause__, ValidationError):
                 fields = sorted({str(err["loc"][0]) for err in e.__cause__.errors() if err["loc"]})
+                if name == "brief" and "question" in fields:
+                    # brief takes any value for its other arguments (``brief_args``): only a missing
+                    # question gets here, and the refusal says what to pass.
+                    raise ToolError(f"Error executing tool {name}: {brief_args.NO_QUESTION}") from None
                 where = f" Check {', '.join(fields)}." if fields else ""
                 raise ToolError(f"Error executing tool {name}: {UNAVAILABLE['arguments']}{where}") from None
             raise
@@ -567,9 +579,9 @@ def _brief_tool(server: MCPServer[Any], resolve: Resolve, history: bool = False)
         @server.tool(name="brief", description=BRIEF_DESCRIPTIONS["brief"], structured_output=False)
         async def brief_with_history(
             ctx: Context[Any, Any],
-            question: str,
-            keys: list[str] | None = None,
-            types: list[str] | None = None,
+            question: Question,
+            keys: Names = None,
+            types: Names = None,
             history: History = False,
         ) -> str:
             worker, client = await resolve(ctx), client_of(ctx)
@@ -582,9 +594,9 @@ def _brief_tool(server: MCPServer[Any], resolve: Resolve, history: bool = False)
         @server.tool(name="brief", description=BRIEF_DESCRIPTIONS["brief"], structured_output=False)
         async def brief(
             ctx: Context[Any, Any],
-            question: str,
-            keys: list[str] | None = None,
-            types: list[str] | None = None,
+            question: Question,
+            keys: Names = None,
+            types: Names = None,
         ) -> str:
             worker, client = await resolve(ctx), client_of(ctx)
             return await worker.text(lambda ew: ew.brief(question, keys=keys, types=types, client=client))

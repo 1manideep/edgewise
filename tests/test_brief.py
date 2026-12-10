@@ -23,7 +23,7 @@ from edgewise.bench.arms import edgewise_tool_specs
 from edgewise.bench.arms_v2 import ArmSetup, make_v2_arm
 from edgewise.bench.providers import ScriptedProvider
 from edgewise.bench.runner_v2 import run_conversation
-from edgewise.bench.v2 import BASE_PROMPT, load_questions
+from edgewise.bench.v2 import BASE_PROMPT, WorldIndex, load_questions
 from edgewise.brief import Briefer
 from edgewise.connect import Params, RegionGraph
 from edgewise.grants import Gate, Home, grant_for_store, load_agent
@@ -261,7 +261,7 @@ def test_the_leak_test_catches_a_broken_build(both_worlds: tuple[Edgewise, Edgew
     assert differ > 0
 
 
-def test_brief_names_no_private_item(v2_store_path: Path, world, tmp_path: Path) -> None:
+def test_brief_names_no_private_item(v2_store_path: Path, world: WorldIndex, tmp_path: Path) -> None:
     ew = _walker(v2_store_path, CREW, tmp_path)
     try:
         for i, q in enumerate(_questions(ew)):
@@ -281,10 +281,14 @@ def test_brief_feeds_answer_and_keeps_receipts(v2_store_path: Path, tmp_path: Pa
         cited = [n.id.partition(":")[2] for n in r.nodes]
         done = ew.answer("It is assigned.", cited, client="c")
         assert set(done.cites) == {n.id for n in r.nodes}
-        with pytest.raises(EdgewiseError):
+        with pytest.raises(EdgewiseError, match="brief needs a question"):
             ew.brief(" ", client="d")
-        with pytest.raises(EdgewiseError):
-            ew.brief("Which tickets block QRY-49?", types=["NOT_A_TYPE"], client="e")
+        # A type the region does not have no longer refuses the call (``brief_args``): the brief is the
+        # question's own, and its last line says what was left out.
+        typo = ew.brief("Which tickets block QRY-49?", types=["NOT_A_TYPE"], client="e")
+        plain = ew.brief("Which tickets block QRY-49?", client="f")
+        assert typo.text.startswith(plain.text + "\n")
+        assert typo.text.splitlines()[-1].startswith('Left out types "NOT_A_TYPE": no such link type or kind')
     finally:
         ew.close()
 

@@ -242,8 +242,11 @@ def test_history_must_be_a_bool(atlas: Atlas) -> None:
     with atlas.open() as ew:
         with pytest.raises(EdgewiseError, match=HISTORY_NOT_BOOL):
             ew.find("export", session=ew.start(), history="yes")  # type: ignore[arg-type]
-        with pytest.raises(EdgewiseError, match=HISTORY_NOT_BOOL):
-            ew.brief("export", session=ew.start(), history=1)  # type: ignore[arg-type]
+        # brief reads its arguments leniently (``brief_args``): an odd history is left out (false) and
+        # its last line says so, rather than refusing the whole call.
+        odd = ew.brief("export", session=ew.start(), history=1)  # type: ignore[arg-type]
+        plain = ew.brief("export", session=ew.start())
+        assert odd.text == plain.text + "\nLeft out history 1: it is true or false."
 
 
 # walk, path, brief, answer, why -----------------------------------------------------------------------------
