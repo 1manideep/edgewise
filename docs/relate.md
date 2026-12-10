@@ -88,3 +88,22 @@ For an agent that must run apart (sandboxed or offline), `edgewise export region
 `edgewise bench region-fence` checks one export against the shared store. It reads every node, link and property value of the file, and everything Relate's server shows of it. On Relate's own repository, under an outside contributor's grant, the export holds none of the 15 planted private items and none of the 9 embargoed ones, and an independent walk of the grant's rule gives exactly its 7,890 nodes. `bench/relate-repo/try-region-x.sh` runs it end to end, with no model and no key.
 
 A file per agent has costs. It is a copy, so when the graph changes, export it again. The agent gets Relate's own tools, which return rows, not a brief, so expect the token cost of Relate's server, not Edgewise's. And the agent can read the file's record of its own region, where the excluded start nodes appear only as unsalted digests: a right guess of their ids can be confirmed ([spec section 9](specs/regions-and-protocol-v2.md#9-threat-model-one-page)). Why one shared file is the default for a crew: [docs/faq.md](faq.md#why-not-one-store-file-per-agent).
+
+### Run it end to end
+
+To see it end to end on your own machine, with no model and no key, run the script below. On a fresh clone it first makes what is missing, one step each: it installs Relate's CLI, at the version `relate-db` is pinned to (1.6.0), into `.bench-tools` (`edgewise bench install-relate`), downloads the recorded graph (`edgewise world relate-fetch`, 1 s from a local server) and builds `data/relate-repo.rl` from it offline (`edgewise world relate`, 205 s). Later runs find them in place. If the release asset is not published yet, the download gets HTTP 404, and the script stops and says how to use a copy (`edgewise world relate-fetch --from <the copy>`):
+
+```bash
+bench/relate-repo/try-region-x.sh
+```
+
+On a copy of Relate's own repository graph, it issues an outside contributor's grant and exports that grant's region. It then checks that the file holds exactly the region: the same 7,890 nodes an independent walk of the grant finds, and none of the 15 private items planted in the store. Last, it sends the same Cypher through `relate serve --mcp` to the whole store and to the export. Asked by id, the whole store returns all 15 private items; the export returns none. Both servers refuse a write, and both files are byte for byte the same afterwards.
+
+The same steps by hand:
+
+```bash
+edgewise grant issue --agent contributor-bot --scope scopes/relate/contributor.toml --store data/relate-repo.rl --ttl 1h
+edgewise export region --grant contributor-bot --store data/relate-repo.rl contributor.rl
+edgewise bench region-fence contributor.rl --store data/relate-repo.rl --scope scopes/relate/contributor.toml --world relate-repo --no-sweep
+relate serve --database contributor.rl --mcp stdio --read-only --safe
+```

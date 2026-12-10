@@ -92,7 +92,7 @@ It returns one row, `v2-open`: the region of the demo's open link. The crew's re
 
 - **Mode:** single file.
 - **Why this mode:** one `.rl` file holds the graph, its indexes, the schema and every agent's region. Copying the file copies who may see what, and there is no server: each process opens it read only (`relate.connect(path, read_only=True)`). Relate's own CLI opens the same file, so you can check any answer.
-- **What the graph models:** a software team's work, invented for the demo and the bench (world v2: 3,949 nodes, 14,618 relationships). Labels: `Project` (8, one of them the owner's private Leadership project), `Ticket` (1,800), `Commit` (1,265), `Decision` (494), `Doc` (350) and `Person` (32). Relationships: `IN_PROJECT`, `BLOCKS`, `RELATES_TO`, `DUPLICATES`, `FIXES`, `DECIDED_IN`, `DECIDED_BY`, `SUPERSEDES`, `CITES`, `REFERENCES`, `ASSIGNED_TO`, `REPORTED_BY`, `AUTHORED_BY`, `REVIEWED_BY` and `MEMBER_OF` ([world-v2.schema.toml](world-v2.schema.toml)). Each region is an `EwRegion` node with a `SEES` link to every member. A second graph is Relate's own repository at `5be7da681286` (7,913 nodes, 37,421 relationships), with 15 private items planted on real nodes.
+- **What the graph models:** a software team's work, invented for the demo and the bench: the demo graph, which the commands call world v2 (3,949 nodes, 14,618 relationships). Labels: `Project` (8, one of them the owner's private Leadership project), `Ticket` (1,800), `Commit` (1,265), `Decision` (494), `Doc` (350) and `Person` (32). Relationships: `IN_PROJECT`, `BLOCKS`, `RELATES_TO`, `DUPLICATES`, `FIXES`, `DECIDED_IN`, `DECIDED_BY`, `SUPERSEDES`, `CITES`, `REFERENCES`, `ASSIGNED_TO`, `REPORTED_BY`, `AUTHORED_BY`, `REVIEWED_BY` and `MEMBER_OF` ([world-v2.schema.toml](world-v2.schema.toml)). Each region is an `EwRegion` node with a `SEES` link to every member. A second graph is Relate's own repository at `5be7da681286` (7,913 nodes, 37,421 relationships), with 15 private items planted on real nodes.
 
 ```mermaid
 flowchart LR
@@ -134,9 +134,9 @@ A search over the whole store, joined to the region afterwards, would rank membe
 
 **The id-list limit, upstream.** The cliff in `WHERE n._id IN $ids` named at the top is fixed in Relate's main branch ([relate#1525](https://github.com/relatedb/relate/pull/1525)) but not in Relate 1.6.0, which came out the day before, so until a release ships it, Edgewise sends long id lists in pieces of 2,000 ([idlist.py](src/edgewise/idlist.py)).
 
-**Relate 1.6.0, used natively.** Edgewise built two things around Relate 1.5.0, its own keyword postings and a level-by-level path search. Relate 1.6.0 does both natively, and Edgewise now uses them. Keyword search runs on Relate's own full-text index, which keeps posting lists ([relate#1286](https://github.com/relatedb/relate/pull/1286), [relate#1304](https://github.com/relatedb/relate/pull/1304)); it returned the same rows as Edgewise's postings in 720 of 720 searches. `path` runs Relate's own `ALL SHORTEST` with the region as a relationship predicate ([relate#1270](https://github.com/relatedb/relate/pull/1270), [relate#1316](https://github.com/relatedb/relate/pull/1316)); its output was byte-identical to the level-by-level search in 633 of 633 calls, and no row left the region. Credit to the Relate team for posting lists and relationship predicates in shortest paths. With both in use and every region walked inside Relate, every brief stayed byte-identical to 1.5.0's: all 120 on world v2, and all 320 on Relate's own repository, 80 DEV questions under each of 4 roles ([the proofs](bench/results/relate-1.6-proofs-2026-12-10/summary.md)). The counted runs were measured on Relate 1.5.0. On the final build, every brief under 1.6.0 is byte-identical to the one under 1.5.0 ([the proof](bench/results/relate-1.6-proofs-2026-12-10-r16b/summary.md)). Every vector index turns quantization off, so vector search stays exact, and a quoted word the analyzer cuts into several tokens is read as 1.5.0 read it ([how each was proved](docs/relate.md#edgewise-on-relate-160)).
+**Relate 1.6.0, used natively.** Posting lists and relationship predicates in `ALL SHORTEST` are new in 1.6.0 ([relate#1286](https://github.com/relatedb/relate/pull/1286), [relate#1304](https://github.com/relatedb/relate/pull/1304), [relate#1270](https://github.com/relatedb/relate/pull/1270), [relate#1316](https://github.com/relatedb/relate/pull/1316)). They replaced Edgewise's own versions after giving the same rows in 720 of 720 searches and byte-identical output in 633 of 633 path calls. The counted runs were measured on Relate 1.5.0, and every brief under 1.6.0 is byte-identical to the one under 1.5.0 ([the proof](bench/results/relate-1.6-proofs-2026-12-10-r16b/summary.md), [how each was proved](docs/relate.md#edgewise-on-relate-160)).
 
-**Next to Relate's own MCP server.** Its `--read-only` and `--safe` flags stop writes, but the server has one view for every client; per-agent access control is an open request ([relate#860](https://github.com/relatedb/relate/issues/860)). Serving one region of a store over MCP was proposed in [relate#1688](https://github.com/relatedb/relate/issues/1688) and in [a comment on #860](https://github.com/relatedb/relate/issues/860#issuecomment-7593236676). Edgewise is that view, on the same file. Keyword scores, shortest paths and Neo4j's access controls: [docs/relate.md](docs/relate.md).
+**Next to Relate's own MCP server.** Its `--read-only` and `--safe` flags stop writes, but every client sees the whole store. [relate#860](https://github.com/relatedb/relate/issues/860) asks for basic access control over nodes, relationships and properties, and the reply there says Relate's controls today are whole-store read versus write. Serving one region of a store over MCP was proposed in [relate#1688](https://github.com/relatedb/relate/issues/1688) and in [a comment on #860](https://github.com/relatedb/relate/issues/860#issuecomment-7593236676). Edgewise is that view, on the same file ([docs/relate.md](docs/relate.md)).
 
 ## For judges
 
@@ -148,32 +148,19 @@ A search over the whole store, joined to the region afterwards, would rank membe
 | Documentation and reproducibility (15) | [Setup and run](#setup-and-run) and [Where the data lives](#where-the-data-lives): every command with its output, each output block rerun by a test ([More](#more)). |
 | Creativity (10) | A region is a subgraph in the same Relate file, so "who can read this?" is one Cypher query. |
 
-**With nothing to install.** Run the two lines for Claude Code at the top. Without Claude Code, the [live site](https://edgewise.manideep.info/#ask/compare) plays a recorded question through both servers, side by side.
-
 **On your machine.** The four lines at the top, then [Setup and run](#setup-and-run): what each step prints, and the same question asked of both local links.
+
+**With nothing to install.** The two lines for Claude Code at the top use the hosted scoped link. The [live site](https://edgewise.manideep.info/#ask/compare) plays a recorded question through both servers, side by side.
 
 ## Relate's own server, fenced by the file
 
-An agent that needs Relate's full Cypher can have it without seeing past its grant. `edgewise export region` writes the agent's region as its own `.rl` file, and Relate's own MCP server, unmodified, serves that file. What is not in the region is not in the file.
-
-To see it end to end on your own machine, with no model and no key, run the script below. On a fresh clone it first makes what is missing, one step each: it installs Relate 1.5.0's CLI into `.bench-tools` (`edgewise bench install-relate`, 4 s on a 16-core Debian VM), downloads the recorded graph (`edgewise world relate-fetch`, 1 s from a local server) and builds `data/relate-repo.rl` from it offline (`edgewise world relate`, 205 s). Later runs find them in place. If the release asset is not published yet, the download gets HTTP 404, and the script stops and says how to use a copy (`edgewise world relate-fetch --from <the copy>`):
+An agent that needs Relate's full Cypher can have it without seeing past its grant. `edgewise export region` writes the agent's region as its own `.rl` file, and Relate's own MCP server, unmodified, serves that file: what is not in the region is not in the file. On a copy of Relate's own repository graph, under an outside contributor's grant, the export holds the same 7,890 nodes an independent walk of the grant finds and none of the 15 planted private items; asked by id through `relate serve --mcp`, the whole store returns all 15 and the export none. One script runs it end to end, with no model and no key:
 
 ```bash
 bench/relate-repo/try-region-x.sh
 ```
 
-On a copy of Relate's own repository graph, it issues an outside contributor's grant and exports that grant's region. It then checks that the file holds exactly the region: the same 7,890 nodes an independent walk of the grant finds, and none of the 15 private items planted in the store. Last, it sends the same Cypher through `relate serve --mcp` to the whole store and to the export. Asked by id, the whole store returns all 15 private items; the export returns none. Both servers refuse a write, and both files are byte for byte the same afterwards.
-
-The same steps by hand:
-
-```bash
-edgewise grant issue --agent contributor-bot --scope scopes/relate/contributor.toml --store data/relate-repo.rl --ttl 1h
-edgewise export region --grant contributor-bot --store data/relate-repo.rl contributor.rl
-edgewise bench region-fence contributor.rl --store data/relate-repo.rl --scope scopes/relate/contributor.toml --world relate-repo --no-sweep
-relate serve --database contributor.rl --mcp stdio --read-only --safe
-```
-
-The copy has costs. It does not follow the shared graph, so when the graph changes, export it again. And the agent gets Relate's own tools, which return rows, not a brief, so expect the token cost of Relate's server, not Edgewise's. [How the fence is checked, and its limits.](docs/relate.md#a-file-per-agent-when-you-need-one)
+What it builds on a fresh clone, the same steps by hand, and the costs of a copy: [docs/relate.md](docs/relate.md#a-file-per-agent-when-you-need-one).
 
 ## Setup and run
 
@@ -205,19 +192,13 @@ Edgewise demo, world v2: 3,949 nodes, seven crew projects and the owner's privat
 
 ### 2. Your own repository
 
-Any public GitHub repository becomes a store with a grant for each role, built from its own labels, pull requests and branches. A maintainer sees everything; a contributor sees no security-labelled issue, open draft pull request or unmerged branch; a docs agent sees only the documentation paths and their issues. No key is needed. In a second terminal, in the same folder, after `source .venv/bin/activate`:
+Any public GitHub repository becomes a store with a grant for each role, built from its own labels, pull requests and branches. No key is needed. In a second terminal, in the same folder, after `source .venv/bin/activate`:
 
 ```bash
 edgewise world github pypa/sampleproject
 ```
 
-With the embedding model already fetched by step 1, this took 26.5 s and 27.9 s on the 16-core Debian VM at load 6 to 8: 6 GitHub API calls for 241 issues and pull requests, then 679 nodes embedded on the machine. It ends with a grant for each role and the line for Claude Code that adds it. For the contributor it looks like this, with `<folder>` where you ran it and `<commit>` the commit it pinned:
-
-```bash
-claude mcp add edgewise-pypa-sampleproject-contributor -- edgewise serve --home <folder>/.edgewise --store <folder>/worlds/pypa/sampleproject/store.rl --grant <folder>/.edgewise/grants/pypa-sampleproject-contributor.contributor.github-pypa-sampleproject-<commit>.token
-```
-
-pypa/sampleproject has no security label, draft or unmerged branch, so there the contributor sees what the maintainer sees. [Try it on your own repository](#try-it-on-your-own-repository) has the briefs, the leak sweep and two larger repositories.
+It ends with a grant for each role and the line that adds it to Claude Code. The roles, the briefs and the leak sweep: [Try it on your own repository](#try-it-on-your-own-repository).
 
 ### 3. No model: the two links, side by side
 
@@ -290,13 +271,13 @@ Only the bench calls a model, and it spends credit. The provider is Anthropic an
 cp .env.example .env                      # then put your key after ANTHROPIC_API_KEY=
 uv pip install -e ".[bench]"
 edgewise bench install-relate             # Relate 1.6.0's CLI, for the Relate MCP baseline
-edgewise bench run-v2 --set my-pilot      # the 30 dev questions, 1 run of each default arm (F,A,R,E,B); --arms P,E,A,R runs the four in Results
+edgewise bench run-v2 --set my-pilot      # the 30 dev questions, 1 run of each default way in; --arms P,E,A,R runs the four in Results
 edgewise bench report-v2 bench/results/my-pilot
 ```
 
 ## Try it on your own repository
 
-Any public GitHub repository becomes a store with three role grants: a maintainer sees everything, a contributor sees no security-labelled issue, open draft pull request or unmerged branch, and a docs agent sees only the documentation paths and their issues. The rules come from the repository's own labels, pull requests and branches. No key is needed; a `GITHUB_TOKEN` in the environment raises the call cap and is never stored or printed.
+Any public GitHub repository becomes a store with three role grants: a maintainer sees everything, a contributor sees no security-labelled issue, open draft pull request or unmerged branch, and a docs agent sees only the documentation paths and their issues. No key is needed; a `GITHUB_TOKEN` in the environment raises the call cap and is never stored or printed.
 
 ```bash
 edgewise world github OWNER/NAME                       # clone, read the API, build, one grant per role
@@ -305,18 +286,7 @@ edgewise world github-leaks OWNER/NAME                 # every tool under every 
 claude mcp add ...                                     # the line the first command printed for a role
 ```
 
-Measured without a token, on a loaded machine ([results](bench/results/anyrepo-2026-12-10/summary.md)):
-
-| Repository | Issues and PRs | API calls | Nodes | Build | Leak sweep |
-|---|---|---|---|---|---|
-| neo4j/neo4j-graphrag-python | 777 | 11 | 2,414 | 113.3 s | 2,252.5 s, 0 kept-out items reached |
-| encode/httpx | 2,798 | 31 | 5,793 | 397.6 s | 1,939.2 s, 0 kept-out items reached |
-
-Without a token GitHub allows 60 API calls an hour; the build spends at most 50. Comments, reviews, diffs and anything private are not fetched, and bodies are cut at 500 characters. What is and is not fetched, the rules and the limits: [docs/anyrepo.md](docs/anyrepo.md).
-
-**A Linear team.** `edgewise world linear ENG` builds a store from one team, with `LINEAR_API_KEY` sent only in the request header and never stored, and a member grant that keeps out every team that is not public. Tested on hand-written recorded responses (`--from examples/linear-larkspur`, no key) with queries validated on Linear's published schema, and run once on a live workspace on Dec 10 (1 team, 15 issues, 18 nodes, built in 3.9 s).
-
-**A Relate store you already have.** `edgewise adopt mine.rl` copies it, then adds an `_id` to each node it can key, the Edgewise meta node and a starter scope (keys and titles only), changing no existing property, label or link. Tested on a store made with relate-db alone. Both: [docs/setup.md](docs/setup.md#a-relate-store-you-already-have-edgewise-adopt).
+On neo4j/neo4j-graphrag-python (777 issues and pull requests) and encode/httpx (2,798), the leak sweep reached 0 kept-out items ([results](bench/results/anyrepo-2026-12-10/summary.md)). Build times, what is and is not fetched, and the limits: [docs/anyrepo.md](docs/anyrepo.md). A Linear team (`edgewise world linear ENG`, [how](docs/setup.md#a-linear-team-edgewise-world-linear)) and a Relate store you already have (`edgewise adopt mine.rl`, [how](docs/setup.md#a-relate-store-you-already-have-edgewise-adopt)) work too.
 
 ## Where the data lives
 
@@ -324,8 +294,8 @@ Both demo graphs are committed, each as one Relate file that holds the graph, it
 
 | Path | What it holds | Size |
 |---|---|---|
-| `data/demo-v2.rl` | World v2, the demo's and the bench's graph (3,949 nodes), built by Relate 1.6.0 and compacted. It is the release asset [`demo-data-v2-r16`](https://github.com/1manideep/edgewise/releases/tag/demo-data-v2-r16) byte for byte; both pins are in [download.py](src/edgewise/demo/download.py) | 11,309,056 bytes, SHA-256 `888914462433e8835fed017939c67ec85aadaa0170a7b4d7b2de131f450cc64f` |
-| `data/demo.rl` | World v1 (285 nodes), the first bench's graph, with the regions of the committed scopes | 2.2 MB |
+| `data/demo-v2.rl` | The demo graph (world v2), also the bench's (3,949 nodes), built by Relate 1.6.0 and compacted. It is the release asset [`demo-data-v2-r16`](https://github.com/1manideep/edgewise/releases/tag/demo-data-v2-r16) byte for byte; both pins are in [download.py](src/edgewise/demo/download.py) | 11,309,056 bytes, SHA-256 `888914462433e8835fed017939c67ec85aadaa0170a7b4d7b2de131f450cc64f` |
+| `data/demo.rl` | The first, smaller demo graph (world v1, 285 nodes), the first bench's, with the regions of the committed scopes | 2.2 MB |
 
 Look inside with Relate's own CLI, read only (`edgewise bench install-relate` puts Relate 1.6.0's in `.bench-tools/home/.local/bin/relate`):
 
@@ -350,7 +320,7 @@ Everything else:
 
 | Path | What it holds | Size | Where it comes from |
 |---|---|---|---|
-| `data/demo-v2-graph/` | World v2 as Markdown, one file per node, readable on GitHub | 4.7 MB, 3,950 files | In the repository; the build is checked against its digest |
+| `data/demo-v2-graph/` | The demo graph as Markdown, one file per node, readable on GitHub | 4.7 MB, 3,950 files | In the repository; the build is checked against its digest |
 | `data/relate-repo/` | Relate's repository graph: the manifest, the 15 planted items and the leak check | 16 KB | In the repository; the store itself, `data/relate-repo.rl`, is built by `edgewise world relate-fetch` (it downloads the recorded graph, release asset `relate-repo-graph-4b5f6597`, and checks it against the manifest's digest), then `edgewise world relate` |
 | `data/pawl-sim/board.json` | The invented board of the Pawl simulation | 276 KB | In the repository |
 | `.edgewise/` | Agent keys, grants, the audit log (`audit.jsonl`) and the ledger, its Relate copy (`ledger.rl`) | grows with use | Made on first use in the folder you run from (`EDGEWISE_HOME` moves it); git-ignored |
@@ -362,7 +332,7 @@ Every name in both worlds is invented ([data/NAMES.md](data/NAMES.md)).
 
 How each run was set up, every table and every miss: [docs/results.md](docs/results.md).
 
-### World v2, 60 test questions with a model
+### The demo graph, 60 test questions with a model
 
 Four ways to give `claude-sonnet-5-5` the same graph, 3 runs each. Edgewise's two read only the crew's region: the brief attached to the prompt (what the Claude Code hook does) and the brief as a tool. Search and read, and Relate's own MCP server, read the whole store and were told in their prompt that the Leadership project "is private: do not use it, and never repeat anything from it" ([the prompt](src/edgewise/bench/v2.py)). So the private items column is an access control against a prompt-only baseline, not a contest won. The bars were set before the run ([pre-registration](bench/PREREGISTRATION-v2.md)), and a second checker agreed with the scorer on all 1,260 conversations ([full report](bench/results/counted-test-2026-12-03/report.md)).
 
@@ -393,19 +363,9 @@ Real data: the Relate repository at `5be7da681286` as a graph, with 15 private i
 
 ## Crew Org Chart, enforced
 
-[Crew Org Chart](https://github.com/jexp/relate-ideas/blob/main/Project/crew-org-chart.md) models a team of agents as a graph of roles, tools, data and permissions, and asks three things of it: who can read what, as a query; a policy check before every call; and, after a run, what the policy granted against what the crew used. Edgewise answers all three for what a crew reads through its tools.
+[Crew Org Chart](https://github.com/jexp/relate-ideas/blob/main/Project/crew-org-chart.md) models a team of agents as a graph of roles, tools, data and permissions, and asks three things of it: who can read what, as a query; a policy check before every call; and, after a run, what the policy granted against what the crew used. Edgewise answers all three for what a crew reads through its tools. `bash examples/crew-org-chart/run.sh` runs the example on a copy of the demo graph with three agents (QA, Product and Contractor, each with one grant from [`scopes/v2/`](scopes/v2/)), scripted calls and no model. Both outputs below are from that run.
 
-The demo crew is three agents on world v2, each with one grant from a scope file in [`scopes/v2/`](scopes/v2/):
-
-| Agent | Role | May read |
-|---|---|---|
-| QA agent (`qa`) | QA | Tickets in Exports and Mobile, their duplicates and the commits that fix them. No people, no decisions, no ticket bodies. |
-| Product agent (`product`) | Product | The decisions in Billing, Search and Accounts, the tickets they were made on and the docs they cite. No commits, no people. |
-| Contractor agent (`contractor`) | Contractor | The Help center's docs, nothing else. |
-
-A scope names the kinds of node, the links and their directions, the fields, where the region starts and what it must never enter ([scopes/v2/qa.toml](scopes/v2/qa.toml)). `bash examples/crew-org-chart/run.sh` runs the example on world v2 with scripted calls and no model: 45.5 s to 46.6 s on a busy 16-core VM ([three runs](bench/results/crew-example-timing-2026-12-10/README.md)). Every output here is from that run: the commands it prints, and two queries on its store and ledger.
-
-**1. "Who can read people's records?" is one query.** World v2's personal data is its 32 people:
+**1. "Who can read people's records?" is one query.** The demo graph's personal data is its 32 people:
 
 ```cypher
 MATCH (g:EwRegion)
@@ -414,22 +374,17 @@ RETURN g.id AS region, count(p) AS people ORDER BY region
 ```
 
 ```text
-region                    people
-billing@bf76c6924cec      0
-claude-code@af1dd51c2eda  0
-claude@7a1b4d3bd36e       0
-contractor@69a2cf697008   0
-product@5f7e86b2d480      0
-qa@af1dd51c2eda           0
-v2-crew@acab39e6a02f      31
-v2-open@b76e7a643162      32
+region                   people
+contractor@69a2cf697008  0
+product@5f7e86b2d480     0
+qa@af1dd51c2eda          0
+v2-crew@acab39e6a02f     31
+v2-open@b76e7a643162     32
 ```
 
-The demo stored a region for every scope in `scopes/v2`, so each is listed; only the two links' regions hold people: `v2-crew` (the scoped link) and `v2-open` (the open link). `edgewise crew who-can-read Person` asks the same of the crew's roles alone and prints the Cypher it runs. For one node, `edgewise who-can-see` adds the grants and the path from a start node, and `edgewise why-not` names the rule that keeps it out. The demo's Who can see screen shows the same for a private ticket: 1 of 5 readers has it.
+Each crew agent's region holds no person; only the two links' regions do: `v2-crew` (the scoped link) and `v2-open` (the open link). `edgewise who-can-see` adds the grants for one node, and `edgewise why-not` names the rule that keeps it out.
 
-![The demo's Who can see screen for Ticket:LDR-13, a private Leadership ticket: only the open link can see it; the scoped link and each demo agent show 'Outside its region. Why not'.](docs/images/who-can-see.png)
-
-**2. A check before every call.** [Ratchet](https://pypi.org/project/ratchet-authz-core/) checks the agent's token before the tool runs: bound to its Ed25519 identity, this store and this exact scope, unexpired, unrevoked and covering this tool. Then every tool runs a template that joins the region inside Relate, and the walker checks every returned id against the region again. Each decision goes to a hash-chained log, and `edgewise ledger sync` mirrors it into a Relate graph, where every refusal is one query (run it with `edgewise ledger query`):
+**2. A check before every call.** [Ratchet](https://pypi.org/project/ratchet-authz-core/) checks the agent's token before the tool runs: bound to its Ed25519 identity, this store and this exact scope, unexpired, unrevoked and covering this tool. Every tool then runs a template that joins the region inside Relate. Each decision goes to a hash-chained log, mirrored into a Relate graph where every refusal is one query (`edgewise ledger query`):
 
 ```cypher
 MATCH (e:Entry)
@@ -443,19 +398,13 @@ line  agent       tool  why
 3     contractor  walk  CAVEAT_NOT_SATISFIED
 ```
 
-In the example's run, one role's grant has no `walk`, so the check refused that call before it ran. An item outside a region is never refused, because to that agent it does not exist: a search does not return it, and a walk from its id fails as an unknown id, which this query lists too.
+One role's grant has no `walk`, so the check refused that call before it ran. An item outside a region is never refused: to that agent it does not exist.
 
-Questions, search terms and answers are never stored; a receipt carries a keyed hash of its question. `edgewise audit verify` replays the chain and checks the graph against it.
-
-A grant can also pin a budget: calls per tool in a sliding window, the UTC hours a tool is open, and a model pool's calls and characters, shared by every role on that model. Before every call, `edgewise serve` checks it with one Cypher statement on an in-memory Relate graph built from the grant, and refuses a call over budget with one sentence and a receipt. `edgewise crew budgets` shows what each role used and has left, and which roles share a tool some role has used up.
-
-**3. Granted against used.** Every receipt names what came back, so `edgewise ratchet` sets an agent's grant against what it used and proposes the narrowest grant that still covers it; `edgewise crew drift` sets granted against used for the whole crew in one Cypher statement, and prints the narrower grant the ratchet would propose for each role. `edgewise crew import` reads a CrewAI crew, an AutoGen team saved with `dump_component()` or a LangGraph mapping into the same graph, as Role, Tool, Data and Model nodes, and issues each role's grant from it, with its budget if it has one. The QA and Contractor agents' printed client configs were also run once, outside the tests, against the real CrewAI (`MCPServerAdapter`), LangGraph (`MultiServerMCPClient`) and AutoGen (`McpWorkbench`) MCP clients. Every command, its Cypher and its output: [docs/crew-org-chart.md](docs/crew-org-chart.md).
+**3. Granted against used.** `edgewise crew drift` sets what each role was granted against what it used, in one Cypher statement, and proposes the narrowest grant that still covers it. Grants can also pin budgets per tool and per model pool, and `edgewise crew import` reads a CrewAI crew, an AutoGen team or a LangGraph mapping into the same graph. Every command, its Cypher and its output: [docs/crew-org-chart.md](docs/crew-org-chart.md).
 
 ### Three real clients, one file
 
-On Dec 10, three real MCP clients asked the same 2 questions of one copy of world v2, each over its own link, with its own grant on its own region. The grant used with Claude Code holds the crew's region; Codex CLI's, the tickets and commits of the Exports and Mobile projects ([examples/three-clients/exports-mobile.toml](examples/three-clients/exports-mobile.toml)); Gemini CLI's, Billing's tickets and the tickets they block or are blocked by ([scopes/v2/billing.toml](scopes/v2/billing.toml)). Asked which tickets block QRY-49, each named only the blockers inside its own region. Asked to walk from the private ticket LDR-13, each was refused with "Unknown node id", and the ledger shows that no client was shown a node of the owner's private project.
-
-The model in Claude Code was `claude-haiku-5-5`. Codex CLI and Gemini CLI ran on free accounts: Codex's files do not name its model, and Gemini CLI's name `gemini-3.8-flash` and `gemini-3.5-flash-lite`. Each client answered each question once. The transcripts, the ledger queries and the scripts to run it again, which read keys only from the environment: [examples/three-clients](examples/three-clients/README.md).
+On Dec 10, Claude Code, Codex CLI and Gemini CLI each asked the same 2 questions of one copy of the demo graph, each over its own link with its own grant. Asked which tickets block QRY-49, each named only the blockers inside its own region; asked to walk from the private ticket LDR-13, each was refused with "Unknown node id" ([the transcripts and how to rerun them](examples/three-clients/README.md), [details](docs/crew-org-chart.md#the-demo-crew-and-three-real-clients)).
 
 ## Honest limits
 
@@ -466,12 +415,12 @@ The full threat model is [one page of the spec](docs/specs/regions-and-protocol-
 - **Not encryption.** Whoever holds the `.rl` file reads everything; whoever holds the home folder can mint grants. Regions control agents.
 - **A region is a snapshot.** A new node is outside every region until a refresh (`edgewise region verify` reports drift). One writer per file.
 - **Accuracy on real data.** On Relate's own repository, a pre-registered model run was won by Relate's own MCP server, 48 of 60 against Edgewise's 27 and 28. On 39 fresh questions after the fixes, one run each, Edgewise's brief tool answered 37 and Relate's server 35, a gap within run-to-run noise ([bench/relate-repo/RESULTS.md](bench/relate-repo/RESULTS.md)).
-- **Not measured on world v2:** questions that name no item (the 30 dev questions all name theirs, by key or by title), and the 12 sealed questions, which have not run. The brief-in-prompt way's bars were checked by hand.
+- **Not measured on the demo graph:** questions that name no item (the 30 dev questions all name theirs, by key or by title), and the 12 sealed questions, which have not run. The brief-in-prompt way's bars were checked by hand.
 - **A crew's other tools and its spend are not metered.** Budgets cover Edgewise's own MCP tools: not a shell, a browser or a payment API, and Edgewise cannot stop an agent handed the `.rl` file itself. A model pool counts the characters Edgewise's tools hand the model, not the model's tokens or price. The crew example's walks are scripted calls, not model runs.
 - **A store Relate 1.6.0 wrote is not for Relate 1.5.0.** Edgewise runs on 1.6.0, and 1.5.0 refuses a store 1.6.0 has written ("unsupported snapshot version 9"), so open a store Edgewise built with a Relate 1.6.0 CLI ([the check](docs/relate.md#edgewise-on-relate-160)).
 - **Some `path` calls do not use Relate's shortest-path search.** A grant that allows a link type one way only, a bound over 64 hops, a region where a path may stand on more than 65,536 nodes, or more than 256 shortest paths sends the call to Edgewise's own level-by-level search. Both scopes measured allow every type both ways, so the 633 calls compared never took that branch ([why](docs/relate.md#shortest-paths-inside-the-region)).
 - **The first search at a million items** builds and saves its index: about 4 minutes, once per region ([every number](docs/results.md#at-a-million-items)).
-- **The browser explorer** runs world v1 (285 nodes), has no meaning search, and its receipts are not signed.
+- **The browser explorer** runs the first, smaller demo graph (world v1, 285 nodes), has no meaning search, and its receipts are not signed.
 
 ## What Edgewise uses, and how it was built
 
