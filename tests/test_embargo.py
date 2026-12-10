@@ -188,6 +188,7 @@ def test_a_triage_grant_without_its_fence_is_caught(tiny: Path, tmp_path: Path) 
     )  # fmt: skip
     assert out.verdict == "fail"
     assert not out.triage_ok
+    assert not out.triage_members & em.ADVISORIES, "the label alone keeps the advisory nodes out"
     assert out.triage.leaks
     assert out.reached(out.triage, em.EMBARGOED - em.ADVISORIES)
     assert out.reached(out.triage, em.ADVISORIES), "the fix pull requests name the advisories"
