@@ -11,6 +11,26 @@ Two tiers, chosen by one list, [tests/slow_tests.txt](../../tests/slow_tests.txt
 did, in the full suite. `bash scripts/check.sh` runs the fast tier after ruff, strict mypy and the lock
 check.
 
+## Measured on Dec 10, 2026
+
+On the same 16-core Debian VM, at the integ-dec10 merge. Both runs below had the slow tier and other checks
+running beside them, so their times are higher than a run alone would give.
+
+Fast tier, at commit 223d27d, with the list as it was then (1,014 entries), one pytest process:
+
+```
+1 failed, 4380 passed, 5 skipped, 1443 deselected in 944.76s (0:15:44)
+```
+
+In that run, 79 tests new since Dec 9 were over the bar. They are on the list now, five files whole, because each
+of those files has a module fixture whose setup took over 1 s. Fast tier again with the list as it is now:
+
+```
+1 failed, 4157 passed, 6 skipped, 1665 deselected in 463.22s (0:07:43)
+```
+
+Both failures are the same test, fixed in commit 8839dcf; the second run had loaded it before that commit.
+
 ## Measured on Dec 9, 2026
 
 On a 16-core Debian VM that other jobs were sharing, Python 3.13, one pytest process.

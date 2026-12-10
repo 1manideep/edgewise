@@ -1027,3 +1027,45 @@ tests/test_runner_live.py::test_the_sdk_logs_as_before_once_the_service_stops  #
 tests/test_runner_live.py::test_two_visitors_on_the_same_app_get_their_own_budgets  # 10.8 s in the fast tier run of the merged tree, setup of the module fixture live_store
 # Added Dec 10 with the crew example's find fix, timed in a run of its file alone.
 tests/test_crew_example_finds.py  # 77.3 s run alone (two tests: the find noise test 23.3 s, run.sh 53.3 s), load 4 to 22; needs data/demo-v2.rl and the model
+# Added Dec 10 by the integ-dec10 merge: tests new since integ-dec9 that were over the bar in the fast tier
+# run of the merged tree at 223d27d, on the 16-core VM with four slow-tier shards and proofs running beside it.
+tests/test_anyrepo_brief.py::test_the_command_errors  # 0.5 s in the fast tier run
+tests/test_anyrepo_brief.py::test_the_command_finds_the_world_under_a_folder_of_worlds  # 0.3 s in the fast tier run
+tests/test_anyrepo_brief.py::test_the_command_json  # 0.4 s in the fast tier run
+tests/test_anyrepo_brief.py::test_the_command_keeps_its_receipts_in_a_given_home  # 0.3 s in the fast tier run
+tests/test_anyrepo_brief.py::test_the_command_prints_every_role  # 0.4 s in the fast tier run
+tests/test_anyrepo_brief.py::test_the_regions_are_stored_on_first_use_and_said_once  # 0.8 s in the fast tier run
+tests/test_anyrepo_build.py::test_a_rule_that_breaks_its_promise_fails_the_build[contributor-_without_exclude-it holds a security label: Label:security]  # 0.4 s in the fast tier run
+tests/test_anyrepo_build.py::test_a_rule_that_breaks_its_promise_fails_the_build[docs-<lambda>-tied to no document]  # 0.5 s in the fast tier run
+tests/test_anyrepo_build.py::test_a_rule_that_breaks_its_promise_fails_the_build[docs-_with_code_files-a File]  # 0.5 s in the fast tier run
+tests/test_anyrepo_build.py::test_a_rule_that_breaks_its_promise_fails_the_build[maintainer-<lambda>-it misses]  # 0.5 s in the fast tier run
+tests/test_anyrepo_build.py::test_a_security_label_missing_from_the_listing_still_fences_its_items  # 0.5 s in the fast tier run
+tests/test_anyrepo_build.py::test_the_check_reads_the_data_not_the_fence  # 0.4 s in the fast tier run
+tests/test_anyrepo_build.py::test_the_command_builds_a_world_with_its_grants  # 2.0 s in the fast tier run
+tests/test_anyrepo_build.py::test_the_command_refuses_a_name_that_is_no_repository  # 0.2 s in the fast tier run
+tests/test_anyrepo_build.py::test_the_command_says_when_a_rerun_resumes  # 0.9 s in the fast tier run
+tests/test_anyrepo_leaks.py  # 315.4 s in the fast tier run, the whole file: 7 of its tests over the bar, and a module fixture over 1 s shared by the rest
+tests/test_bench_region_x.py  # 11.3 s in the fast tier run, the whole file: 13 of its tests over the bar, and a module fixture over 1 s shared by the rest
+tests/test_brief_anchors.py::test_the_relate_world_brief_carries_the_answer[questions-test.toml-gen-test-05-Who wrote commit 4ff04f1db0?]  # 9.7 s in the fast tier run
+tests/test_brief_args.py  # 18.5 s in the fast tier run, the whole file: 4 of its tests over the bar, and a module fixture over 1 s shared by the rest
+tests/test_grant_issue_default.py::test_the_help_names_the_default_store  # 0.3 s in the fast tier run
+tests/test_hook_quick.py::test_the_demo_answers_exactly_as_the_hook_does_and_only_to_the_grants_holder  # 0.5 s in the fast tier run
+tests/test_hook_quick.py::test_the_entry_runs_every_other_command  # 0.2 s in the fast tier run
+tests/test_mcp_sessions.py::test_a_client_that_drops_its_id_starts_afresh_at_each_initialize  # 0.3 s in the fast tier run
+tests/test_mcp_sessions.py::test_a_link_without_initialize_keys_clients_as_it_did  # 0.2 s in the fast tier run
+tests/test_port_check.py::test_ui_with_its_port_taken_says_so  # 0.2 s in the fast tier run
+tests/test_qgen_relate_fresh.py  # 30.7 s in the fast tier run, the whole file: 6 of its tests over the bar, and a module fixture over 1 s shared by the rest
+tests/test_region_fence.py  # 249.7 s in the fast tier run, the whole file: 14 of its tests over the bar, and a module fixture over 1 s shared by the rest
+tests/test_relate_run.py::test_a_fresh_run_refuses_a_draw_from_another_commit_than_the_recorded_freeze  # 0.2 s in the fast tier run
+tests/test_relate_run.py::test_a_fresh_run_refuses_an_untracked_file_under_the_frozen_paths  # 0.5 s in the fast tier run
+tests/test_relate_run.py::test_a_fresh_run_refuses_code_changed_since_the_freeze  # 0.7 s in the fast tier run
+tests/test_relate_run.py::test_the_table_by_class_counts_each_arms_correct_answers_per_class  # 4.8 s in the fast tier run, setup
+tests/test_relate_world.py::test_building_from_the_graph_gives_the_snapshot_build  # 0.5 s in the fast tier run
+tests/test_relate_world.py::test_relate_fetch_copies_the_recorded_graph_and_then_keeps_it  # 0.4 s in the fast tier run
+tests/test_relate_world.py::test_relate_fetch_downloads_from_the_release  # 0.2 s in the fast tier run
+tests/test_relate_world.py::test_relate_fetch_live_keeps_the_clone_and_api_path  # 0.4 s in the fast tier run
+tests/test_relate_world.py::test_relate_fetch_refuses_a_graph_with_another_digest  # 0.2 s in the fast tier run
+tests/test_relate_world.py::test_relate_refuses_a_graph_the_manifest_does_not_record  # 0.2 s in the fast tier run
+tests/test_run_relate_bench_x.py::test_a_kept_scratch_folder_is_said_to_be_kept  # 0.2 s in the fast tier run
+tests/test_sp_first_run_cuts.py::test_a_narrowed_demo_grant_is_never_widened_to_add_brief  # 1.4 s in the fast tier run, setup
+tests/test_sp_first_run_cuts.py::test_the_demo_grants_allow_brief_and_an_older_one_is_issued_again_with_it  # 2.5 s in the fast tier run, setup

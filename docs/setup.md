@@ -280,7 +280,7 @@ Two tiers. The fast tier leaves out the slow tests listed in `tests/slow_tests.t
 pytest -m "not slow"
 ```
 
-It took 83 s on a 16-core VM in one process (3,161 passed, 11 skipped). Plain `pytest` runs every test. The full suite took about 85 minutes, summed over each test file run alone; run it before a release. [docs/notes/test-tiers.md](notes/test-tiers.md) has the times and how the list was made.
+On Dec 9 it took 83 s on a 16-core VM in one process (3,161 passed, 11 skipped). On Dec 10, with 4,164 tests and the slow tier running beside it on the same VM, it took 463 s. Plain `pytest` runs every test. The full suite took about 85 minutes, summed over each test file run alone; run it before a release. [docs/notes/test-tiers.md](notes/test-tiers.md) has the times and how the list was made.
 
 The property test runs 1,000 random graphs, scopes and walks (154 s on the 16-core Debian VM, `tests/slow_tests.txt`); `EDGEWISE_PROPERTY_EXAMPLES=50 pytest` is quicker while you work. The first `pytest` downloads the embedding model before it collects the tests, from the same hosts as the demo; without the network, the tests that need the model skip, and each says why. `python scripts/quickstart_check.py --workdir <empty folder>` walks the judge's path end to end on world v1, which starts in seconds (demo, both demo grants, protocol v2's five tools and brief over stdio and HTTP); to check a built wheel, install it in a new environment and run the script with that environment's Python.
 
