@@ -261,7 +261,7 @@ The brief matched Relate's server from about 26 times fewer input tokens. Links 
 ### Relate's own repository, with a model
 
 <!-- relate-repo-bench:start -->
-Not run yet. Accuracy with a model is measured on world v2 only; on Relate's own repository, the sweep below measures the boundary, with no model.
+Pre-registered, not run yet. The plan was approved before any model answered one of its questions ([bench/PREREGISTRATION-relate-repo.md](bench/PREREGISTRATION-relate-repo.md)): 60 generated questions on the repository under an outside contributor's grant, one run each on `claude-sonnet-5-5` for the brief in the prompt, the brief as a tool and Relate's own MCP server, with the bars written down first. Until it runs, accuracy with a model is measured on world v2 only; on Relate's own repository, the sweep below measures the boundary, with no model.
 <!-- relate-repo-bench:end -->
 
 ### Relate's own repository, the leak sweep
