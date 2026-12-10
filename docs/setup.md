@@ -8,6 +8,8 @@ The README's [Setup and run](../README.md#setup-and-run) has the quick start. Th
 - [Claude Code over stdio](#claude-code-over-stdio)
 - [The brief with the prompt: the Claude Code hook](#the-brief-with-the-prompt-the-claude-code-hook)
 - [Your own grants, your own data](#your-own-grants-your-own-data)
+- [A Relate store you already have: `edgewise adopt`](#a-relate-store-you-already-have-edgewise-adopt)
+- [A Linear team: `edgewise world linear`](#a-linear-team-edgewise-world-linear)
 - [What an agent sees: the tools](#what-an-agent-sees-the-tools)
 - [Owner commands](#owner-commands)
 - [World v2](#world-v2)
@@ -181,6 +183,63 @@ A question that names an item, here the key of one decision record, gets a brief
 **Receipts.** Every call is authorized first (Ratchet writes an `ALLOW` or `DENY` entry) and leaves a receipt after (the nodes and edges that came back, characters, hops, the budget left), in one hash-chained log, `.edgewise/audit.jsonl`. An agent's own words (questions, search terms, goals, answers) are never stored. Each receipt carries its question's keyed hash, an HMAC under a key derived from the store's secret, so receipts can be grouped by question while nobody without the secret can test a guess at one; Ratchet hashes each call's arguments, and the gate hands it keyed digests of the words for the same reason. `edgewise audit verify` replays the chain and names the first entry that was edited, removed or reordered; the UI's Receipts screen has the same check.
 
 **Narrowing a grant.** `edgewise ratchet --agent <name> --since 30d` compares what an agent's grant allows with what its receipts show it used, and proposes a narrower rule: fewer kinds of node, links, start points or steps, never more. Its output calls the region the agent's "sky". A region's exclude rule stays as it is, so the narrower grant keeps out everything the old one kept out. Only on your yes does it issue the narrower grant, as a Ratchet attenuation; the old grant is refused from then on. A server loads the narrower grant when it starts, so restart any server the agent uses. It reads the receipts from the ledger ([docs/relate-recipes-ledger.md](relate-recipes-ledger.md)). `edgewise ratchet-measure <bench run folder>` does the same on recorded walks with no model call: it replays each recorded call under the grant it was walked with, learns a narrower grant, replays the same calls under it, and counts what came back the same, what was refused and which needed nodes were lost, once learning from every question and once learning from half and replaying the other half, on a scratch copy of the store.
+
+## A Relate store you already have: `edgewise adopt`
+
+Edgewise reads a store only when it holds an `EdgewiseMeta` node and every node has an `_id` such as `Ticket:ENG-12`. A store made with Relate alone has neither, and any Edgewise command on it says so and names the fix:
+
+```bash
+edgewise adopt mine.rl --dry-run   # print what it would write; write nothing
+edgewise adopt mine.rl             # copy the store, then write
+edgewise grant issue --agent me --scope mine.starter.toml --store mine.rl --brief
+edgewise serve --store mine.rl --grant <the token file it printed>   # MCP over stdio, with brief
+```
+
+**What it reads.** Each label, its properties and their types, and the links between labels. For each label it picks a key: a property that is a string on every node, unique, short and safe in an id. Names like `key`, `id`, `slug` and `name` come first. A label with no such property, or whose nodes also carry a second label, is left out, and the output says why.
+
+**What it writes.** All of it is listed before it is written:
+
+- a copy of the store first, `mine.before-adopt.rl` (`--no-backup` skips it);
+- an `_id` property on each node of a keyed label, `Label:` plus the key;
+- the indexes Edgewise reads by;
+- one `EdgewiseMeta` node, which records that the store was adopted;
+- `mine.schema.toml`, the schema it read, with each label's key and title;
+- `mine.starter.toml`, a starter scope.
+
+It changes no existing property, label or link, and it writes no vectors, so `find` and `brief` rank by words alone. Run it again and it writes nothing if the store reads the same. Nodes added later get their `_id` on the next run. It refuses a store that Edgewise built itself, a store that already uses Edgewise's reserved names (labels starting with `Ew`, links named `SEES` or `STARTS_AT`), or a store whose own `_id` values clash.
+
+**The starter scope.** It grants the least that lets `grant issue` and `brief` work: every keyed label and the links between them, with only the key and title of each node shown. It has no region rule, so the grant sees every node of those labels. A label is kept out whole if its name reads as private (`salary`, `secret`, `password`, `billing` and the like) or if any of its nodes has `private`, `confidential` or `secret` set to true, or a `visibility` such as private or restricted. The file's comments name each label it keeps out and why. Edit it before you grant more.
+
+**How it was tested.** `tests/test_adopt.py` builds a store with relate-db alone (seven labels, one of them named like a private one, one with a private node, one with no key), adopts it, and checks that every node and link reads as before. Then it issues a grant, asks for a brief, and serves it over MCP (initialize and tools/list). A fence test searches, walks and briefs for words that only the kept-out nodes hold and gets nothing. The tests pass on relate-db 1.5.0 and 1.6.0.
+
+## A Linear team: `edgewise world linear`
+
+```bash
+export LINEAR_API_KEY=lin_api_...        # a personal API key, from Linear's settings
+edgewise world linear ENG                # read team ENG, build, issue a member grant
+edgewise world linear ENG --from examples/linear-larkspur   # an invented workspace; no key, no network
+```
+
+**What it reads.** One team's issues (newest change first, at most 2,000 by default, `--max-issues`), with their state, priority, estimate, labels, assignee, creator, cycle, project and their blocks, related and duplicate links; the team's projects and their leads; and the names and visibility of the workspace's teams. Comments, attachments and history are not read. The three queries are in `src/edgewise/linear/queries.py`.
+
+**The store.** The folder is `worlds/linear/ENG` (`--dir` changes it): `store.rl`, `raw/` with every response, `scopes/member.toml` and `manifest.json`. Nodes are Ticket (`Ticket:ENG-12`), Project, Person, Team, Cycle and Label. Links are BLOCKS, RELATES_TO, DUPLICATES, CHILD_OF, ASSIGNED_TO, REPORTED_BY, IN_PROJECT, IN_TEAM, IN_CYCLE, LABELED and LED_BY. An issue of another team that one of this team's issues links to is kept with only its key and title. Linear's "similar" links are not kept, and the count is printed.
+
+**The fence.** The member grant's region starts at the team and keeps out every other team that is not public, with its issues and cycles. The build checks the region holds none of them before it replaces the store. On the invented workspace:
+
+```text
+store: worlds/linear/ENG/store.rl, 21 nodes (1 Cycle, 2 Label, 4 Person, 2 Project, 3 Team, 9 Ticket)
+fence: teams that are not public: SEC; region linear-eng-member@ebbedbcf4324 holds 18 items and none of the 3 fenced ones
+```
+
+Asked "What blocks ENG-2?", the member's brief names OPS-3 and not SEC-4, the private team's blocker.
+
+**The key.** It is read from `LINEAR_API_KEY` and sent only in the `Authorization` header. It is never printed, logged or written to any file, including the saved responses.
+
+**Limits.** It pages 50 at a time. It reads the rate limit headers and never spends the last 50 requests of the key's hour (`--reserve`). It stops, builds nothing and says why if it reaches 200 calls (`--max-calls`), reaches the reserve, or Linear answers that the limit is reached, and then says when the limit resets. A read cut short by `--max-issues` still builds and says what it cut.
+
+**Offline.** `--from DIR` reads responses saved as `NNNN-Name.json`, each holding the query, its variables and the response. A live run saves its own in `raw/`, so `--from worlds/linear/ENG/raw` builds the same store again with no key.
+
+**How it was tested.** On responses written by hand for an invented workspace (`examples/linear-larkspur`, three teams, one of them private), in `tests/test_world_linear.py`: paging, a cut read, the reserve, a rate limit, a bad key, the graph, the fence, and briefs served over MCP. A live run was simulated with the network call replaced, to check the key reaches the header and no output or file. Each query was validated against Linear's published schema, `packages/sdk/src/schema.graphql` at commit `c63e12e` of linear/linear (`scripts/linear_check_queries.py`; the test checks each query's digest). It has not yet run on a live workspace.
 
 ## What an agent sees: the tools
 
