@@ -213,7 +213,7 @@ Any public GitHub repository becomes a store with a grant for each role, built f
 edgewise world github pypa/sampleproject
 ```
 
-With the embedding model already fetched by step 1, this took 26.5 s and 27.9 s on the 16-core Debian VM at load 6 to 8: 6 GitHub API calls for 241 issues and pull requests, then 679 nodes embedded on the machine. It ends with a grant for each role and the line that adds it to Claude Code. For the contributor it looks like this, with `<folder>` where you ran it and `<commit>` the commit it pinned:
+With the embedding model already fetched by step 1, this took 26.5 s and 27.9 s on the 16-core Debian VM at load 6 to 8: 6 GitHub API calls for 241 issues and pull requests, then 679 nodes embedded on the machine. It ends with a grant for each role and the line for Claude Code that adds it. For the contributor it looks like this, with `<folder>` where you ran it and `<commit>` the commit it pinned:
 
 ```bash
 claude mcp add edgewise-pypa-sampleproject-contributor -- edgewise serve --home <folder>/.edgewise --store <folder>/worlds/pypa/sampleproject/store.rl --grant <folder>/.edgewise/grants/pypa-sampleproject-contributor.contributor.github-pypa-sampleproject-<commit>.token
