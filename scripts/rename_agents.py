@@ -646,7 +646,7 @@ CLIENT_LINES: tuple[tuple[str, str], ...] = (
         "claude-code@af1dd51c2eda: 63 newly outdated, 0 back to live, 0 badge changes, 0 decision changes",
     ),
     ("docs/specs/relay-and-hosted-demo.md", "CC[Claude Code]"),
-    ("README.md", "claude-code@af1dd51c2eda     0"),
+    ("README.md", "claude-code@af1dd51c2eda  0"),
     ("docs/specs/regions-and-protocol-v2.md", "| `edgewise host` issued world v1's scopes on any store.*"),
     ("site/src/page.html", "*Your agents reach Edgewise over MCP: Claude Code, Claude desktop*"),
     ("site/public/index.html", "*Your agents reach Edgewise over MCP: Claude Code, Claude desktop*"),
