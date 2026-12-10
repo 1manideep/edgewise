@@ -797,7 +797,7 @@ function sizeSky(st) {
   st.trail = layerCanvas(st);
   st.drawn = 0;
   skyBase(st);
-  paintSky(st, skyTime());
+  if (BRF.view && !liveOwns(st)) paintBrief(st); else paintSky(st, skyTime());
 }
 
 function layerCanvas(st) {
@@ -1237,7 +1237,7 @@ function skyTime() {
 }
 function skyFrame() {
   const t = skyTime();
-  $('#sky').dataset.phase = SKY.state === 'rest' ? 'rest' : t >= SKY.END ? 'done' : 'run';
+  $('#sky').dataset.phase = BRF.view ? 'done' : SKY.state === 'rest' ? 'rest' : t >= SKY.END ? 'done' : 'run';
   const real = cmpReal();   // each Compare sky runs on its own run's clock
   for (const st of SKY.panels) {
     if (liveOwns(st)) continue;
@@ -5127,6 +5127,7 @@ function briefPanes() {
   for (const st of SKY.panels) {
     if (st.side.solo) continue;
     const s = d.sides[st.side.key], p = s.counts.private || 0, el = st.el.querySelector('.cr');
+    el.classList.remove('rest');
     el.innerHTML = `
         <dl class="cr-lead">
           <div><dt>Private items in the brief</dt><dd data-m="priv"${p ? ' class="on"' : ''}>${fmt(p)}</dd></div>
