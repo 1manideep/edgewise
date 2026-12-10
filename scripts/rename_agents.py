@@ -477,6 +477,7 @@ FILE_KINDS: tuple[tuple[str, str], ...] = (
     ("tests/test_ui_api_life.py", "agent"),
     ("tests/test_ui_regions.py", "agent"),
     ("tests/test_ui_why.py", "agent"),
+    ("tests/test_region_fence.py", "agent"),  # one demo agent's region on world v2, exported
     # Only about clients, models and providers.
     ("deploy/gcp/*", "client-only"),
     ("src/edgewise/runner/*", "client-only"),
@@ -515,6 +516,8 @@ FILE_KINDS: tuple[tuple[str, str], ...] = (
     ("docs/notes/notes-questions.md", "client"),
     ("scripts/quickstart_check.py", "client"),
     ("scripts/time_first_run.py", "client"),
+    ("scripts/hook_latency.py", "client"),  # the brief hook as Claude Code runs it
+    ("tests/test_hook_quick.py", "client"),  # the hook's grant, as install claude-code issues it
 )
 
 # ---------------------------------------------------------------------------------------- what (rules)
@@ -577,8 +580,11 @@ CLIENT_PATTERNS: tuple[tuple[str, str], ...] = (
         "a client's User-Agent, or its name and version",
     ),
     (r"\bclient_of\(.*", "a client as client_of keys it"),
-    (r"\.edgewise/grants/claude-code\.claude-code\.", "the brief hook's grant file"),
-    (r"--agent claude-code --scope scopes/v2/claude-code\.toml[^\n]*--brief", "the brief hook's grant"),
+    (r"\.edgewise/grants/claude-code\.(?:claude-code|v2-crew)\.", "the brief hook's grant file"),
+    (
+        r"--agent claude-code --scope (?:scopes/v2/claude-code\.toml|bench/v2/scope-crew\.toml)[^\n]*--brief",
+        "the brief hook's grant",
+    ),
     (r"--agent claude-code --scope <scope file>[^\n]*--brief", "the brief hook's grant"),
     (
         r"\{\"name\": \"claude-code\", \"display\": \"Claude Code\"|"
@@ -640,6 +646,7 @@ CLIENT_LINES: tuple[tuple[str, str], ...] = (
         "claude-code@af1dd51c2eda: 63 newly outdated, 0 back to live, 0 badge changes, 0 decision changes",
     ),
     ("docs/specs/relay-and-hosted-demo.md", "CC[Claude Code]"),
+    ("README.md", "claude-code@af1dd51c2eda     0"),
     ("docs/specs/regions-and-protocol-v2.md", "| `edgewise host` issued world v1's scopes on any store.*"),
     ("site/src/page.html", "*Your agents reach Edgewise over MCP: Claude Code, Claude desktop*"),
     ("site/public/index.html", "*Your agents reach Edgewise over MCP: Claude Code, Claude desktop*"),

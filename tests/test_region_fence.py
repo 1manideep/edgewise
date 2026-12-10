@@ -2,7 +2,7 @@
 nothing less, and no private item in any form an agent with full Cypher can read.
 
 On the tiny invented relate world of ``tests/test_relate_world.py`` (every role's region) and on world v2
-with hashed vectors (Claude Code's grant, which hides Ticket bodies). Each negative control tampers with
+with hashed vectors (QA agent's grant, which hides Ticket bodies). Each negative control tampers with
 a copy of an export, the way a faulty exporter would, and shows which checks catch it. The checks
 through Relate's own MCP server run when Relate 1.5.0 is here (``.bench-tools`` or
 ``EDGEWISE_RELATE_BIN``) and skip otherwise. No test reads a question file or calls a model."""
@@ -33,7 +33,7 @@ from edgewise.relate_world import planted
 from tests.test_relate_world import DIMS, relate_schema, tiny_snapshot
 
 ROOT = Path(__file__).resolve().parents[1]
-CLAUDE_CODE = ROOT / "scopes" / "v2" / "claude-code.toml"
+QA_SCOPE = ROOT / "scopes" / "v2" / "qa.toml"
 ROLES = ("contributor", "maintainer", "release-manager", "security-reviewer")
 CAPS: dict[str, int | None] = {"max_words": 6, "max_seeds": 12, "max_pairs": 8}
 QUICK: dict[str, Any] = {"mcp": False, "raw": False, "sweep": False}
@@ -129,10 +129,10 @@ def contributor(tiny: dict[str, Exported]) -> Exported:
 
 @pytest.fixture(scope="module")
 def v2(v2_store_path: Path, tmp_path_factory: pytest.TempPathFactory) -> Exported:
-    """Claude Code's grant on world v2 (hashed vectors), exported."""
+    """QA agent's grant on world v2 (hashed vectors), exported."""
     folder = tmp_path_factory.mktemp("fence-v2")
-    export = export_for(v2_store_path, CLAUDE_CODE, folder, "claude-code")
-    return Exported(v2_store_path, CLAUDE_CODE, export, None, "v2")
+    export = export_for(v2_store_path, QA_SCOPE, folder, "qa")
+    return Exported(v2_store_path, QA_SCOPE, export, None, "v2")
 
 
 def assert_the_sealed_starts_are_disclosed(result: rf.Result, starts: int) -> None:
@@ -236,7 +236,7 @@ def test_every_role_s_export_is_exactly_its_region(tiny: dict[str, Exported], ro
     assert result.private.items == frozenset(planted.BY_ID) - planted.audience(role)
 
 
-def test_the_claude_code_export_on_world_v2_passes(v2: Exported, tools: Path | None) -> None:
+def test_the_qa_export_on_world_v2_passes(v2: Exported, tools: Path | None) -> None:
     """World v2: the Leadership project's 240 items are the private side; Ticket bodies are hidden, so
     no body and no vector over one may be in the export. The lifecycle sweep runs with Leadership's
     items as its canaries: every hidden id asked for directly, the capped probes and seeds asked, the
@@ -245,7 +245,7 @@ def test_the_claude_code_export_on_world_v2_passes(v2: Exported, tools: Path | N
     assert result.ok, rf.summary(result)
     sweep = check(result, "sweep").numbers
     assert sweep["leaks"] == 0
-    assert sweep["region"] == "claude-code@af1dd51c2eda"
+    assert sweep["region"] == "qa@af1dd51c2eda"
     assert sweep["members"] == 832
     assert sweep["canaries"] == 241  # one per private item and one for the facts no node owns
     assert sweep["forbidden_ids"] == 240
@@ -279,7 +279,7 @@ def test_the_v2_sweep_catches_a_planted_leak(
     caught by the v2 sweep, and by nothing else, since the file itself is clean."""
     from edgewise.relate_world import leaks
 
-    private = rf.private_side("v2", "claude-code", rf.read_graph(v2.store))
+    private = rf.private_side("v2", "qa", rf.read_graph(v2.store))
     planted_text = (
         sorted(private.items)[0] if form == "id" else next(f.text for f in private.forms if f.kind == form)
     )
