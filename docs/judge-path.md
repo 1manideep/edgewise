@@ -75,7 +75,7 @@ same clone: both links answered in 20.0 s, at a load average of 24 to 27.
 0.1.0, from a package index on 127.0.0.1, with an empty `HOME` and only uv on `PATH`
 (`uvx --python 3.13 --index <local index> edgewise demo`). Both links answered 60.3 s after the command with
 Python 3.13 and 61.8 s with 3.11; a second start took 15.8 s and 16.1 s. Outside a clone the world is built
-in `~/.cache/edgewise/worlds/demo-v2.rl` (119 MB) ([uvx-local-index.log](../bench/results/install-timing-2026-12-09/extra/uvx-local-index.log)).
+in `~/.cache/edgewise/worlds/demo-v2.rl` (119 MB and 127 MB) ([uvx-local-index.log](../bench/results/install-timing-2026-12-09/extra/uvx-local-index.log)).
 
 **Python 3.15 does not work.** The embedding model runs on ONNX Runtime, whose newest release (1.32.0) has
 wheels for Python 3.11 to 3.14 only. uv's newest Python is 3.15.2, so `uvx edgewise demo` with no `--python`,
