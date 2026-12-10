@@ -318,6 +318,10 @@ Measured without a token, on a loaded machine ([results](bench/results/anyrepo-2
 
 Without a token GitHub allows 60 API calls an hour; the build spends at most 50. Comments, reviews, diffs and anything private are not fetched, and bodies are cut at 500 characters. What is and is not fetched, the rules and the limits: [docs/anyrepo.md](docs/anyrepo.md).
 
+**A Linear team.** `edgewise world linear ENG` builds a store from one team, with `LINEAR_API_KEY` sent only in the request header and never stored, and a member grant that keeps out every team that is not public. Tested on hand-written recorded responses (`--from examples/linear-larkspur`, no key) with queries validated on Linear's published schema, and run once on a live workspace on Dec 10 (1 team, 15 issues, 18 nodes, built in 3.9 s).
+
+**A Relate store you already have.** `edgewise adopt mine.rl` copies it, then adds an `_id` to each node it can key, the Edgewise meta node and a starter scope (keys and titles only), changing no existing property, label or link. Tested on a store made with relate-db alone. Both: [docs/setup.md](docs/setup.md#a-relate-store-you-already-have-edgewise-adopt).
+
 ## Where the data lives
 
 | Path | What it holds | Size | Where it comes from |

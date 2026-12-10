@@ -198,6 +198,7 @@ SAFE = {
     "past that region._shortest runs the levels",
     ("bench/arms.py", "$ids"): "baseline arm: search hits and one node's neighbours, tens of ids",
     ("relate_world/timing.py", "$ids"): "the few ids a timed walk chose",
+    ("linear/build.py", "$keys"): "chunked: run_chunked in _fenced_items (team keys)",
 }
 
 

@@ -1,0 +1,39 @@
+{
+ "query": "Teams",
+ "variables": {
+  "after": null
+ },
+ "response": {
+  "data": {
+   "teams": {
+    "nodes": [
+     {
+      "id": "team-eng",
+      "key": "ENG",
+      "name": "Engineering",
+      "visibility": "public",
+      "description": "Checkout, orders and the storefront."
+     },
+     {
+      "id": "team-ops",
+      "key": "OPS",
+      "name": "Operations",
+      "visibility": "public",
+      "description": "Hosting, load balancers and on-call."
+     },
+     {
+      "id": "team-sec",
+      "key": "SEC",
+      "name": "Security",
+      "visibility": "private",
+      "description": "Keys, audits and incidents."
+     }
+    ],
+    "pageInfo": {
+     "hasNextPage": false,
+     "endCursor": "t3"
+    }
+   }
+  }
+ }
+}

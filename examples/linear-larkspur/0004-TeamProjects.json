@@ -1,0 +1,79 @@
+{
+ "query": "TeamProjects",
+ "variables": {
+  "team": "team-eng",
+  "after": null
+ },
+ "response": {
+  "data": {
+   "team": {
+    "projects": {
+     "nodes": [
+      {
+       "id": "p-checkout",
+       "slugId": "5e1f0c3a9b27",
+       "name": "Checkout revamp",
+       "description": "One checkout for cards, gift cards and wallets.",
+       "targetDate": "2027-01-31",
+       "status": {
+        "name": "In Progress",
+        "type": "started"
+       },
+       "lead": {
+        "id": "u-ana",
+        "name": "Ana Ruiz",
+        "displayName": "ana"
+       },
+       "teams": {
+        "nodes": [
+         {
+          "id": "team-eng",
+          "key": "ENG",
+          "name": "Engineering",
+          "visibility": "public"
+         }
+        ]
+       }
+      },
+      {
+       "id": "p-keyrot",
+       "slugId": "9c4d2e7f1a08",
+       "name": "Gateway key rotation",
+       "description": "Rotate the gateway signing key every 30 days.",
+       "targetDate": "2027-02-15",
+       "status": {
+        "name": "Planned",
+        "type": "planned"
+       },
+       "lead": {
+        "id": "u-tomek",
+        "name": "Tomek Nowak",
+        "displayName": "tomek"
+       },
+       "teams": {
+        "nodes": [
+         {
+          "id": "team-eng",
+          "key": "ENG",
+          "name": "Engineering",
+          "visibility": "public"
+         },
+         {
+          "id": "team-sec",
+          "key": "SEC",
+          "name": "Security",
+          "visibility": "private"
+         }
+        ]
+       }
+      }
+     ],
+     "pageInfo": {
+      "hasNextPage": false,
+      "endCursor": "p2"
+     }
+    }
+   }
+  }
+ }
+}

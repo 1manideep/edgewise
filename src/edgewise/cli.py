@@ -17,6 +17,7 @@ import typer
 from typer.core import TyperCommand, TyperGroup
 
 from . import audit, clients, crew, ledger, memory, ports, ratchet, region, shares
+from .adopt_cmd import register as register_adopt
 from .anyrepo.commands import register as register_anyrepo
 from .bench.commands import register as register_bench_v2
 from .embed import embedder_for
@@ -40,6 +41,7 @@ from .graphio import Workspace, dump_store, write_store
 from .hosts import HostsError
 from .install import install_app
 from .ledger import LedgerError
+from .linear.commands import register as register_linear
 from .owner import (
     HOME_FILE,
     OwnerError,
@@ -3789,6 +3791,8 @@ def crew_budgets(
 register_bench_v2(bench_app)
 register_world(world_app)
 register_anyrepo(world_app)
+register_linear(world_app)
+register_adopt(app)
 
 if __name__ == "__main__":  # python -m edgewise.cli
     app()
