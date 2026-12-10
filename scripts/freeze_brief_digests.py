@@ -3,7 +3,8 @@
 The lifecycle spec (section 14) promises that with no lifecycle facts, no rules, no pins, lenses or
 shortcuts and path memory off, every brief, every tool result, every tool list, every store digest and
 every exported folder is byte-identical to the frozen commit. This script computes the evidence once, at
-that commit, and ``tests/test_life_regression.py`` recomputes it on every run:
+that commit, and ``tests/test_life_regression.py`` recomputes it on every run. The briefs were frozen
+again, on purpose, at ``BRIEFS_AT``, when what a brief says changed; each record names both commits:
 
 - ``tests/golden/briefs-dev-v2.json``: SHA-256 of arm P's full attached text (the question, then the
   brief block, exactly as the bench attaches it) for each DEV question, keyed by its index in
@@ -47,6 +48,11 @@ FREEZE_FILE = GOLDEN / "life-freeze-v2.json"
 BRIEFS_FORMAT = "edgewise-briefs-dev/1"
 FREEZE_FORMAT = "edgewise-life-freeze/1"
 FROZEN_AT = "a3d0bb5"
+# The brief digests (the DEV briefs, and the demo world's briefs under each golden scope) were frozen again
+# here, on purpose: from this commit a brief reads a question the way it asks (a passive type such as
+# BLOCKED_BY turns round), reads a name or title words where no key is written, trims to the relation
+# asked, and ends a ticket's gist with its status. Everything else in both records is as at FROZEN_AT.
+BRIEFS_AT = "5788fab"
 DEV_QUESTIONS = Path("bench/v2/questions-dev.toml")
 SEED = 7
 V2_STORE_ID = "life-freeze-v2-seed-7"  # fixed, so nothing frozen depends on a random store id
@@ -441,6 +447,7 @@ def freeze_briefs(real_store: Path | None, log: Callable[[str], None]) -> dict[s
     return {
         "format": BRIEFS_FORMAT,
         "frozen_at": FROZEN_AT,
+        "briefs_at": BRIEFS_AT,
         "what": "SHA-256 of arm P's full attached text per DEV question index (crew), and of the same "
         "attached form under the open scope; world v2 seed 7",
         "questions": {"path": DEV_QUESTIONS.as_posix(), "sha256": qsha, "count": len(questions)},
@@ -449,7 +456,7 @@ def freeze_briefs(real_store: Path | None, log: Callable[[str], None]) -> dict[s
 
 
 def freeze_rest(log: Callable[[str], None]) -> dict[str, Any]:
-    out: dict[str, Any] = {"format": FREEZE_FORMAT, "frozen_at": FROZEN_AT}
+    out: dict[str, Any] = {"format": FREEZE_FORMAT, "frozen_at": FROZEN_AT, "briefs_at": BRIEFS_AT}
     with tempfile.TemporaryDirectory(prefix="ew-freeze-rest-") as tmp:
         t = time.perf_counter()
         store = build_v2(Path(tmp) / "demo-v2.rl")

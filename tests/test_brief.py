@@ -276,7 +276,9 @@ def test_brief_feeds_answer_and_keeps_receipts(v2_store_path: Path, tmp_path: Pa
     ew = _walker(v2_store_path, CREW, tmp_path)
     try:
         r = ew.brief("Which person is QRY-64 assigned to?", keys=["QRY-64"], client="c")
-        assert r.text.startswith("QRY-64 (Ticket: Download link shows the wrong totals) -ASSIGNED_TO-> ")
+        assert r.text.startswith(
+            "QRY-64 (Ticket: Download link shows the wrong totals · in progress) -ASSIGNED_TO-> "
+        )
         assert "Ticket:QRY-64" in {n.id for n in r.nodes}
         cited = [n.id.partition(":")[2] for n in r.nodes]
         done = ew.answer("It is assigned.", cited, client="c")

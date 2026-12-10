@@ -14,9 +14,11 @@ region (most coding prompts) it then attaches nothing. So before any of that:
    the full path may attach to any prompt.
 
 2. ``may_name`` asks the planner's own questions of the prompt (brief.py ``plan``): a key-like word that
-   is a key, a title or name written out at word edges, a quoted name written a little differently, a
-   pin's words. It may say yes for a prompt the full brief then finds nothing in (that costs the full
-   path, as before); it never says no for a prompt the full brief would attach to.
+   is a key (with a dot folder's leading dot), a bare word of three letters or more that is a key (a
+   project's or a person's handle, ``brief_topics``), a tracker key written another way or a path by its
+   tail (``brief_keys``), a title or name written out at word edges, a quoted name written a little
+   differently, a pin's words. It may say yes for a prompt the full brief then finds nothing in (that costs
+   the full path, as before); it never says no for a prompt the full brief would attach to.
 
 3. A prompt that may name something is asked of the running demo (``hook_server.py``), which holds the
    store, the model and a walker already, when the demo serves this very store from this very home; the
@@ -38,7 +40,7 @@ that fails never fails the hook). Later prompts of the session, and every other 
 reason on stderr, as before: the model already has the notice.
 
 Only the plain form of the command the installer writes (``--home``, ``--store``, ``--grant``) takes this
-path; any other option goes straight to the full path. This module imports the standard library and two
+path; any other option goes straight to the full path. This module imports the standard library and three
 small modules only, so a prompt that names nothing never imports the walker, the store or numpy. (A
 notice looks for the grant's scope file, and only then imports the scope and grant modules, inside a
 function, to compare digests.)
@@ -58,9 +60,11 @@ import tomllib
 from collections.abc import Sequence
 from contextlib import suppress
 from datetime import UTC, datetime
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from . import brief_keys
 from .running import home_root, running_demo
 from .title_index import TitleIndex
 
@@ -78,10 +82,21 @@ SESSIONS_KEPT = 200  # session ids kept per grant file
 # The planner's patterns (brief.py), copied so this module never imports brief.py; a test pins them equal.
 KEYLIKE = re.compile(r"\w(?:[\w./:-]*\w)?")
 KEY_MARK = re.compile(r"[\d./:_-]")
+DOTS_BEFORE = re.compile(r"(?<![\w./:-])\.+$")
+HANDLE = re.compile(r"[^\W\d_]{3,}")  # brief_topics: a handle is letters only, three or more
 QUOTED = re.compile(r'"([^"]+)"|“([^”]+)”')
 
 # The files whose code decides what a prompt can name; a change to any of them retires every names file.
-_CODE = ("brief.py", "title_index.py", "prebrief.py", "walker.py", "hookfast.py", "_version.py")
+_CODE = (
+    "brief.py",
+    "brief_keys.py",
+    "brief_topics.py",
+    "title_index.py",
+    "prebrief.py",
+    "walker.py",
+    "hookfast.py",
+    "_version.py",
+)
 
 
 def _settings_env() -> list[tuple[str, str]]:
@@ -203,7 +218,18 @@ def may_name(prompt: str, names: Names) -> bool:
     keys = names.keys
     for m in KEYLIKE.finditer(prompt):
         word = m.group(0).strip("./:-")
-        if KEY_MARK.search(word) and (word in keys or word.lower() in keys):
+        if (KEY_MARK.search(word) or HANDLE.fullmatch(word)) and (word in keys or word.lower() in keys):
+            return True
+        dots = DOTS_BEFORE.search(prompt, 0, m.start())
+        dotted = prompt[dots.start() : m.start()] + word if dots is not None else ""
+        if dotted and (dotted in keys or dotted.lower() in keys):
+            return True
+    variants, tails = _key_tables(keys)
+    for m in brief_keys.WRITTEN.finditer(prompt):
+        if variants.held(m.group(1), m.group(2)):
+            return True
+    for m in KEYLIKE.finditer(prompt):
+        if tails.key(m.group(0).rstrip(".")) is not None:
             return True
     for m in QUOTED.finditer(prompt):
         if names.titles.loose_ids(m.group(1) or m.group(2) or ""):
@@ -215,6 +241,13 @@ def may_name(prompt: str, names: Names) -> bool:
         if any(stems and stems <= words for stems in names.pins):
             return True
     return False
+
+
+@lru_cache(maxsize=4)
+def _key_tables(keys: frozenset[str]) -> tuple[brief_keys.Variants, brief_keys.Tails]:
+    """The tables the planner reads keys written another way by, built from the names file's keys as the
+    lexicon builds them from its own (once per names file)."""
+    return brief_keys.Variants.of(keys), brief_keys.Tails.of(keys)
 
 
 # --- asking the running demo ------------------------------------------------------------------------------

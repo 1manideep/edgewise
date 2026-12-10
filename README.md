@@ -18,9 +18,9 @@ It answers QRY-112 and TLY-7. If it does not answer in 60 s, the service is waki
 The link gives your agent this brief, here as `edgewise compare` prints it on your machine ([below](#3-no-model-the-two-links-side-by-side)):
 
 ```text
+TLY-7 is done, so it no longer blocks QRY-49.
 QRY-49  Report filter loses the column order
 ├─ <-BLOCKS- QRY-112  Audit log export ignores the date filter
-├─ -BLOCKS-> QRY-234  Audit log export goes to the wrong address
 └─ <-BLOCKS- TLY-7    Payment retry is late by a day
 ```
 
@@ -236,25 +236,26 @@ no model, no key · 2.3 s
 SCOPED  /mcp/scoped
 demo-scoped · v2-crew · 3,708 items
 ────────────────────────────────────────────────────────────────────────────────
+TLY-7 is done, so it no longer blocks QRY-49.
 QRY-49  Report filter loses the column order
 ├─ <-BLOCKS- QRY-112  Audit log export ignores the date filter
-├─ -BLOCKS-> QRY-234  Audit log export goes to the wrong address
 └─ <-BLOCKS- TLY-7    Payment retry is late by a day
 
 OPEN  /mcp/open
 demo · v2-open · 3,949 items
 ────────────────────────────────────────────────────────────────────────────────
+LDR-13 is done, so it no longer blocks QRY-49.
+TLY-7 is done, so it no longer blocks QRY-49.
 QRY-49  Report filter loses the column order
 ├─ <-BLOCKS- LDR-13   Budget sign-off for the report filter work in Ex…  PRIVATE
 ├─ <-BLOCKS- QRY-112  Audit log export ignores the date filter
-├─ -BLOCKS-> QRY-234  Audit log export goes to the wrong address
 └─ <-BLOCKS- TLY-7    Payment retry is late by a day
 
 why-not LDR-13: The rule excludes Ticket:LDR-13: its exclude reaches it
   (Project:LDR <-IN_PROJECT- Ticket:LDR-13), and a region never enters what its
   exclude reaches.
 
-scoped 4 items, 0 private, ~86 tokens   open 5 items, 1 private, ~109 tokens
+scoped 3 items, 0 private, ~84 tokens   open 4 items, 1 private, ~120 tokens
 ```
 
 The scoped side has no gap where LDR-13 would be. Who may read the private project at all is one query:

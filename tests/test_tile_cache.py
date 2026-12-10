@@ -435,10 +435,12 @@ def test_a_reprice_drops_decoded_rows_only_and_reads_no_tile_again(world: World)
 @dataclass
 class Asked:
     """Each question's brief with no bound, and what asking them all holds: the bytes of rows kept and
-    decoded, the most one of the tiles walked holds decoded, and the most one of them costs open."""
+    decoded, of the field values kept (the statuses a brief writes on its tickets), the most one of the
+    tiles walked holds decoded, and the most one of them costs open."""
 
     want: dict[str, str]
     kept: int
+    facts: int
     dec: int
     tile_dec: int
     est: int
@@ -452,6 +454,7 @@ def asked(world: World) -> Asked:
         return Asked(
             want,
             sum(k.nbytes for k in kept.values()),
+            sum(f.nbytes for f in tb.cache.facts.values()),
             sum(k.dec_bytes for k in kept.values()),
             max(k.dec_bytes for k in kept.values()),
             max(world.m.tiles[t].est for t in kept),
@@ -460,10 +463,18 @@ def asked(world: World) -> Asked:
         tb.close()
 
 
+def open_room(a: Asked) -> int:
+    """Room for every row and field value the questions keep, decoded rows too, and for what is open at
+    once beside them: the one tile a walk reads, or the tiles a field read (the statuses a brief writes)
+    reads together, which ``TileCache._window`` holds to a quarter of the budget."""
+    held = a.kept + a.facts + a.dec
+    return max(held + a.est, -(-held * 4 // 3))
+
+
 def test_a_warm_brief_reads_no_tile_again_although_open_tiles_were_closed(world: World) -> None:
     a = asked(world)
     want = a.want
-    tb = TiledBriefs(world.root, world.scope, budget_mb=(a.kept + a.dec + a.est) / 2**20)
+    tb = TiledBriefs(world.root, world.scope, budget_mb=open_room(a) / 2**20)
     try:
         assert {q: tb.brief(q).text for q in QUESTIONS} == want
         s = tb.cache.stats
@@ -482,12 +493,17 @@ def test_a_warm_brief_reads_no_tile_again_although_open_tiles_were_closed(world:
 
 @pytest.mark.parametrize("which", ["open", "decoded", "kept"])
 def test_briefs_are_the_same_whatever_the_budget_drops(world: World, which: str) -> None:
-    """``open``: room for every row and one open tile, so only open tiles close. ``decoded``: room for
+    """``open``: room for every row and field value and what is open at once (``open_room``), so only
+    open tiles close. ``decoded``: room for
     every kept row beside the most one tile holds decoded and open at once, so no kept row can go (other
     tiles' decoded rows go first), yet less than the questions decode beside an open tile. ``kept``: no
     room, so everything but the tile in use goes."""
     a = asked(world)
-    budget = {"open": a.kept + a.dec + a.est, "decoded": a.kept + a.est + a.tile_dec, "kept": 0}[which]
+    budget = {
+        "open": open_room(a),
+        "decoded": a.kept + a.facts + a.est + a.tile_dec,
+        "kept": 0,
+    }[which]
     tb = TiledBriefs(world.root, world.scope, budget_mb=budget / 2**20)
     try:
         for _ in ("cold", "warm"):

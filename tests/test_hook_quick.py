@@ -28,7 +28,7 @@ from starlette.applications import Starlette
 from starlette.testclient import TestClient
 from typer.testing import CliRunner
 
-from edgewise import brief, hookfast, running
+from edgewise import brief, brief_keys, brief_topics, hookfast, running
 from edgewise.cli import app
 from edgewise.grants import FileRevocationStore, Grant, Home, grant_for_store, revoke
 from edgewise.hook_server import HookBriefs, with_hook
@@ -117,6 +117,8 @@ def test_the_planners_patterns_are_the_quick_paths() -> None:
     assert hookfast.KEYLIKE.pattern == brief._KEYLIKE.pattern
     assert hookfast.KEY_MARK.pattern == brief._KEY_MARK.pattern
     assert hookfast.QUOTED.pattern == brief._QUOTED.pattern
+    assert hookfast.DOTS_BEFORE.pattern == brief._DOTS_BEFORE.pattern
+    assert hookfast.HANDLE.pattern == brief_topics._HANDLE.pattern
 
 
 @pytest.mark.parametrize(
@@ -244,6 +246,13 @@ def test_the_quick_check_never_skips_a_prompt_the_brief_attaches_to(store_path: 
             key = node_id.partition(":")[2]
             prompts += [f"what about {key}?", f"({key.lower()})", f'Status of "{title.upper()}!"']
             prompts += [f"Tell me about {title}", f"the {title.lower()} thing"]
+            if (tracker := brief_keys.TRACKER.fullmatch(key)) is not None:  # written another way: "atl 1"
+                prompts += [
+                    f"what about {tracker[1].lower()} {tracker[2]}?",
+                    f"{tracker[1]}{tracker[2]} again",
+                ]
+            if "/" in key:  # a path by its tail, and under a dot folder
+                prompts += [f"open {key.rsplit('/', 1)[1]}", f"see .{key}"]
         attached = 0
         for prompt in prompts:
             full = names_an_item(brief_once(ew, prompt))

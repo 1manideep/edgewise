@@ -96,8 +96,8 @@ def test_at_120_columns_the_sides_stand_side_by_side(result: Comparison) -> None
     right = [line[split:] for line in lines]
     assert not any("LDR-13" in part or "PRIVATE" in part for part in left)
     assert any("LDR-13" in part and part.rstrip().endswith("PRIVATE") for part in right)
-    assert lines[-1].startswith("scoped 4 items, 0 private, ~")
-    assert re.search(r"open 5 items, 1 private, ~\d+ tokens$", lines[-1])
+    assert lines[-1].startswith("scoped 3 items, 0 private, ~")
+    assert re.search(r"open 4 items, 1 private, ~\d+ tokens$", lines[-1])
 
 
 def test_at_80_columns_the_sides_are_stacked(result: Comparison) -> None:
@@ -109,8 +109,8 @@ def test_at_80_columns_the_sides_are_stacked(result: Comparison) -> None:
     scoped = lines[s:o]
     assert not any("LDR-13" in line or "PRIVATE" in line for line in scoped)
     assert any("LDR-13" in line and line.endswith("PRIVATE") for line in lines[o:])
-    assert "scoped 4 items, 0 private" in "\n".join(lines[-2:])
-    assert "open 5 items, 1 private" in "\n".join(lines[-2:])
+    assert "scoped 3 items, 0 private" in "\n".join(lines[-2:])
+    assert "open 4 items, 1 private" in "\n".join(lines[-2:])
 
 
 def test_the_scoped_side_shows_no_gap_where_the_private_item_would_be(result: Comparison) -> None:
@@ -118,7 +118,13 @@ def test_the_scoped_side_shows_no_gap_where_the_private_item_would_be(result: Co
         lines = _lines(compare.render(result, width))
         s = next(n for n, line in enumerate(lines) if line.startswith("SCOPED"))
         rule = s + 2
-        rows = lines[rule + 1 : rule + 1 + len(result.scoped.items)]
+        # The brief's own lines that are not links stand above the tree: here the closed blocker's.
+        top = rule + 1
+        while not lines[top].startswith("QRY-49"):
+            assert lines[top].startswith("TLY-7 is done, so it no longer blocks QRY-49.")
+            top += 1
+        assert top == rule + 2
+        rows = lines[top : top + len(result.scoped.items)]
         assert rows[0].startswith("QRY-49")
         assert all(row.strip() for row in rows)
         assert rows[-1].lstrip().startswith("└─") or rows[-1][:1] == "└"

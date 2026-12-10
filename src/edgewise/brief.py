@@ -65,7 +65,18 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import TYPE_CHECKING
 
-from . import brief_args, brief_chain, brief_kinds, brief_rank, connect, shortcuts
+from . import (
+    brief_args,
+    brief_chain,
+    brief_keys,
+    brief_kinds,
+    brief_parts,
+    brief_rank,
+    brief_status,
+    brief_topics,
+    connect,
+    shortcuts,
+)
 from .agent_text import normalize
 from .connect import Chain, Entry, RegionGraph, ShortcutEntry
 from .render import count as counted
@@ -80,12 +91,14 @@ BUDGET_CHARS = 1400  # about 350 tokens
 GIST_CHARS = 56
 MAX_DEPTH = 3
 MAX_CHAINS = 14
+MAX_THEN_LINES = 3  # a second part's links from one item, told a line each; more are one listing
 MAX_COUNT_LIST = 30
 MAX_INDUCED = 8
 SAME_KIND_STEPS = 3
 
 _KEYLIKE = re.compile(r"\w(?:[\w./:-]*\w)?")
 _KEY_MARK = re.compile(r"[\d./:_-]")
+_DOTS_BEFORE = re.compile(r"(?<![\w./:-])\.+$")  # dots that start a key word: ".github"
 _HEX = re.compile(r"[0-9a-f]+")
 HASH_MIN = 20  # a key of this many hex digits or more is a hash: a git sha (40), a content digest (64)
 PREFIX_MIN = 7  # the shortest start of a hash a question may write for it (git's own short form)
@@ -167,12 +180,23 @@ class Lexicon:
     alias_index: TitleIndex | None = field(init=False, repr=False, compare=False, default=None)
     hashes: Prefixes = field(init=False, repr=False, compare=False)  # the hash keys, for a short start
     ghost_hashes: Prefixes = field(init=False, repr=False, compare=False)  # the same, of outdated members
+    # Tracker keys written another way ("qry 49") and path tails ("payment-retries.md"), ``brief_keys``.
+    variants: brief_keys.Variants = field(init=False, repr=False, compare=False)
+    ghost_variants: brief_keys.Variants = field(init=False, repr=False, compare=False)
+    tails: brief_keys.Tails = field(init=False, repr=False, compare=False)
+    hexy: bool = field(init=False, repr=False, compare=False)  # some key is a hash or a short one (7+ hex)
 
     def __post_init__(self) -> None:
         self.index = TitleIndex(self.titles)
         self.names = _names(self.gists)
         self.hashes = Prefixes.of(self.keys)
         self.ghost_hashes = Prefixes.of(self.ghost_keys)
+        self.variants = brief_keys.Variants.of(self.keys)
+        self.ghost_variants = brief_keys.Variants.of(self.ghost_keys)
+        self.tails = brief_keys.Tails.of(self.keys)
+        self.hexy = bool(self.hashes.keys) or any(
+            len(k) >= PREFIX_MIN and _HEX.fullmatch(k) and not k.isdigit() for k in self.keys
+        )
         if self.ghost_titles:
             self.ghost_index = TitleIndex(self.ghost_titles)
         if self.alias_titles:
@@ -340,6 +364,26 @@ class Plan:
     # Per kind value, the fields the question named beside it ('the "stable" channel': ``channel``); empty
     # when the label was named beside it instead, which lets any field hold it.
     kind_fields: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    # The words that look like a key and name no item here (``brief_keys.unfound``), as written.
+    unfound: list[str] = field(default_factory=list)
+    # With ``unfound`` and no anchor: the closest items, named only (never walked from).
+    closest: list[str] = field(default_factory=list)
+    # Per named type, the way the question reads it from the anchor (``brief_parts.way``): True against
+    # the stored direction ("what blocks X"), False along it ("what does X block"). A type it reads both
+    # ways is absent. Used only for a type that joins the anchor's kind to itself.
+    ways: dict[str, bool] = field(default_factory=dict)
+    # A question of two parts (``brief_parts.split``): the second part's plan, what it starts from
+    # (``they``: the items this part finds; ``it``: the anchors and those items; ``own``: its own anchors)
+    # and whether it leaves this part's anchors out ("what else").
+    then: Plan | None = None
+    then_from: str = ""
+    then_other: bool = False
+    # The anchors, when the question named them by a word or phrase of theirs and by no key or title
+    # (``brief_topics``): a project's name before its label, a person's handle, words of their titles.
+    topic: brief_topics.Topic | None = None
+    # The types came from a verb that names one by another word ("who owns": ASSIGNED_TO) and from no
+    # type's own name (``brief_parts.verb_types``).
+    verbed: bool = False
 
 
 @dataclass
@@ -449,6 +493,7 @@ def plan(
     life: LifeCtx | None = None,
     fields: Callable[[list[str]], dict[str, dict[str, object]]] | None = None,
     field_names: Mapping[str, Sequence[str]] | None = None,
+    ends: Mapping[str, tuple[frozenset[str], frozenset[str]]] | None = None,
 ) -> Plan:
     """What ``question`` asks of the region (see the module's docstring). ``fields`` reads the visible
     fields of members and ``field_names`` gives the fields each label shows; with them, a quoted value
@@ -464,12 +509,12 @@ def plan(
     acts only where the old reading found nothing, so a doc path that holds a project's name
     (``docs/billing/...``) keeps the old brief wherever that brief found the asked kind."""
 
-    def read(keys_win: bool) -> tuple[Plan, frozenset[str]]:
-        return _plan(
-            question,
+    parts = brief_parts.split(question)
+    if parts is not None:
+        both = _two_parts(
+            parts,
             lex,
             g,
-            keys_win=keys_win,
             schema_types=schema_types,
             allowed_types=allowed_types,
             labels=labels,
@@ -480,13 +525,168 @@ def plan(
             life=life,
             fields=fields,
             field_names=field_names,
+            ends=ends,
+        )
+        if both is not None:
+            return both
+    return _whole(
+        question,
+        lex,
+        g,
+        schema_types=schema_types,
+        allowed_types=allowed_types,
+        labels=labels,
+        keys=keys,
+        types=types,
+        asked_kinds=asked_kinds,
+        search=search,
+        life=life,
+        fields=fields,
+        field_names=field_names,
+        ends=ends,
+    )
+
+
+def _two_parts(
+    parts: brief_parts.Parts,
+    lex: Lexicon,
+    g: RegionGraph,
+    *,
+    schema_types: Sequence[str],
+    allowed_types: Sequence[str],
+    labels: Sequence[str],
+    keys: Sequence[str],
+    types: Sequence[str],
+    asked_kinds: Sequence[str],
+    search: Callable[[str], str | Hit | None] | None,
+    life: LifeCtx | None,
+    fields: Callable[[list[str]], dict[str, dict[str, object]]] | None,
+    field_names: Mapping[str, Sequence[str]] | None,
+    ends: Mapping[str, tuple[frozenset[str], frozenset[str]]] | None,
+) -> Plan | None:
+    """The plan of a question of two parts: the first part's, with the second part's plan as ``then``.
+
+    Gate (a question the old reading answered whole reads as before unless both parts ask something): only
+    when the first part finds an anchor (its own, or the closest match the search gives, which the brief
+    says is one; no count, no ranking) and the second asks for a link type or a kind; the second part is
+    never guessed. None leaves the question to the old reading, whole."""
+    first = _whole(
+        parts.first,
+        lex,
+        g,
+        schema_types=schema_types,
+        allowed_types=allowed_types,
+        labels=labels,
+        keys=keys,
+        types=types,
+        asked_kinds=asked_kinds,
+        search=search,
+        life=life,
+        fields=fields,
+        field_names=field_names,
+        ends=ends,
+    )
+    if not first.anchors or first.count or first.ask is not None or first.unfound:
+        return None
+    second = _whole(
+        parts.second,
+        lex,
+        g,
+        schema_types=schema_types,
+        allowed_types=allowed_types,
+        labels=labels,
+        search=None,
+        life=life,
+        fields=fields,
+        field_names=field_names,
+        ends=ends,
+    )
+    if second.count or second.ask is not None or second.unfound:
+        return None
+    if not second.types:
+        second.types = [t for t in brief_parts.verb_types(parts.second, schema_types) if t in allowed_types]
+        second.mentions = dict.fromkeys(second.types, 1)
+    if not second.types and not second.kinds:
+        return None
+    if second.anchors:
+        first.then_from = "own"
+    else:
+        first.then_from = parts.refers or "they"
+        low = parts.second.lower()
+        second.ways = brief_parts.ways_of(low, parts.at, second.types)
+    first.then = second
+    first.then_other = parts.other
+    return first
+
+
+def _whole(
+    question: str,
+    lex: Lexicon,
+    g: RegionGraph,
+    *,
+    schema_types: Sequence[str],
+    allowed_types: Sequence[str],
+    labels: Sequence[str],
+    keys: Sequence[str] = (),
+    types: Sequence[str] = (),
+    asked_kinds: Sequence[str] = (),
+    search: Callable[[str], str | Hit | None] | None = None,
+    life: LifeCtx | None = None,
+    fields: Callable[[list[str]], dict[str, dict[str, object]]] | None = None,
+    field_names: Mapping[str, Sequence[str]] | None = None,
+    ends: Mapping[str, tuple[frozenset[str], frozenset[str]]] | None = None,
+) -> Plan:
+    """``plan``'s reading of a question of one part (see ``plan``).
+
+    Two gates keep the old reading where it found something. A title inside a longer key is read as part
+    of the key only where the title's anchors find nothing of the asked kind, judged as the old reading
+    judged it, without a verb's type. A verb's type (``Plan.verbed``) trims the brief to the asked relation
+    only where that relation finds something from the anchors; elsewhere the brief stays whole."""
+
+    def read(keys_win: bool, verbs: bool = True) -> tuple[Plan, frozenset[str]]:
+        return _plan(
+            question,
+            lex,
+            g,
+            keys_win=keys_win,
+            verbs=verbs,
+            schema_types=schema_types,
+            allowed_types=allowed_types,
+            labels=labels,
+            keys=keys,
+            types=types,
+            asked_kinds=asked_kinds,
+            search=search,
+            life=life,
+            fields=fields,
+            field_names=field_names,
+            ends=ends,
         )
 
-    p, inside = read(False)
+    keys_win = False
+    p, inside = read(keys_win)
     titled = [a for a in p.anchors if a in inside]
-    if titled and not any(_title_finds(p, g, a) for a in titled):
-        p, _ = read(True)
+    if titled:
+        old = read(keys_win, verbs=False)[0] if p.verbed else p
+        if not any(_title_finds(old, g, a) for a in titled):
+            keys_win = True
+            p, _ = read(keys_win)
+    if p.verbed and not any(_title_finds(p, g, a) for a in p.anchors):
+        p, _ = read(keys_win, verbs=False)
     return p
+
+
+def _type_words(t: str) -> frozenset[str]:
+    """The stems of the words of link type ``t``'s name, but the joiners ("REPORTED_BY": "report")."""
+    return frozenset(stem(p) for p in t.lower().split("_") if p and p not in ("by", "in", "of", "to"))
+
+
+def _only_in(t: str, took: Sequence[str], words: Sequence[str]) -> bool:
+    """Whether every word of the question (``words``, stems) that names type ``t`` is among ``took``, the
+    stems of a title run, and there is one: then the run took the word, and no link of ``t`` was asked."""
+    parts = _type_words(t)
+    said = sum(1 for w in words if w in parts)
+    return said > 0 and sum(1 for w in took if w in parts) >= said
 
 
 def _title_finds(p: Plan, g: RegionGraph, anchor: str) -> bool:
@@ -516,6 +716,7 @@ def _plan(
     g: RegionGraph,
     *,
     keys_win: bool,
+    verbs: bool = True,
     schema_types: Sequence[str],
     allowed_types: Sequence[str],
     labels: Sequence[str],
@@ -526,6 +727,7 @@ def _plan(
     life: LifeCtx | None = None,
     fields: Callable[[list[str]], dict[str, dict[str, object]]] | None = None,
     field_names: Mapping[str, Sequence[str]] | None = None,
+    ends: Mapping[str, tuple[frozenset[str], frozenset[str]]] | None = None,
 ) -> tuple[Plan, frozenset[str]]:
     """``plan``'s reading, with titles inside a longer key read as part of the key (``keys_win``) or as
     titles; and the ids of the titles it took from inside a key."""
@@ -550,7 +752,7 @@ def _plan(
             edge_ok = (i == 0 or not low[i - 1].isalnum()) and (j == len(low) or not low[j].isalnum())
             if edge_ok and free(i, j):
                 if _inside_key(i, j, keyed):
-                    if keys_win:
+                    if keys_win or _labelled_key(i, j, keyed, question, g):
                         continue
                     inside.update(title_ids)
                 taken.append((i, j))
@@ -608,11 +810,12 @@ def _plan(
         if isinstance(t, str) and t in schema_types and t not in named:
             named.append(t)
     named = [t for t in named if t in allowed_types]
+    verbed = False
+    if not named and verbs:  # "who owns", "what is juno working on": a verb that names a type by another word
+        named = [t for t in brief_parts.verb_types(unquoted, schema_types) if t in allowed_types]
+        verbed = bool(named)
     words = [stem(w) for w in _WORD.findall(unquoted)]
-    mentions = {}
-    for t in named:
-        parts = {stem(p) for p in t.lower().split("_") if p and p not in ("by", "in", "of", "to")}
-        mentions[t] = max(1, sum(1 for w in words if w in parts))
+    mentions = {t: max(1, sum(1 for w in words if w in _type_words(t))) for t in named}
 
     toks = brief_kinds.tokens(question, taken)
     phrases = brief_kinds.phrases(toks, labels)
@@ -651,7 +854,66 @@ def _plan(
         # Gate (world v2 stays as it was): only a question the old path found no anchor for, and only when
         # it asks for a ranking or holds a quoted text that names no item; else ``read`` says None.
         ask = brief_rank.read(toks, phrases, types=named, kinds=kinds, values=values, lex=lex, g=g)
-    if not picked and search is not None and not dead and pin is None and ask is None:
+
+    # A word that names a member by its key is here, whatever reading took it: never "not in this region".
+    held = [(a, b) for a, b, _, ids, kind in keyed if kind == "key" and _member_ids(ids, g)]
+
+    def whole(a: int, b: int) -> bool:  # no reading took the word, or only a title written inside it
+        if any(a < y and x < b for x, y in held):
+            return False
+        return all(b <= x or a >= y or (a <= x and y <= b and y - x < b - a) for x, y in taken)
+
+    unfound = brief_keys.unfound(
+        question,
+        lex.variants,
+        lex.tails,
+        lex.hexy,
+        whole,
+        brief_rank.counts_written(question, labels, schema_types),
+    )
+    topic = None
+    if not picked and not dead and pin is None and ask is None and not unfound:
+        # The question names no item by key or title: a project's name before its label, a person's
+        # handle or words of some titles may name them, read against the region's own items only.
+        kept_out = [*taken, *brief_keys.key_spans(question, lex.variants)]
+
+        def topic_of(asked: list[str]) -> brief_topics.Topic | None:
+            return brief_topics.resolve(
+                question,
+                kept_out,
+                lex.gists,
+                lex.keys,
+                g,
+                labels=labels,
+                kinds=kinds,
+                types=asked,
+                ends=ends or {},
+            )
+
+        topic = topic_of(named)
+        if topic is not None and topic.how == "title":
+            # A type whose every word the title run took ("report" in "the report filter") was not asked.
+            took = [stem(w) for w in _WORD.findall(topic.words)]
+            gone = {t for t in named if t not in types and _only_in(t, took, words)}
+            if gone:
+                named = [t for t in named if t not in gone]
+                mentions = {t: n for t, n in mentions.items() if t not in gone}
+                topic = topic_of(named)
+        if topic is not None:
+            picked = list(topic.ids)
+            for item in picked:
+                via[item] = "key" if topic.how == "handle" else "title"
+            if topic.how != "handle":  # "the Exports project", "what did we decide about the report filter":
+                # the items of an asked kind the words name are the answer, not where to look for more of it
+                kinds = [k for k in kinds if k not in {g.labels[g.index[item]] for item in picked}]
+    closest: list[str] = []
+    if unfound and not picked and not dead and pin is None and ask is None:
+        # The question names an item by a key no member has: that item is not here, and the brief says so.
+        # The closest match is named, never walked from, so no line reads as if it were the item asked.
+        hit = search(question) if search is not None else None
+        if hit is not None:
+            closest = [hit.id if isinstance(hit, Hit) else hit]
+    elif not picked and search is not None and not dead and pin is None and ask is None:
         # A quoted phrase that names no item is the best thing to search for; else the whole question.
         named_phrase = [v for v in values if len(v.split()) >= 3]
         hit = search(named_phrase[0] if named_phrase and not count else question)
@@ -666,7 +928,17 @@ def _plan(
             picked, guessed = [hit], True
     to_end = brief_chain.asks_for_end(unquoted.lower())
     at = next((f[0] for f in found if picked and picked[0] in f[2]), len(question))
+    if topic is not None:
+        at = topic.span[0]
     ways = {t: brief_chain.end_way(low, at, t) for t in named} if to_end else {}
+    # A question for the end of a chain reads its ways itself (``end_ways``), so only other questions do.
+    read_ways = brief_parts.ways_of(low, at, named) if picked and not guessed and not to_end else {}
+    if topic is not None and read_ways:  # the items the words name that are linked the asked way come first
+        topic = brief_topics.toward(topic, g, read_ways)
+        via = {item: how for item, how in via.items() if item not in picked}
+        picked = list(topic.ids)
+        for item in picked:
+            via[item] = "title"
     plan_ = Plan(
         picked,
         qualifiers,
@@ -685,6 +957,11 @@ def _plan(
         ask=ask,
         to_end=to_end,
         end_ways=ways,
+        unfound=unfound,
+        closest=closest,
+        ways=read_ways,
+        topic=topic,
+        verbed=verbed,
     )
     return plan_, frozenset(inside)
 
@@ -712,7 +989,9 @@ def _by_prefix(word: str, lex: Lexicon, g: RegionGraph) -> tuple[list[str], str]
 def _key_ids(word: str, lex: Lexicon, g: RegionGraph) -> tuple[list[str], str] | None:
     """The items a key-like word of a question names, and how: a word with a key's mark (a digit or one of
     ``./:_-``) names the key it is, as written or in lower case, else an outdated member's key (``ghost``);
-    a word that names no key that way may be the start of one hash key (``_by_prefix``). None if neither."""
+    a word that names no key that way may be the start of one hash key (``_by_prefix``), or the tail of one
+    path key (``payment-retries.md`` for ``docs/billing/payment-retries.md``, ``brief_keys.Tails``). None
+    if none of these."""
     if _KEY_MARK.search(word):
         ids = lex.keys.get(word) or lex.keys.get(word.lower())
         if ids:
@@ -721,7 +1000,18 @@ def _key_ids(word: str, lex: Lexicon, g: RegionGraph) -> tuple[list[str], str] |
             ids = lex.ghost_keys.get(word) or lex.ghost_keys.get(word.lower())
             if ids:
                 return ids, "ghost"
-    return _by_prefix(word, lex, g)
+    hit = _by_prefix(word, lex, g)
+    if hit is None and (path := lex.tails.key(word)) is not None:
+        ids = _member_ids(lex.keys.get(path, ()), g)
+        if ids:
+            return ids, "key"
+    return hit
+
+
+def _member_ids(ids: Iterable[str], g: RegionGraph) -> list[str]:
+    """``ids`` when an item of them is a member of the region graph, else none (the fence)."""
+    held = list(ids)
+    return held if any(g.local(i) is not None for i in held) else []
 
 
 def _says_no_kind(text: str, lex: Lexicon, g: RegionGraph) -> bool:
@@ -759,11 +1049,39 @@ def _named_keys(
     for m in _KEYLIKE.finditer(question):
         if m.start() in counted:
             continue
-        word = m.group(0).strip("./:-")
-        hit = _key_ids(word, lex, g)
+        word, start = m.group(0).strip("./:-"), m.start()
+        hit = None
+        # A path under a dot folder (".changes/...", ".github/..."): the dots before the word are the key's.
+        dots = _DOTS_BEFORE.search(question, 0, start)
+        if dots is not None:
+            dotted = question[dots.start() : start] + word
+            hit = _key_ids(dotted, lex, g)
+            if hit is not None:
+                word, start = dotted, dots.start()
+        if hit is None:
+            hit = _key_ids(word, lex, g)
         if hit is not None:
-            out.append((m.start(), m.end(), word, *hit))
-    return out
+            out.append((start, m.end(), word, *hit))
+    # A tracker key written another way ("qry 49", "QRY49"), where no word above named a key.
+    spans = [(a, b) for a, b, *_ in out]
+
+    def free(a: int, b: int) -> bool:
+        return all(b <= x or a >= y for x, y in spans)
+
+    def live(key: str) -> list[str]:
+        return _member_ids(lex.keys.get(key, ()), g)
+
+    def old(key: str) -> list[str]:
+        return list(lex.ghost_keys.get(key, ()))
+
+    more: list[tuple[int, int, str, list[str], str]] = []
+    for variants, ids_of, kind in ((lex.variants, live, "key"), (lex.ghost_variants, old, "ghost")):
+        if not variants.table:
+            continue
+        for a, b, text, ids in brief_keys.written_keys(question, variants, ids_of, free, counted):
+            more.append((a, b, text, ids, kind))
+            spans.append((a, b))
+    return sorted([*out, *more], key=lambda x: x[0]) if more else out
 
 
 def _inside_key(i: int, j: int, keyed: Sequence[tuple[int, int, str, list[str], str]]) -> bool:
@@ -772,6 +1090,28 @@ def _inside_key(i: int, j: int, keyed: Sequence[tuple[int, int, str, list[str], 
     whole word, is never inside one. ``plan`` reads such a title as part of the key only when the title
     alone finds nothing of the asked kind (``_title_finds``)."""
     return any(a <= i and j <= b and j - i < b - a for a, b, *_ in keyed)
+
+
+_LABEL_BEFORE = re.compile(r"(?<![\w./:#-])([A-Za-z]+)[ \t]+$")
+
+
+def _labelled_key(
+    i: int, j: int, keyed: Sequence[tuple[int, int, str, list[str], str]], question: str, g: RegionGraph
+) -> bool:
+    """Whether the key that holds the span ``i:j`` is written right after the name of its own item's label
+    ("the file relate/relate-executor/...", "commit 0a1b2c3"): the question says which item it names, so a
+    title inside the key ("Relate", a doc's title) is part of the key, as the key's own label says. Only a
+    region member's key counts (the fence); a key written without its label keeps the old reading."""
+    for a, b, _, ids, kind in keyed:
+        if not (a <= i and j <= b and j - i < b - a) or kind != "key":
+            continue
+        m = _LABEL_BEFORE.search(question, 0, a)
+        if m is None:
+            continue
+        said = stem(m.group(1).lower())
+        if any(stem(g.labels[s].lower()) == said for x in ids if (s := g.local(x)) is not None):
+            return True
+    return False
 
 
 def _pick(
@@ -999,6 +1339,9 @@ class _Out:
     head: list[str] = field(default_factory=list)  # kept lines that lead the brief
     shortcuts: list[tuple[str, str, str, tuple[str, ...]]] = field(default_factory=list)
     budget: int = BUDGET_CHARS
+    ends: dict[str, int] = field(default_factory=dict)  # a chain's last item to the line that tells it
+    status: brief_status.Statuses | None = None  # this brief's statuses; None where no label has one
+    unblocked: set[tuple[str, str]] = field(default_factory=set)  # (blocker, blocked) a line has told
 
 
 def build(
@@ -1010,12 +1353,18 @@ def build(
     budget: int = BUDGET_CHARS,
     life: LifeCtx | None = None,
     announce: bool = False,
+    field_names: Mapping[str, Sequence[str]] | None = None,
 ) -> Brief:
+    """The brief for plan ``p``. ``field_names`` are the fields the scope shows of each label: an item of a
+    label that shows a status field (``brief_status``) has its status at the end of its gist, read through
+    ``fields`` for this brief alone, and a closed blocker gets its line. Without them every gist is the
+    title alone, as it always was."""
     out = _Out()
     out.names = lex.names
     out.gists = lex.gists
     out.life = life
     out.budget = budget
+    out.status = brief_status.Statuses.of(fields, field_names)
     types = frozenset(p.types) if p.types else None
     anchors = [a for a in p.anchors if g.local(a) is not None]
     if life is not None:
@@ -1023,18 +1372,80 @@ def build(
     if not anchors:
         if p.ask is not None:
             return _with_anchors(_done(out, None, _ask(p.ask, g, lex, out), budget), p, anchors)
-        return _with_anchors(_done(out, NOTHING_LINE, "none"), p, anchors)
+        _not_here(p, g, out)
+        return _with_anchors(_done(out, None, "none"), p, anchors)
     if p.guessed:
         out.lines.append(GUESSED_LINE)
-    if p.count:
+    elif p.unfound:
+        out.lines.append(brief_keys.not_here_line(p.unfound))
+    shape = _shape(p, g, anchors, types, fields, out)
+    return _with_anchors(_done(out, None, shape, budget), p, anchors)
+
+
+def _shape(
+    p: Plan,
+    g: RegionGraph,
+    anchors: list[str],
+    types: frozenset[str] | None,
+    fields: Callable[[list[str]], dict[str, dict[str, object]]],
+    out: _Out,
+) -> str:
+    """The lines of the plan's shape, then those of its second part, if it has one (``_then``)."""
+    if p.then is not None and not p.types and not p.kinds and len(anchors) == 1:
+        # The first part asks for no link and no kind ("what does X say"): its anchor, named, is its answer.
+        out.lines.append(_name(out, anchors[0], gists=out.gists))
+        shape = "named"
+    elif p.count:
         shape = _count(p, g, anchors, types, fields, out)
+    elif p.topic is not None and (len(anchors) > 1 or p.topic.how == "title"):
+        shape = _topic(p, p.topic, g, anchors, types, fields, out)
     elif len(anchors) == 1:
         shape = _one(p, g, anchors[0], types, out, fields)
     elif len(anchors) == 2:
         shape = _two(g, anchors[0], anchors[1], types, out)
     else:
         shape = _many(g, anchors[:3], types, out)
-    return _with_anchors(_done(out, None, shape, budget), p, anchors)
+    if p.then is not None:
+        shape = _then(p, p.then, g, anchors, out, fields) or shape
+    return shape
+
+
+def _topic(
+    p: Plan,
+    topic: brief_topics.Topic,
+    g: RegionGraph,
+    anchors: list[str],
+    types: frozenset[str] | None,
+    fields: Callable[[list[str]], dict[str, dict[str, object]]],
+    out: _Out,
+) -> str:
+    """Anchors the question named by a word or phrase of theirs (``Plan.topic``): first how the words were
+    read ("Read "audit log export" as 9 Tickets with a BLOCKS link: QRY-33, ..., and 3 more."), then each
+    anchor's own lines, as a question that named it alone gets. They are items the words may mean, not
+    items to join, so no chain between them is looked for."""
+    labels = {g.labels[g.index[a]] for a in anchors}
+    kind = labels.pop() if len(labels) == 1 else "item"
+    names = ", ".join(_name(out, a, gist=False, gists=out.gists) for a in anchors)
+    held = max(topic.held, len(anchors))
+    linked = f" with a {' or '.join(topic.linked)} link" if topic.linked else ""
+    more = f", and {held - len(anchors)} more" if held > len(anchors) else ""
+    out.lines.append(f'Read "{topic.words}" as {counted(held, kind)}{linked}: {names}{more}.')
+    for a in anchors:
+        _one(p, g, a, types, out, fields)
+    return "topic"
+
+
+def _not_here(p: Plan, g: RegionGraph, out: _Out) -> None:
+    """The lines of a brief with no anchor: ``NOTHING_LINE``, then the keys the question wrote that name
+    nothing here and the closest match, by name and title only."""
+    out.lines.append(NOTHING_LINE)
+    if not p.unfound:
+        return
+    out.lines.append(brief_keys.not_here_line(p.unfound))
+    closest = [c for c in p.closest if g.local(c) is not None]
+    if closest:
+        names = ", ".join(_name(out, c, gists=out.gists) for c in closest)
+        out.lines.append(f"Closest match: {names}.")
 
 
 def _with_anchors(b: Brief, p: Plan, anchors: Sequence[str]) -> Brief:
@@ -1046,9 +1457,46 @@ def _with_anchors(b: Brief, p: Plan, anchors: Sequence[str]) -> Brief:
 def _ask(ask: brief_rank.Ask, g: RegionGraph, lex: Lexicon, out: _Out) -> str:
     """The lines for a question that names no item but asks for a ranking or a title word
     (``brief_rank``): over the region's own graph and titles only."""
-    lines, shape = brief_rank.tell(ask, g, lex, lambda i, gist: _name(out, i, gist=gist, gists=out.gists))
+
+    def name(i: str, gist: bool) -> str:
+        return _name(out, i, gist=gist, gists=out.gists)
+
+    if out.status is None:
+        lines, shape = brief_rank.tell(ask, g, lex, name)
+    else:
+        lines, shape = _ask_held(ask, g, lex, out.status, name)
     out.lines.extend(lines)
     return shape
+
+
+_HOLD = "\x00"  # around a name ``_ask_held`` holds a place for (a character no brief may show)
+_HELD = re.compile(f"{_HOLD}(\\d+){_HOLD}")
+
+
+def _ask_held(
+    ask: brief_rank.Ask,
+    g: RegionGraph,
+    lex: Lexicon,
+    status: brief_status.Statuses,
+    name: Callable[[str, bool], str],
+) -> tuple[list[str], str]:
+    """``brief_rank.tell`` with the statuses of the items it names read in one call: it is told once
+    with a place held for each name, the ids it named are read, and each place gets the name ``name``
+    gives, in the order they were asked for (so the first mention still carries the gist). A ranking
+    writes each name as given; were one measured or left out, or a title to hold the mark itself, the
+    marks would not add up, and it is told again naming for real."""
+    asked: list[tuple[str, bool]] = []
+
+    def hold(i: str, gist: bool) -> str:
+        asked.append((i, gist))
+        return f"{_HOLD}{len(asked) - 1}{_HOLD}"
+
+    lines, shape = brief_rank.tell(ask, g, lex, hold)
+    status.prefetch(i for i, gist in asked if gist)
+    if sum(ln.count(_HOLD) for ln in lines) != 2 * len(asked):
+        return brief_rank.tell(ask, g, lex, name)
+    said = [name(i, gist) for i, gist in asked]
+    return [_HELD.sub(lambda m: said[int(m.group(1))], ln) for ln in lines], shape
 
 
 def _used(p: Plan, anchors: Sequence[str]) -> list[str]:
@@ -1100,17 +1548,15 @@ def _build_life(
     answered = bool(anchors) or pin is not None or any(new is None for _, new in told) or p.ask is not None
     if not anchors:
         shape = _ask(p.ask, g, lex, out) if p.ask is not None else "none"
+        if not answered and p.unfound:
+            _not_here(p, g, out)
+            answered = True
     else:
         if p.guessed:
             out.lines.append(GUESSED_LINE)
-        if p.count:
-            shape = _count(p, g, anchors, types, fields, out)
-        elif len(anchors) == 1:
-            shape = _one(p, g, anchors[0], types, out, fields)
-        elif len(anchors) == 2:
-            shape = _two(g, anchors[0], anchors[1], types, out)
-        else:
-            shape = _many(g, anchors[:3], types, out)
+        elif p.unfound:
+            out.lines.append(brief_keys.not_here_line(p.unfound))
+        shape = _shape(p, g, anchors, types, fields, out)
     b = _done_life(out, None if answered else NOTHING_LINE, shape, budget, p, g, lex, fields, told)
     b.anchors = tuple((a, p.via.get(a, "search" if p.guessed else "title")) for a in anchors)
     if pin is not None:
@@ -1257,6 +1703,8 @@ def _conflict_lines(
         return [], []
     ids = sorted({x for pair in pairs for x in pair})
     props = fields(ids)
+    if out.status is not None:  # the same read gives the statuses the gists below write
+        out.status.feed(ids, props)
     lines: list[str] = []
     gists: list[str] = []
     for a, b in pairs:
@@ -1360,7 +1808,10 @@ def _name(out: _Out, node_id: str, *, gist: bool = True, gists: Mapping[str, str
     title = " ".join(gists.get(node_id, "").split())
     if len(title) > GIST_CHARS:
         title = title[: GIST_CHARS - 3].rstrip() + "..."
-    return f"{name} ({label}: {title})" if title else f"{name} ({label})"
+    # The status comes after the title, which is cut already, so it is never cut (``brief_status``).
+    status = out.status.get(node_id) if out.status is not None else ""
+    said = f"{brief_status.MARK}{status}" if status else ""
+    return f"{name} ({label}: {title}{said})" if title else f"{name} ({label}{said})"
 
 
 def _badge(life: LifeCtx, node_id: str, label: str) -> str:
@@ -1390,6 +1841,19 @@ def _chain_text(
     out: _Out, g: RegionGraph, nodes: Sequence[int], steps: Sequence[Entry], gists: Mapping[str, str]
 ) -> str:
     parts = [_name(out, g.ids[nodes[0]], gists=gists)]
+    _steps_text(out, g, nodes, steps, gists, parts)
+    return " ".join(parts)
+
+
+def _steps_text(
+    out: _Out,
+    g: RegionGraph,
+    nodes: Sequence[int],
+    steps: Sequence[Entry],
+    gists: Mapping[str, str],
+    parts: list[str],
+) -> None:
+    """The steps of a chain after its first item, added to ``parts`` (``_chain_text``)."""
     for k, e in enumerate(steps):
         a, b = g.ids[nodes[k]], g.ids[nodes[k + 1]]
         if isinstance(e, ShortcutEntry):
@@ -1400,7 +1864,6 @@ def _chain_text(
         edge = (b, e.type, a) if e.back else (a, e.type, b)
         if edge not in out.edges:
             out.edges.append(edge)
-    return " ".join(parts)
 
 
 def _shortcut_text(out: _Out, g: RegionGraph, parts: list[str], a: str, b: str, e: ShortcutEntry) -> None:
@@ -1421,6 +1884,42 @@ def _shortcut_text(out: _Out, g: RegionGraph, parts: list[str], a: str, b: str, 
         out.shortcuts.append(use)
 
 
+def _chain_ids(g: RegionGraph, nodes: Sequence[int], steps: Sequence[Entry]) -> list[str]:
+    """The ids ``_chain_text`` names for a chain: its items, and the items a shortcut step passes."""
+    ids = [g.ids[n] for n in nodes]
+    ids += [g.ids[v] for e in steps if isinstance(e, ShortcutEntry) for v in e.via]
+    return ids
+
+
+def _unblocked(out: _Out, mark: int) -> None:
+    """After the chains of a shape: a line for each closed blocker among the links they recorded (those
+    of ``out.edges`` from ``mark`` on), ``TLY-7 is done, so it no longer blocks QRY-49 or TLY-46.``, naming
+    every item it blocks that the text shows (``brief_status``). Only a link of a blocking type between
+    two items the lines so far show counts, and a pair is told once a brief. The line comes right after the
+    chains it speaks of and before any other line of the shape, so the budget, which cuts from the end,
+    never keeps it without them, and a link a cut took says nothing."""
+    status = out.status
+    if status is None or len(out.edges) == mark:
+        return
+    text = "\n".join(out.head + out.lines)
+    blocked: dict[str, list[str]] = {}  # blocker to what it blocks, in the order the links were shown
+    for a, t, b in out.edges[mark:]:
+        if not brief_status.blocks(t):
+            continue
+        by, of = (b, a) if brief_status.blocker_is_target(t) else (a, b)
+        if by == of or (by, of) in out.unblocked or not (_shows(out, a, text) and _shows(out, b, text)):
+            continue
+        held = blocked.setdefault(by, [])
+        if of not in held:
+            held.append(of)
+    for by, items in blocked.items():
+        said = status.get(by)
+        if brief_status.is_closed(said):
+            out.unblocked.update((by, x) for x in items)
+            names = [_name(out, x, gist=False) for x in items]
+            out.lines.append(brief_status.closed_line(_name(out, by, gist=False), said, names))
+
+
 def _one(
     p: Plan,
     g: RegionGraph,
@@ -1435,14 +1934,15 @@ def _one(
     uses = dict(p.mentions) if types else None
     kinds = frozenset(p.kinds)
     deck = _decisions(out, g, kinds)
-    paths = connect.typed_paths(g, s, types, max(1, depth), uses=uses)
+    ways = _ways(p, g, s)
+    paths = _asked(_one_way(connect.typed_paths(g, s, types, max(1, depth), uses=uses), ways), ways, types)
     if kinds:
         hit = [x for x in paths if _is_kind(g, x[0][-1], kinds, deck)]
         if not hit and types is not None:
             more = connect.typed_paths(
                 g, s, types, max(1, depth), uses=uses, last_labels=kinds | _deck_labels(g, deck)
             )
-            hit = [x for x in more if _is_kind(g, x[0][-1], kinds, deck)]
+            hit = [x for x in _asked(_one_way(more, ways), ways, types) if _is_kind(g, x[0][-1], kinds, deck)]
         paths = _with_values(p, g, hit, fields, out)
     # A chain that is the start of a longer one shown says nothing more, so it is dropped.
     kept: list[tuple[list[int], list[Entry]]] = []
@@ -1456,32 +1956,176 @@ def _one(
         kept.sort(key=lambda x: (len(x[1]), [_key(g, n) for n in x[0]]))
     if not kept and (shape := _reach(p, g, s, kinds, types, deck, depth, out, fields)) is not None:
         return shape
+    if not kept and p.guessed:  # a closest match is named, and nothing is said of what it lacks
+        out.lines.append(_name(out, anchor, gists=gists))
+        return "none"
     if not kept:
-        head = _name(out, anchor, gists=gists)
-        kind = "/".join(sorted(kinds))
-        if types and kinds:
-            via = " or ".join(sorted(types))
-            out.lines.append(f"{head}: no {via} link leads to a {kind} in this region.")
-        elif types:
-            out.lines.append(f"{head}: no {' or '.join(sorted(types))} link in this region.")
-        elif kinds:
-            out.lines.append(f"{head}: no link to a {kind} in this region.")
-        else:
-            out.lines.append(f"{head}: no links in this region.")
+        if ways and _empty_sides(p, g, s, types, out, ways):  # "Nothing -BLOCKS-> X" is the whole answer
+            return "none"
+        out.lines.append(_none_line(_name(out, anchor, gists=gists), types, kinds))
         _empty_sides(p, g, s, types, out)
         return "none"
-    # An empty side ("nothing blocks it") often is the answer, so it comes first.
-    _empty_sides(p, g, s, types, out)
-    kept = _to_the_end(p, g, s, kinds, types, deck, depth, kept, out)
-    ends = []
-    for nodes, steps in kept[:MAX_CHAINS]:
+    walks, kept = _to_the_end(p, g, s, kinds, types, deck, depth, kept)
+    told = kept[:MAX_CHAINS]
+    same: list[tuple[int, int, Entry]] = []
+    if kinds and not _is_kind(g, s, kinds, deck):
+        ends = [nodes[-1] for nodes, _ in told]
+        same = _same_kind(g, [n for n in ends if _is_kind(g, n, kinds, deck)], kinds, types, deck)
+    if out.status is not None:  # every item the lines below name, its status read in one call
+        walked = [n for w in walks for nodes, _ in w.paths for n in nodes]
+        paired = [n for a, b, _ in same for n in (a, b)]
+        out.status.prefetch(
+            [anchor, *(g.ids[n] for n in walked + paired), *(i for x in told for i in _chain_ids(g, *x))]
+        )
+    # An empty side ("nothing blocks it") often is the answer, so it comes first; of a closest match it
+    # says nothing the question asked.
+    if not p.guessed:
+        _empty_sides(p, g, s, types, out, ways)
+    for w in walks:
+        _tell_walk(out, g, s, w)
+    mark = len(out.edges)
+    for nodes, steps in told:
         out.lines.append(_chain_text(out, g, nodes, steps, gists))
-        ends.append(nodes[-1])
+        out.ends.setdefault(g.ids[nodes[-1]], len(out.lines) - 1)
+    _unblocked(out, mark)
     if len(kept) > MAX_CHAINS:
         out.lines.append(f"({len(kept) - MAX_CHAINS} more chains not shown.)")
-    if kinds and not _is_kind(g, s, kinds, deck):
-        _same_kind(g, [n for n in ends if _is_kind(g, n, kinds, deck)], kinds, types, out, deck)
+    mark = len(out.edges)
+    for a, b, step in same:
+        out.lines.append(_chain_text(out, g, [a, b], [step], gists))
+    _unblocked(out, mark)
     return "typed"
+
+
+def _then(
+    p: Plan,
+    q: Plan,
+    g: RegionGraph,
+    anchors: list[str],
+    out: _Out,
+    fields: Callable[[list[str]], dict[str, dict[str, object]]],
+) -> str | None:
+    """The second part ``q`` of a question of two parts (``Plan.then``), in the same lines and budget as the
+    first. The shape's name, or None when it adds nothing.
+
+    ``own`` (it names items of its own): its shape, told after the first part's lines. ``they``: one link
+    on from each item the first part found (the ends of the chains it told), of the second part's link
+    types or kind, the way its verb reads them; ``it``: the same from the anchors when they have such
+    links, else from those items. A chain the first part told that ends on an item with exactly one such
+    link goes on in the same line ("TLY-7 -BLOCKS-> QRY-49 -REPORTED_BY-> niko"); more links get lines of
+    their own, up to ``MAX_THEN_LINES``, and past that one listing line ("juno <-ASSIGNED_TO- 78 Tickets:
+    LNT-2, ..."); an item with none says so. "else" leaves the first part's anchors out, and an item with
+    nothing but those says "no other". A link the first part told already is not told again ("what did we
+    decide about the report filter, and who decided it": the decision's DECIDED_BY line answers both)."""
+    q.ends = p.ends
+    types = frozenset(q.types) if q.types else None
+    if p.then_from == "own":
+        own = [a for a in q.anchors if g.local(a) is not None]
+        if not own:
+            return None
+        if len(own) == 1:
+            return _one(q, g, own[0], types, out, fields)
+        return _two(g, own[0], own[1], types, out) if len(own) == 2 else _many(g, own[:3], types, out)
+    found = [i for i in out.ends if i not in anchors]
+    leave = set(anchors) if p.then_other else set()
+    kinds = frozenset(q.kinds)
+    deck = _decisions(out, g, kinds)
+
+    def links(item: str) -> tuple[list[Path], bool]:
+        """The second part's links from ``item``, and whether "else" left some out."""
+        s = g.index[item]
+        paths = _one_way(connect.typed_paths(g, s, types, 1), _ways(q, g, s))
+        if kinds:
+            paths = [x for x in paths if _is_kind(g, x[0][-1], kinds, deck)]
+        kept = [x for x in paths if g.ids[x[0][-1]] not in leave]
+        return sorted(kept, key=lambda x: [_key(g, n) for n in x[0]]), len(kept) < len(paths)
+
+    starts = found
+    if p.then_from == "it":  # the anchor, when it has such links; else what the first part found
+        starts = [a for a in anchors if g.local(a) is not None and links(a)[0]] or found
+    if not starts:
+        return None
+    if out.status is not None:  # every item the lines below may name, its status read in one call
+        out.status.prefetch(
+            [i for item in starts[:MAX_CHAINS] for x in links(item)[0] for i in _chain_ids(g, *x)]
+        )
+    for item in starts[:MAX_CHAINS]:
+        s = g.index[item]
+        paths, left = links(item)
+        new = [x for x in paths if not _told(out, g, x)]
+        if paths and not new:
+            continue
+        paths = new
+        at = out.ends.get(item) if item not in anchors else None
+        if len(paths) == 1 and at is not None:
+            parts: list[str] = []
+            _steps_text(out, g, paths[0][0], paths[0][1], out.gists, parts)
+            out.lines[at] += " " + " ".join(parts)
+        elif len(paths) > MAX_THEN_LINES:
+            lines, _ = brief_chain.tell_many(g, s, paths, [x[0][-1] for x in paths], _voice(out, g))
+            out.lines.extend(lines)
+        elif paths:
+            for nodes, steps in paths:
+                out.lines.append(_chain_text(out, g, nodes, steps, out.gists))
+        elif not p.guessed:  # of a closest match, a link it lacks says nothing the question asked
+            out.lines.append(_none_line(_name(out, item, gists=out.gists), types, kinds, other=left))
+    return "then"
+
+
+def _told(out: _Out, g: RegionGraph, path: Path) -> bool:
+    """Whether every link of ``path`` is in a line the brief told already (``_Out.edges``)."""
+    nodes, steps = path
+    for k, e in enumerate(steps):
+        if isinstance(e, ShortcutEntry):
+            return False
+        a, b = g.ids[nodes[k]], g.ids[nodes[k + 1]]
+        if ((b, e.type, a) if e.back else (a, e.type, b)) not in out.edges:
+            return False
+    return True
+
+
+def _none_line(head: str, types: frozenset[str] | None, kinds: frozenset[str], *, other: bool = False) -> str:
+    """The line that says the walk from ``head`` found nothing of what was asked (``other``: nothing but
+    the items the question said to leave out, "what else")."""
+    kind = "/".join(sorted(kinds))
+    no = "no other" if other else "no"
+    if types and kinds:
+        via = " or ".join(sorted(types))
+        return f"{head}: {no} {via} link leads to a {kind} in this region."
+    if types:
+        return f"{head}: {no} {' or '.join(sorted(types))} link in this region."
+    if kinds:
+        return f"{head}: {no} link to a {kind} in this region."
+    return f"{head}: {no} links in this region."
+
+
+def _ways(p: Plan, g: RegionGraph, s: int) -> dict[str, bool]:
+    """The plan's read ways (``Plan.ways``) of the types that join a kind to itself: only those can be
+    walked from an item both ways, so only those does a way narrow, at the anchor or further on ("what is
+    blocking the Exports project": the tickets in it, and the links that end at them)."""
+    out = {}
+    for t, back in p.ways.items():
+        frm, to = p.ends.get(t, (frozenset(), frozenset()))
+        if frm & to:
+            out[t] = back
+    return out
+
+
+def _asked(paths: list[Path], ways: Mapping[str, bool], types: frozenset[str] | None) -> list[Path]:
+    """Of ``paths``, those with a link of a type the question's verb reads one way (``ways``), when it
+    names other types too: "what is blocking the Exports project" walks IN_PROJECT to reach the project's
+    tickets, and a chain that stops before a BLOCKS link answers nothing it asked."""
+    if not ways or not types or len(types) < 2:
+        return paths
+    return [x for x in paths if any(e.type in ways for e in x[1])]
+
+
+def _one_way(paths: list[Path], ways: Mapping[str, bool]) -> list[Path]:
+    """Of ``paths``, those whose every link of a type in ``ways`` is walked the way the question reads it
+    (``Entry.back`` is True for a link walked against its stored direction)."""
+    if not ways:
+        return paths
+    return [x for x in paths if all(e.back == ways[e.type] for e in x[1] if e.type in ways)]
 
 
 def _with_values(
@@ -1514,6 +2158,8 @@ def _keep_values(
     if not p.kind_values or not ends or fields is None:
         return keep
     props = fields(ends)
+    if out.status is not None:  # the same read gives the ends' statuses
+        out.status.feed(ends, props)
     kind = "/".join(sorted(p.kinds))
     used: list[str] = []
     for v in p.kind_values:
@@ -1601,15 +2247,26 @@ def _reach(
     found = brief_chain.reach(g, s, is_end, named)
     if found is None:
         return None
+    _prefetch_paths(out, g, s, found.paths)
     _empty_sides(p, g, s, types, out)
     keep = _keep_values(p, [g.ids[n] for n in found.ends], fields, out)
     if len(keep) < len(found.ends):
         found = brief_chain.reach(g, s, is_end, named, accept=lambda n: g.ids[n] in keep)
         if found is None:  # every end that holds the value is past the chains' reach: say none is
             return None
+        _prefetch_paths(out, g, s, found.paths)
+    mark = len(out.edges)
     lines, _ = brief_chain.tell_many(g, s, found.paths, found.ends, _voice(out, g))
     out.lines.extend(lines)
+    _unblocked(out, mark)
     return "reach"
+
+
+def _prefetch_paths(out: _Out, g: RegionGraph, s: int, paths: Sequence[Path]) -> None:
+    """Read the statuses of ``s`` and of every item on ``paths`` in one call: ``tell_many`` names any of
+    them, with its gist or in a list, and a closed blocker among them gets its line."""
+    if out.status is not None:
+        out.status.prefetch([g.ids[s], *(g.ids[n] for nodes, _ in paths for n in nodes)])
 
 
 def _to_the_end(
@@ -1621,27 +2278,28 @@ def _to_the_end(
     deck: frozenset[str] | None,
     depth: int,
     kept: list[Path],
-    out: _Out,
-) -> list[Path]:
+) -> tuple[list[brief_chain.Walk], list[Path]]:
     """The asked kind is the anchor's own and a named type joins that kind to itself (Rule REPLACES Rule):
     the chain along it, the way the question's verb points (``Plan.end_ways``; both ways when it names
     neither), followed to where nothing in the region goes on, and said so (``brief_chain.chain_to_end``).
     With no kind asked, the anchor's kind is the one such a chain can end on, for a type the schema says
-    joins that kind to itself. Returns the chains of ``kept`` still to tell: those the full chains hold
-    are dropped.
+    joins that kind to itself. Returns the walks to tell (``_tell_walk``), in order, and the chains of
+    ``kept`` still to tell: those the full chains hold are dropped. Nothing is written here, so the items
+    of both can be read for their status at once.
 
     Gate: only when the question asks for an extreme of the chain in its own words (``p.to_end``: "the
     newest rule that replaces R-3", a ranking along the chain; "which tickets block X now" asks for the
     next link only), and only when some chain goes past what the typed walk told (``depth`` links, and no
     more than the question names the type), so a chain the old brief told whole is told as before."""
     if not p.to_end or not types or (kinds and not _is_kind(g, s, kinds, deck)):
-        return kept
+        return [], kept
     label = g.labels[s]
 
     def is_end(n: int) -> bool:
         return _is_kind(g, n, kinds, deck) if kinds else g.labels[n] == label
 
     told: set[tuple[str, bool]] = set()
+    found: list[brief_chain.Walk] = []
     for t in sorted(types):
         if (t in p.ends or not kinds) and not brief_chain.joins(p.ends, t, label, label):
             continue
@@ -1652,11 +2310,22 @@ def _to_the_end(
         if not any(len(steps) > walked for w in walks for _, steps in w.paths):
             continue
         for w in walks:
-            out.lines.extend(brief_chain.tell_walk(g, s, w, _voice(out, g)))
+            found.append(w)
             told.add((w.type, w.back))
     if not told:
-        return kept
-    return [x for x in kept if not all((e.type, e.back) in told for e in x[1])]
+        return [], kept
+    return found, [x for x in kept if not all((e.type, e.back) in told for e in x[1])]
+
+
+def _tell_walk(out: _Out, g: RegionGraph, s: int, w: brief_chain.Walk) -> None:
+    """A walk ``_to_the_end`` found, told (``brief_chain.tell_walk``: a line per chain, then where the
+    chain ends), with the line of a closed blocker on its chains right after them."""
+    mark = len(out.edges)
+    lines = brief_chain.tell_walk(g, s, w, _voice(out, g))
+    chains = len(w.paths)
+    out.lines.extend(lines[:chains])
+    _unblocked(out, mark)
+    out.lines.extend(lines[chains:])
 
 
 def _rank(out: _Out, g: RegionGraph, n: int) -> int:
@@ -1681,10 +2350,20 @@ def _is_kind(g: RegionGraph, n: int, kinds: frozenset[str], deck: frozenset[str]
     return g.labels[n] in kinds or (deck is not None and g.ids[n] in deck)
 
 
-def _empty_sides(p: Plan, g: RegionGraph, s: int, types: frozenset[str] | None, out: _Out) -> None:
+def _empty_sides(
+    p: Plan,
+    g: RegionGraph,
+    s: int,
+    types: frozenset[str] | None,
+    out: _Out,
+    ways: Mapping[str, bool] | None = None,
+) -> bool:
     """For a named type that joins the anchor's kind to itself (BLOCKS between tickets), say which way
-    has no link at all, so "nothing blocks it" is written down, not left to inference."""
+    has no link at all, so "nothing blocks it" is written down, not left to inference. A type the question
+    reads one way (``ways``: "what blocks X") is told only on that side, and only when it is empty. Whether
+    a line was written for such a type."""
     label = g.labels[s]
+    told = False
     for t in sorted(types or ()):
         frm, to = p.ends.get(t, (frozenset(), frozenset()))
         if label not in frm or label not in to:
@@ -1692,6 +2371,12 @@ def _empty_sides(p: Plan, g: RegionGraph, s: int, types: frozenset[str] | None, 
         row = connect.row(g, s)
         outs = any(e.type == t and not e.back for e in row)
         ins = any(e.type == t and e.back for e in row)
+        way = ways.get(t) if ways else None
+        if way is not None:
+            if ins if way else outs:
+                continue
+            # Tell the asked side alone: "Nothing -T-> X" for links into X, "X -T-> nothing" for links out.
+            outs, ins, told = way, not way, True
         if outs and ins:
             continue
         name = _name(out, g.ids[s], gists=out.gists)  # the title rides on the first mention only
@@ -1702,6 +2387,7 @@ def _empty_sides(p: Plan, g: RegionGraph, s: int, types: frozenset[str] | None, 
             out.lines.append(f"{name} -{t}-> nothing in this region.")
         else:
             out.lines.append(f"Nothing -{t}-> {name}, and {short} -{t}-> nothing, in this region.")
+    return told
 
 
 def _same_kind(
@@ -1709,11 +2395,15 @@ def _same_kind(
     start: list[int],
     kinds: frozenset[str],
     named: frozenset[str] | None,
-    out: _Out,
     deck: frozenset[str] | None = None,
-) -> None:
+) -> list[tuple[int, int, Entry]]:
     """Links among items of the asked kind, of a type the question did not name, from the items shown,
-    up to ``SAME_KIND_STEPS`` away: a newer decision that replaces the one shown."""
+    up to ``SAME_KIND_STEPS`` away: a newer decision that replaces the one shown. Only a type no item has
+    two links of (``_chain_types``: one replaces one, as SUPERSEDES does) is told; a type that fans out
+    (BLOCKS, RELATES_TO) would list the neighbours of every item found, which the question did not ask.
+    Each as ``(a, b, step)``, the one-link chain ``_one`` tells, in the order it tells them."""
+    chains = _chain_types(g)
+    out: list[tuple[int, int, Entry]] = []
     told: set[tuple[int, int, str]] = set()
     reached = set(start)
     frontier = sorted(reached, key=lambda n: _key(g, n))
@@ -1725,6 +2415,7 @@ def _same_kind(
                 if (
                     not _is_kind(g, x, kinds, deck)
                     or (named and e.type in named)
+                    or e.type not in chains
                     or (g.p.hub_doors and g.hub[x])
                 ):
                     continue
@@ -1733,11 +2424,44 @@ def _same_kind(
                     continue
                 told.add((a, b, e.type))
                 step = e if not e.back else connect._flip(g, u, e)
-                out.lines.append(_chain_text(out, g, [a, b], [step], out.gists))
+                out.append((a, b, step))
                 if x not in reached:
                     reached.add(x)
                     nxt.append(x)
         frontier = sorted(nxt, key=lambda n: _key(g, n))
+    return out
+
+
+_chain_lock = threading.Lock()
+_chain_cache: dict[int, frozenset[str]] = {}
+
+
+def _chain_types(g: RegionGraph) -> frozenset[str]:
+    """The link types no item of the region has two links of, in their stored direction: each item
+    replaces (or points to) at most one other, so their links make chains, never fans. Read once per
+    region graph, members only, and dropped with the graph."""
+    key = id(g)
+    with _chain_lock:
+        hit = _chain_cache.get(key)
+    if hit is not None:
+        return hit
+    seen: set[tuple[int, str]] = set()
+    fans: set[str] = set()
+    every: set[str] = set()
+    for u in range(len(g.ids)):
+        for e in connect.row(g, u):
+            if e.back:
+                continue
+            every.add(e.type)
+            if (u, e.type) in seen:
+                fans.add(e.type)
+            seen.add((u, e.type))
+    found = frozenset(every - fans)
+    with _chain_lock:
+        if key not in _chain_cache:
+            weakref.finalize(g, _chain_cache.pop, key, None)
+        _chain_cache[key] = found
+    return found
 
 
 def _two(g: RegionGraph, a: str, b: str, types: frozenset[str] | None, out: _Out) -> str:
@@ -1751,6 +2475,9 @@ def _two(g: RegionGraph, a: str, b: str, types: frozenset[str] | None, out: _Out
             chain = connect.connect(g, s, t, types=types, bounded=False)
     else:
         chain = connect.connect(g, s, t)
+    if out.status is not None:  # every item the lines name, its status read in one call
+        hub = [] if chain.shared_hub is None else [g.ids[chain.shared_hub]]
+        out.status.prefetch([a, b, *hub, *_chain_ids(g, chain.nodes, chain.steps)])
     return _tell_chain(out, g, chain, a, b, types, gists)
 
 
@@ -1775,7 +2502,9 @@ def _tell_chain(
     links = sum(len(e.legs) if isinstance(e, ShortcutEntry) else 1 for e in chain.steps)
     label = "Chain" if chain.status == "linked" or types else "Weak chain (only loose links)"
     out.lines.append(f"{label}, {links} links, {links - 1} between:")
+    mark = len(out.edges)
     out.lines.append(_chain_text(out, g, chain.nodes, chain.steps, gists))
+    _unblocked(out, mark)
     return chain.status
 
 
@@ -1783,15 +2512,19 @@ def _many(g: RegionGraph, anchors: list[str], types: frozenset[str] | None, out:
     gists = out.gists
     idx = [g.index[a] for a in anchors]
     chains = connect.join(g, idx, types)
+    if out.status is not None:  # every item the lines name, its status read in one call
+        out.status.prefetch([*anchors, *(i for c in chains or () for i in _chain_ids(g, c.nodes, c.steps))])
     if chains is None:
         names = ", ".join(_name(out, a, gists=gists) for a in anchors)
         out.lines.append(f"{names}: no item links all of them in this region.")
         return "none"
     meet = chains[0].nodes[-1]
     out.lines.append(f"All {len(anchors)} meet at {_name(out, g.ids[meet], gists=gists)}:")
+    mark = len(out.edges)
     for c in chains:
         if c.steps:
             out.lines.append(_chain_text(out, g, c.nodes, c.steps, gists))
+    _unblocked(out, mark)
     return "join"
 
 
@@ -1816,6 +2549,7 @@ def _count(
     common: set[int] | None = None
     heads = []
     admitted: list[tuple[str, dict[int, list[Entry]]]] = []  # per anchor: item -> the links that count
+    vias: list[set[str]] = []
     for a in anchors:
         ia = g.index[a]
         via = {
@@ -1832,14 +2566,23 @@ def _count(
             if (not kinds or _is_kind(g, e.to, kinds, deck)) and (not via or e.type in via):
                 links.setdefault(e.to, []).append(e)
         admitted.append((a, links))
+        vias.append(via)
         near = set(links)
         common = near if common is None else common & near
+    ids = sorted((g.ids[n] for n in common or set()), key=_id_key)
+    if out.status is not None:
+        # The anchors' gists, and the listed items a blocking link joins to an anchor, read in one call (with
+        # values to filter by, the read of the values gives the listed items' statuses).
+        joined = [] if p.values else [i for i in ids[:MAX_COUNT_LIST] if _blocks_one(g, i, admitted)]
+        out.status.prefetch([*anchors, *joined])
+    for a, via in zip(anchors, vias, strict=True):
         name = _name(out, a, gists=gists)
         heads.append(f"{name} by {' or '.join(sorted(via))}" if via else name)
-    ids = sorted((g.ids[n] for n in common or set()), key=_id_key)
     used: list[str] = []
     if p.values and ids:
         props = fields(ids)
+        if out.status is not None:  # the same read gives the listed items' statuses
+            out.status.feed(ids, props)
         for v in p.values:
             vl = v.lower()
             hits = [i for i in ids if any(str(x).lower() == vl for x in props.get(i, {}).values())]
@@ -1850,6 +2593,7 @@ def _count(
     cond = "".join(f' with "{v}"' for v in used)
     shown = ids[:MAX_COUNT_LIST]
     listed = ", ".join(_name(out, i, gist=False) for i in shown)
+    mark = len(out.edges)
     for i in shown:
         for a, links in admitted:
             for e in sorted(links[g.index[i]], key=lambda x: (x.type, x.back)):
@@ -1860,7 +2604,14 @@ def _count(
     linked = " and ".join(heads)
     tail = f": {listed}{more}." if ids else "."
     out.lines.append(f"Count: {len(ids)} {kind}{cond}, each linked to {linked}{tail}")
+    _unblocked(out, mark)
     return "count"
+
+
+def _blocks_one(g: RegionGraph, i: str, admitted: Sequence[tuple[str, Mapping[int, list[Entry]]]]) -> bool:
+    """Whether a link the count accepts between ``i`` and an anchor is of a blocking type."""
+    n = g.index[i]
+    return any(brief_status.blocks(e.type) for _, links in admitted for e in links.get(n, ()))
 
 
 def _key(g: RegionGraph, n: int) -> tuple[int, str]:
@@ -1996,11 +2747,21 @@ class Briefer:
             life=self.life,
             fields=fields,
             field_names=self.field_names,
+            ends=self.ends,
         )
         p.ends = self.ends
         if p.ask is not None:  # a ranking counts each named type the way the schema's ends allow
             p.ask = brief_rank.settle(p.ask, self.ends)
-        b = build(p, self.graph, self.lex, fields=fields, budget=budget, life=self.life, announce=announce)
+        b = build(
+            p,
+            self.graph,
+            self.lex,
+            fields=fields,
+            budget=budget,
+            life=self.life,
+            announce=announce,
+            field_names=self.field_names,
+        )
         if note:
             b.text = f"{b.text}\n{note}" if b.text else note
         return b

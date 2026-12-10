@@ -588,11 +588,24 @@ def test_a_note_withdrawn_while_a_server_is_serving_is_refused_before_any_tile_c
 
 
 def test_a_withdrawal_the_set_does_not_hold_is_read_once_and_the_set_serves_on_unchanged(
-    store: Store,
+    store: Store, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     tb = TiledBriefs(store.root, store.ew.scope, fenced=store.kept_out(), **store.kw())
     tb.cache.readers = 4
     marks: list[bool] = []
+    # The tiles a field read opens (a count's filter, the status a ticket's gist ends with), apart from
+    # those a walk opens: a refresh drops every field value kept, so a status is read again once after it.
+    by_fields: list[int] = []
+    real_fields = TiledBriefs.fields
+
+    def fields(self: TiledBriefs, ids: list[str]) -> dict[str, dict[str, object]]:
+        before = self.cache.stats.loads
+        try:
+            return real_fields(self, ids)
+        finally:
+            by_fields.append(self.cache.stats.loads - before)
+
+    monkeypatch.setattr(TiledBriefs, "fields", fields)
     try:
         first = {a: tb.brief(a.question, keys=a.keys).text for a in QUESTIONS}
         # A note outside the region is withdrawn: the list moves, the set holds nothing it names.
@@ -606,10 +619,15 @@ def test_a_withdrawal_the_set_does_not_hold_is_read_once_and_the_set_serves_on_u
         assert now is not kept, "the list was read again"
         assert "Doc:not-in-this-region.md" in now
         loads = tb.cache.stats.loads
+        by_fields.clear()
         for a in QUESTIONS:
             assert tb.brief(a.question, keys=a.keys).text == first[a]
             marks.append(tb._args[5] is now)
         assert all(marks), "read once: the mark has not moved again"
+        assert tb.cache.stats.loads == loads + sum(by_fields), "warm again: no walk reads a tile twice"
+        loads = tb.cache.stats.loads
+        for a in QUESTIONS:
+            assert tb.brief(a.question, keys=a.keys).text == first[a]
         assert tb.cache.stats.loads == loads, "warm again, nothing read twice"
     finally:
         tb.close()
