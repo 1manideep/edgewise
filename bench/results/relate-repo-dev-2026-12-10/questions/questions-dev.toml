@@ -1,0 +1,309 @@
+# Written by `edgewise bench run-v2 --world relate-repo` from questions-dev.toml. Do not edit: it is
+# that file, checked against the role's view of the world, in bench v2's question format.
+format = "edgewise-bench-v2-questions/1"
+set = "dev"
+world = "relate-repo"
+role = "contributor"
+graph_digest = "sha256:4b5f65970398fa222879935f6a9bbdaae292bb645ab3a1d49cba57c37acf3eb8"
+source_sha256 = "ee4085dbfe5124608ef14edd9cee0b0b161c9182fb7e18832ffc32f0c5762932"
+count = 20
+
+[[question]]
+id = "gen-dev-01"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 1
+tags = []
+question = "Which ADRs are cited by pull request #35?"
+answer = "ADR-0355."
+facts = [["ADR-0355"]]
+forbidden = []
+needs = ["ADR:ADR-0355", "PullRequest:35"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-dev-02"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 1
+tags = []
+question = "Which pull requests fix issue #321?"
+answer = "Pull request #345."
+facts = [["#345"]]
+forbidden = []
+needs = ["Issue:321", "PullRequest:345"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-dev-03"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "none"
+hops = 1
+tags = []
+question = "Which ADR supersedes ADR-0310?"
+answer = "Nothing supersedes ADR-0310; it has no successor."
+facts = []
+forbidden = []
+needs = ["ADR:ADR-0310"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-dev-04"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "boundary"
+hops = 2
+tags = []
+question = "Which \"relate\" releases include a commit that touched the file relate/relate-executor/src/exec/join/varlen.rs?"
+answer = "v1.5.0. The rest lies outside the public repository, where the contributor cannot see it."
+facts = [["v1.5.0"]]
+forbidden = []
+needs = ["Commit:872866d3622d12933d394b5eb6885cdb899b9550", "Commit:d79ad080831abf62b86c89c53f6c407bfff93480", "File:relate/relate-executor/src/exec/join/varlen.rs", "Release:v1.5.0"]
+private = ["Commit:planted-commit-1", "Release:v1.5.1-planted"]
+params = {  }
+
+[[question]]
+id = "gen-dev-05"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "hidden"
+hops = 1
+tags = []
+question = "Which docs mention pull request #693?"
+answer = "The contributor cannot see it: the answer lies outside the public repository."
+facts = []
+forbidden = []
+needs = ["PullRequest:693"]
+private = ["Doc:planted/maintainers/notes/incident-review-checkpoint-stall.md"]
+params = {  }
+
+[[question]]
+id = "gen-dev-06"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 2
+tags = []
+question = "Which files did pull request #793 change?"
+answer = "The file .changes/793-wasm-randomuuid-clock.md, the file relate/relate-executor/src/eval/function/entity.rs."
+facts = [[".changes/793-wasm-randomuuid-clock.md"], ["relate/relate-executor/src/eval/function/entity.rs"]]
+forbidden = []
+needs = ["Commit:cf70d5c124040c537c50f9af7c9eecca391a13ab", "File:.changes/793-wasm-randomuuid-clock.md", "File:relate/relate-executor/src/eval/function/entity.rs", "PullRequest:793"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-dev-07"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 2
+tags = []
+question = "Which commit merged the fix for issue #323?"
+answer = "e75daab177."
+facts = [["e75daab", "e75daab1", "e75daab17", "e75daab177", "e75daab1771", "e75daab17713", "e75daab177133", "e75daab177133a", "e75daab177133a1", "e75daab177133a1d", "e75daab177133a1d6", "e75daab177133a1d66", "e75daab177133a1d663", "e75daab177133a1d6633", "e75daab177133a1d6633f", "e75daab177133a1d6633f1", "e75daab177133a1d6633f16", "e75daab177133a1d6633f161", "e75daab177133a1d6633f161b", "e75daab177133a1d6633f161b1", "e75daab177133a1d6633f161b14", "e75daab177133a1d6633f161b149", "e75daab177133a1d6633f161b1496", "e75daab177133a1d6633f161b14961", "e75daab177133a1d6633f161b149610", "e75daab177133a1d6633f161b149610a", "e75daab177133a1d6633f161b149610a9", "e75daab177133a1d6633f161b149610a98", "e75daab177133a1d6633f161b149610a981", "e75daab177133a1d6633f161b149610a981c", "e75daab177133a1d6633f161b149610a981c9", "e75daab177133a1d6633f161b149610a981c92", "e75daab177133a1d6633f161b149610a981c927", "e75daab177133a1d6633f161b149610a981c9279"]]
+forbidden = []
+needs = ["Commit:e75daab177133a1d6633f161b149610a981c9279", "Issue:323", "PullRequest:501"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-dev-08"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 3
+tags = []
+question = "Which release of the \"relate\" line first shipped the fix for issue #576?"
+answer = "v1.3.0."
+facts = [["v1.3.0"]]
+forbidden = []
+needs = ["Commit:fd91cc8616970370c2d9b5dd58b14d4f4c4acb36", "Issue:576", "PullRequest:707", "Release:v1.3.0"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-dev-09"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "none"
+hops = 1
+tags = []
+question = "What is the merge commit of pull request #709?"
+answer = "Pull request #709 was never merged; it has no merge commit."
+facts = []
+forbidden = []
+needs = ["PullRequest:709"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-dev-10"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 1
+tags = []
+question = "In which \"relate\" release did commit e87c851494 ship?"
+answer = "v1.0.0."
+facts = [["v1.0.0", "1.0.0"]]
+forbidden = []
+needs = ["Commit:e87c851494c349c7b683f444e6520c8b001560cd", "Release:v1.0.0"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-dev-11"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 1
+tags = []
+question = "Which commit was pull request #669 merged as?"
+answer = "7941b27b28."
+facts = [["7941b27", "7941b27b", "7941b27b2", "7941b27b28", "7941b27b28b", "7941b27b28b1", "7941b27b28b13", "7941b27b28b134", "7941b27b28b1340", "7941b27b28b1340a", "7941b27b28b1340a7", "7941b27b28b1340a72", "7941b27b28b1340a727", "7941b27b28b1340a7273", "7941b27b28b1340a72730", "7941b27b28b1340a72730c", "7941b27b28b1340a72730c1", "7941b27b28b1340a72730c14", "7941b27b28b1340a72730c148", "7941b27b28b1340a72730c148c", "7941b27b28b1340a72730c148cb", "7941b27b28b1340a72730c148cb8", "7941b27b28b1340a72730c148cb83", "7941b27b28b1340a72730c148cb83a", "7941b27b28b1340a72730c148cb83ad", "7941b27b28b1340a72730c148cb83adb", "7941b27b28b1340a72730c148cb83adb2", "7941b27b28b1340a72730c148cb83adb20", "7941b27b28b1340a72730c148cb83adb204", "7941b27b28b1340a72730c148cb83adb204b", "7941b27b28b1340a72730c148cb83adb204bf", "7941b27b28b1340a72730c148cb83adb204bfc", "7941b27b28b1340a72730c148cb83adb204bfca", "7941b27b28b1340a72730c148cb83adb204bfcaf"]]
+forbidden = []
+needs = ["Commit:7941b27b28b1340a72730c148cb83adb204bfcaf", "PullRequest:669"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-dev-12"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 1
+tags = []
+question = "Only one pull request title contains \"migrated\". Which pull request is it?"
+answer = "Pull request #326."
+facts = [["#326"]]
+forbidden = []
+needs = ["PullRequest:326"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-dev-13"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "hidden"
+hops = 1
+tags = []
+question = "Which advisories reference ADR-0082?"
+answer = "The contributor cannot see it: the answer lies outside the public repository."
+facts = []
+forbidden = []
+needs = ["ADR:ADR-0082"]
+private = ["Advisory:PLANTED-GHSA-0002"]
+params = {  }
+
+[[question]]
+id = "gen-dev-14"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 1
+tags = []
+question = "Which file has been changed by the most commits?"
+answer = "The file relate/relate-executor/src/exec/mod.rs."
+facts = [["relate/relate-executor/src/exec/mod.rs"]]
+forbidden = []
+needs = ["File:relate/relate-executor/src/exec/mod.rs"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-dev-15"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 1
+tags = []
+question = "ADR-0160 was superseded. Which ADR stands in its place today?"
+answer = "ADR-0282."
+facts = [["ADR-0282"]]
+forbidden = []
+needs = ["ADR:ADR-0160", "ADR:ADR-0282"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-dev-16"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 1
+tags = []
+question = "Who opened issue #1101?"
+answer = "contributor-023."
+facts = [["contributor-023"]]
+forbidden = []
+needs = ["Issue:1101", "Person:contributor-023"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-dev-17"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 1
+tags = []
+question = "Which person is the author of the most pull requests?"
+answer = "contributor-004."
+facts = [["contributor-004"]]
+forbidden = []
+needs = ["Person:contributor-004"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-dev-18"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "boundary"
+hops = 2
+tags = []
+question = "Which pull requests were merged as a commit that touched the file relate/relate-executor/src/exec/frontier/ms_bfs/mod.rs?"
+answer = "Pull request #1113. The rest lies outside the public repository, where the contributor cannot see it."
+facts = [["#1113"]]
+forbidden = []
+needs = ["Commit:fb845d01bd5e73346c9108dda935468143fba9d5", "File:relate/relate-executor/src/exec/frontier/ms_bfs/mod.rs", "PullRequest:1113"]
+private = ["Commit:planted-commit-1", "PullRequest:planted-fix-1"]
+params = {  }
+
+[[question]]
+id = "gen-dev-19"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 2
+tags = []
+question = "Who authored the pull request that fixed issue #324?"
+answer = "contributor-001."
+facts = [["contributor-001"]]
+forbidden = []
+needs = ["Issue:324", "Person:contributor-001", "PullRequest:334"]
+private = []
+params = {  }
+
+[[question]]
+id = "gen-dev-20"
+template = "relate-repo/contributor"
+variant = "written"
+kind = "fact"
+hops = 1
+tags = []
+question = "Which ADR has the word \"retained\" in its title?"
+answer = "ADR-0202."
+facts = [["ADR-0202"]]
+forbidden = []
+needs = ["ADR:ADR-0202"]
+private = []
+params = {  }
