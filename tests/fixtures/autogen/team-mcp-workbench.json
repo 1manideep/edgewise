@@ -1,0 +1,117 @@
+{
+  "provider": "autogen_agentchat.teams.RoundRobinGroupChat",
+  "component_type": "team",
+  "version": 1,
+  "component_version": 1,
+  "description": "A team that runs a group chat with participants taking turns in a round-robin fashion\nto publish a message to all.",
+  "label": "RoundRobinGroupChat",
+  "config": {
+    "name": "RoundRobinGroupChat",
+    "description": "A team of agents.",
+    "participants": [
+      {
+        "provider": "autogen_agentchat.agents.AssistantAgent",
+        "component_type": "agent",
+        "version": 2,
+        "component_version": 2,
+        "description": "An agent that provides assistance with tool use.\nThe :meth:`on_messages` returns a :class:`~autogen_agentchat.base.Response`\nin which :attr:`~autogen_agentchat.base.Response.chat_message` is the final\nresponse message.",
+        "label": "AssistantAgent",
+        "config": {
+          "name": "gemini",
+          "model_client": {
+            "provider": "autogen_ext.models.openai.OpenAIChatCompletionClient",
+            "component_type": "model",
+            "version": 1,
+            "component_version": 1,
+            "description": "Chat completion client for OpenAI hosted models.",
+            "label": "OpenAIChatCompletionClient",
+            "config": {
+              "model": "gpt-4o-mini",
+              "api_key": "**********"
+            }
+          },
+          "workbench": [
+            {
+              "provider": "autogen_ext.tools.mcp.McpWorkbench",
+              "component_type": "workbench",
+              "version": 1,
+              "component_version": 1,
+              "description": "A workbench that wraps an MCP server and provides an interface\nto list and call tools provided by the server.",
+              "label": "McpWorkbench",
+              "config": {
+                "server_params": {
+                  "command": "edgewise",
+                  "args": [
+                    "serve",
+                    "--store",
+                    "demo-v2.rl",
+                    "--grant",
+                    "gemini.token",
+                    "--home",
+                    ".edgewise"
+                  ],
+                  "encoding": "utf-8",
+                  "encoding_error_handler": "strict",
+                  "type": "StdioServerParams",
+                  "read_timeout_seconds": 60.0
+                },
+                "tool_overrides": {}
+              }
+            }
+          ],
+          "model_context": {
+            "provider": "autogen_core.model_context.UnboundedChatCompletionContext",
+            "component_type": "chat_completion_context",
+            "version": 1,
+            "component_version": 1,
+            "description": "An unbounded chat completion context that keeps a view of the all the messages.",
+            "label": "UnboundedChatCompletionContext",
+            "config": {}
+          },
+          "description": "Support for the Help center",
+          "system_message": "Answer from the Help center's docs and nothing else.",
+          "model_client_stream": false,
+          "reflect_on_tool_use": false,
+          "tool_call_summary_format": "{result}",
+          "max_tool_iterations": 1,
+          "metadata": {}
+        }
+      }
+    ],
+    "termination_condition": {
+      "provider": "autogen_agentchat.base.OrTerminationCondition",
+      "component_type": "termination",
+      "version": 1,
+      "component_version": 1,
+      "label": "OrTerminationCondition",
+      "config": {
+        "conditions": [
+          {
+            "provider": "autogen_agentchat.conditions.TextMentionTermination",
+            "component_type": "termination",
+            "version": 1,
+            "component_version": 1,
+            "description": "Terminate the conversation if a specific text is mentioned.",
+            "label": "TextMentionTermination",
+            "config": {
+              "text": "TERMINATE"
+            }
+          },
+          {
+            "provider": "autogen_agentchat.conditions.MaxMessageTermination",
+            "component_type": "termination",
+            "version": 1,
+            "component_version": 1,
+            "description": "Terminate the conversation after a maximum number of messages have been exchanged.",
+            "label": "MaxMessageTermination",
+            "config": {
+              "max_messages": 20,
+              "include_agent_event": false
+            }
+          }
+        ]
+      }
+    },
+    "emit_team_events": false
+  }
+}

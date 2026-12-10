@@ -7,7 +7,7 @@ import os
 import re
 import sys
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
@@ -3147,14 +3147,26 @@ def _crew_errors() -> tuple[type[BaseException], ...]:
 
 def _show_chart(h: Home, store: Path, names: list[str], ledger_file: Path | None) -> list[crew.Statement]:
     with Store.open(store) as st:
-        recs = crew.crews_on(h, st)
-        chart = crew.refresh(h, st, [r for r in recs if r["name"] in names], ledger_file)
+        recs = [r for r in crew.crews_on(h, st) if r["name"] in names]
+        chart = crew.refresh(h, st, recs, ledger_file)
+        budgets = crew.budget_lines(h, st, recs)
     rows, statement = crew.show(chart.path, names)
     _crew_table(rows)
+    if budgets:
+        typer.echo("\nBudgets, as each grant pins them:")
+        for line in budgets:
+            typer.echo(f"  {line}")
     return [statement]
 
 
 def _configs(h: Home, rec: dict[str, Any], which: str, role: str | None = None) -> None:
+    autogen = rec.get("framework") == "autogen"
+    if which == "autogen" or (which == "both" and autogen):
+        for key, text in crew.autogen_configs(h, rec):
+            if role is None or key == role:
+                typer.echo(f"\nAutoGen, {key} (autogen_ext McpWorkbench over stdio):\n")
+                typer.echo(text.rstrip())
+        return
     for key, crewai_text, langgraph_text in crew.configs(h, rec):
         if role is not None and key != role:
             continue
@@ -3168,7 +3180,11 @@ def _configs(h: Home, rec: dict[str, Any], which: str, role: str | None = None) 
 
 ConfigOpt = Annotated[
     str,
-    typer.Option("--config", help="Print each role's MCP client config: crewai, langgraph, both or none."),
+    typer.Option(
+        "--config",
+        help="Print each role's MCP client config: crewai, langgraph, autogen, both (crewai and langgraph; "
+        "autogen for an AutoGen crew) or none.",
+    ),
 ]
 
 
@@ -3177,7 +3193,8 @@ def crew_import(
     folder: Annotated[
         Path,
         typer.Argument(
-            help="The crew folder: CrewAI's crew.jsonc or config/agents.yaml, and edgewise-crew.toml."
+            help="The crew folder: CrewAI's crew.jsonc or config/agents.yaml, or AutoGen's team.json, "
+            "and edgewise-crew.toml."
         ),
     ],
     store: StoreOpt = Path("data/demo-v2.rl"),
@@ -3189,11 +3206,11 @@ def crew_import(
     home: HomeOpt = None,
     ledger_file: LedgerOpt = None,
 ) -> None:
-    """Give every agent of a CrewAI (or LangGraph) crew its own identity and grant on the store, and draw
-    the crew into the ledger as an org chart. Run it again after editing the crew: it shows what would be
-    added, changed and removed, and changes nothing without --yes."""
-    if config not in ("crewai", "langgraph", "both", "none"):
-        _fail("--config takes crewai, langgraph, both or none.")
+    """Give every agent of a CrewAI, AutoGen (or LangGraph) crew its own identity and grant on the store,
+    and draw the crew into the ledger as an org chart. Run it again after editing the crew: it shows what
+    would be added, changed and removed, and changes nothing without --yes."""
+    if config not in ("crewai", "langgraph", "autogen", "both", "none"):
+        _fail("--config takes crewai, langgraph, autogen, both or none.")
     h = Home(home)
     path = shipped(store)
     try:
@@ -3203,9 +3220,13 @@ def crew_import(
     except _crew_errors() as e:
         _fail(str(e))
     agents = len(spec.roles)
+    kind = f" ({spec.layout})" if spec.framework == "autogen" else ""
     typer.echo(
-        f"{spec.name}: a {spec.framework} crew of {agents} agent{'s' if agents != 1 else ''}, on {path}"
+        f"{spec.name}: {'an' if spec.framework == 'autogen' else 'a'} {spec.framework} crew{kind} of "
+        f"{agents} agent{'s' if agents != 1 else ''}, on {path}"
     )
+    for person in spec.people:
+        typer.echo(f"{person} is a UserProxyAgent, a person: it gets no role and no grant.")
     typer.echo("")
     _crew_table(
         [
@@ -3278,14 +3299,16 @@ def crew_show(
 def crew_config(
     name: Annotated[str, typer.Argument(help="The crew.")],
     role: Annotated[str | None, typer.Option("--role", help="Only this role.")] = None,
-    for_: Annotated[str, typer.Option("--for", help="crewai, langgraph or both.")] = "both",
+    for_: Annotated[
+        str, typer.Option("--for", help="crewai, langgraph, autogen or both (autogen for an AutoGen crew).")
+    ] = "both",
     home: HomeOpt = None,
 ) -> None:
-    """Each role's MCP client config: `edgewise serve` with that role's grant, for CrewAI or LangGraph.
-    Config text only: nothing is installed."""
+    """Each role's MCP client config: `edgewise serve` with that role's grant, for CrewAI, LangGraph or
+    AutoGen. Config text only: nothing is installed."""
     h = Home(home)
-    if for_ not in ("crewai", "langgraph", "both"):
-        _fail("--for takes crewai, langgraph or both.")
+    if for_ not in ("crewai", "langgraph", "autogen", "both"):
+        _fail("--for takes crewai, langgraph, autogen or both.")
     try:
         rec = crew.load_record(h, name)
     except crew.CrewError as e:
@@ -3514,6 +3537,99 @@ def crew_drift(
         typer.echo("  Issue one with: edgewise ratchet --agent <agent> --store <store> --since " + since)
     else:
         typer.echo("\n(--ledger-only: no sync, no check against the chain, no narrower grant proposed.)")
+    _cypher(found.statements)
+
+
+def _next_call(row: Mapping[str, Any], now: float) -> str:
+    """When the role may next call the tool, worded as the guard words it (``14:05 UTC``, with the date on
+    another day): after its window frees a call and its hours open, or now."""
+    from .budgets import hours_minutes, next_start, when
+
+    at = now
+    if row["next_ms"] is not None:
+        at = max(at, int(row["next_ms"]) / 1000)
+    if row["hours"] is not None:
+        start, end = hours_minutes(str(row["hours"]))
+        minute = int(at % 86400 // 60)
+        inside = start <= minute < end if start < end else minute >= start or minute < end
+        if not inside:
+            at = next_start(start, at)
+    return "now" if at == now else when(at, now)
+
+
+@crew_app.command("budgets")
+def crew_budgets(
+    crew_name: CrewOpt = None,
+    store: CrewStoreOpt = None,
+    home: HomeOpt = None,
+    ledger_file: LedgerOpt = None,
+) -> None:
+    """Each role's budget, as its grant pins it, against what its receipts spent in the window that ends
+    now: calls per tool, the hours a tool is open, each model pool's calls and characters, the calls the
+    budget refused, and which roles share a tool that some role has used up."""
+    h = Home(home)
+    try:
+        path = _crew_store(h, store, crew_name)
+        with Store.open(path) as st:
+            found = crew.budgets(h, st, path, crew.crews_on(h, st, crew_name), ledger_file)
+    except _crew_errors() as e:
+        _fail(str(e))
+    now = found.now
+    stamp = datetime.fromtimestamp(now, UTC).strftime("%Y-%m-%d %H:%M UTC")
+    if not found.tools and not found.pools:
+        typer.echo(
+            'No role has a budget: add [agents.<name>.budget] or [models."<llm>"] to edgewise-crew.toml '
+            "and import again."
+        )
+        _cypher(found.statements)
+        return
+    typer.echo(f"Budgets against the receipts, in each window that ends now ({stamp}):")
+    if found.tools:
+        typer.echo("\nTools:\n")
+        rows: list[dict[str, object]] = []
+        for r in found.tools:
+            limit = [f"{r['max_calls']:,} per {r['per']}"] if r["max_calls"] is not None else []
+            limit += [f"{r['hours']} UTC"] if r["hours"] is not None else []
+            rows.append(
+                {
+                    "role": r["role"],
+                    "tool": r["tool"],
+                    "budget": ", ".join(limit),
+                    "used": f"{r['used']:,} of {r['max_calls']:,}" if r["max_calls"] is not None else None,
+                    "next call": _next_call(r, now),
+                    "hours": None if r["hours"] is None else "open" if r["in_hours"] else "closed",
+                    "refused": r["refused"],
+                }
+            )
+        _crew_table(rows)
+    if found.pools:
+        typer.echo("\nModel pools:\n")
+        _crew_table(
+            [
+                {
+                    "pool": r["pool"],
+                    "roles": r["roles"],
+                    "calls": f"{r['calls']:,} of {r['max_calls']:,}"
+                    if r["max_calls"] is not None
+                    else r["calls"],
+                    "characters": f"{r['chars']:,} of {r['max_chars']:,}"
+                    if r["max_chars"] is not None
+                    else r["chars"],
+                    "per": r["per"],
+                    "refused": r["refused"],
+                }
+                for r in found.pools
+            ]
+        )
+    typer.echo("\nRoles that share a tool some role has used up:")
+    if not found.shared:
+        typer.echo("  none: no role has used up a tool's calls.")
+    for r in found.shared:
+        others = ", ".join(r["shared_with"]) or "no other role"
+        typer.echo(
+            f"  {r['role']} used up {r['tool']} ({r['used']:,} of {r['max_calls']:,} calls per {r['per']}); "
+            f"also granted {r['tool']}: {others}."
+        )
     _cypher(found.statements)
 
 
