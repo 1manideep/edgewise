@@ -127,8 +127,15 @@ def test_the_first_screen_table_holds_the_four_numbers_from_their_sources() -> N
     assert table["Input tokens per question, median"] == [f"{p['tokens']:,}", f"{r['tokens']:,}"]
     assert table["Correct, of 60 test questions"] == [str(p["correct"]), f"{r['correct']}: a tie"]
     assert abs(p["correct"] - r["correct"]) <= 1  # type: ignore[operator]
-    label = f"Planted private items reached in {sweep['calls']:,} tool calls on Relate's own repository"
+    label = "Planted private items reached on Relate's own repository"
     assert table[label] == ["0", str(sweep["control"])]
+    # the 0 is over the full sweep's calls; the control is a lighter sweep (leak-check.md, "Negative control")
+    assert f"Edgewise's 0 is over {sweep['calls']:,} tool calls" in FIRST_SCREEN
+    assert (
+        "the 27 is a lighter sweep with each role's exclusions taken out".replace("27", str(sweep["control"]))
+        in FIRST_SCREEN
+    )
+    assert "swept with every probe but the single words and the seeds" in LEAKS
     assert len(table) == 4
 
 

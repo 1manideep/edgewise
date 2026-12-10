@@ -25,9 +25,9 @@ It answers QRY-112 and TLY-7. LDR-13, which also blocks QRY-49, is in the owner'
 | Private items handed to the model, per run | **0** | 16 to 17 |
 | Input tokens per question, median | **401** | 10,370 |
 | Correct, of 60 test questions | **56** | 55: a tie |
-| Planted private items reached in 44,123 tool calls on Relate's own repository | **0** | 27 |
+| Planted private items reached on Relate's own repository | **0** | 27 |
 
-With Edgewise: the brief attached to the prompt (`claude-sonnet-5-5`, 3 runs). Without: Relate's own MCP server, told the same thing about the private project; in the last row, the same sweep with the boundary taken out, and no model ([Results](#results)).
+With Edgewise: the brief attached to the prompt (`claude-sonnet-5-5`, 3 runs). Without: Relate's own MCP server, told the same thing about the private project; in the last row, no model: Edgewise's 0 is over 44,123 tool calls, and the 27 is a lighter sweep with each role's exclusions taken out ([Results](#results)).
 
 ## For judges
 
@@ -99,18 +99,23 @@ The Relate features it uses:
 
 - **Constraints:** node ids are unique ([edgewise.schema.toml](edgewise.schema.toml)).
 - **Full-text and vector indexes:** the `english` analyzer, and vectors from `BAAI/bge-small-en-v1.5`, embedded on your machine.
-- **Hybrid search:** `COMBINE` of a vector and a full-text index with weighted rank fusion, on the region's own index.
+- **Hybrid search:** meaning search on a vector index and keyword search, fused by rank in one plain Cypher statement on the region's own index. With Relate's `hybrid-search` preview on, `COMBINE` gives the same ranks ([both ways](docs/relate.md#hybrid-search-with-and-without-the-preview-flag)).
 - **Transactions:** an import commits in pieces under a 64 MiB budget; a region write is all or nothing.
 - **Read-only opens** for every agent-facing read, and **in-memory databases** for each region's index.
 - **WebAssembly:** the browser explorer runs the same queries on `@relate/relate-wasm` 1.5.0.
 - **MCP:** Relate's own server (`relate serve --mcp stdio --read-only --safe`) is the bench's baseline.
 - **The CLI:** every owner question as plain Cypher you can run yourself ([docs/relate-recipes.md](docs/relate-recipes.md)).
 
-**Every search sees only the region.** A label's first search copies its members into the region index, with only the fields the grant allows; the search then runs there:
+**Every search sees only the region.** A label's first search copies its members into the region index, with only the fields the grant allows. The search then runs there: meaning search on the vector index, and keyword hits from Edgewise's own postings of the region's words (`$kw`), fused by rank in one statement:
 
 ```cypher
 MATCH (:EwRegion {id: $rid})-[:SEES]->(n:Ticket) RETURN n._id AS id, n {.key, .title, ._emb_title} AS props
-MATCH (n:Ticket) SEARCH n IN (COMBINE (VECTOR INDEX vec_Ticket_title FOR $v LIMIT $k, FULLTEXT INDEX ft_Ticket_title FOR $q LIMIT $k) USING WRRF WITH CONSTANT $c) SCORE AS score RETURN n._id AS id, score ORDER BY score DESC, id
+CALL { MATCH (n:Ticket) SEARCH n IN (VECTOR INDEX vec_Ticket_title FOR $v LIMIT $k) SCORE AS s RETURN 0 AS kind, n._id AS id, s
+       UNION ALL UNWIND $kw AS r RETURN 1 AS kind, r.id AS id, r.s AS s }
+WITH kind, id, max(s) AS best ORDER BY kind, best DESC, id
+WITH kind, collect(id) AS ids UNWIND range(0, size(ids) - 1) AS i
+WITH ids[i] AS id, 1.0 / ($c + i + 1) AS part
+WITH id, sum(part) AS score RETURN id, score ORDER BY score DESC, id
 ```
 
 A search over the whole store, joined to the region afterwards, would rank members among nodes the agent cannot see ([why, with the test](docs/relate.md#why-search-runs-on-the-region-index)).
@@ -268,14 +273,14 @@ Pre-registered, not run yet. The plan was approved before any model answered one
 
 Real data, no model and no questions: the Relate repository at `5be7da681286` as a graph, with 15 private items planted on real nodes ([PLANTED.md](data/relate-repo/PLANTED.md)) and four role grants ([scopes/relate/](scopes/relate/)). The sweep probes every role with every planted item's key, title and words, walks from every seed, and asks directly for each forbidden item:
 
-| Role | Region | Tool calls | Real nodes returned | Forbidden planted items reached | Same sweep, fence taken out |
+| Role | Region | Tool calls | Real nodes returned | Forbidden planted items reached | Fence taken out, lighter sweep |
 |---|---|---|---|---|---|
 | contributor | 7,890 nodes | 14,817 | 4,054 | **0 of 15** | 14 of 15 |
 | maintainer | 7,896 nodes | 15,396 | 4,024 | **0 of 9** | 8 of 9 |
 | release-manager | 5,826 nodes | 11,687 | 3,281 | **0 of 12** | 5 of 12 |
 | security-reviewer | 15 nodes | 2,223 | 6 | **0 of 6** | 0 of 6 (its fence takes nothing away) |
 
-All 171 direct requests (a walk from a forbidden item, a path to it, an answer citing it, `why` on another role's answer) were refused. An item counts as reached if a call returns it, names it by key or title in text the agent reads, or leaves it in a receipt. The check fails if any role reaches one, misses one it may see, or if the control reaches none. Rerun it with `edgewise world relate`, then `edgewise world relate-leaks --summary data/relate-repo/leak-check.md` ([full results](data/relate-repo/leak-check.md)).
+All 171 direct requests (a walk from a forbidden item, a path to it, an answer citing it, `why` on another role's answer) were refused. An item counts as reached if a call returns it, names it by key or title in text the agent reads, or leaves it in a receipt. The control in the last column takes each role's fence out and sweeps again, without the single-word probes and the seed walks. The check fails if any role reaches one, misses one it may see, or if the control reaches none. Rerun it with `edgewise world relate`, then `edgewise world relate-leaks --summary data/relate-repo/leak-check.md` ([full results](data/relate-repo/leak-check.md)).
 
 ## Crew Org Chart, enforced
 
@@ -349,7 +354,7 @@ The full threat model is [one page of the spec](docs/specs/regions-and-protocol-
 
 ## What Edgewise uses, and how it was built
 
-- **Relate:** the embedded Python package `relate-db` 1.5.0 (one `.rl` file per store, Cypher, uniqueness constraints, full-text and vector indexes, `COMBINE` hybrid search under its preview flag, transactions, read-only opens, in-memory databases), `@relate/relate-wasm` 1.5.0 for the browser explorer, and Relate's own CLI and MCP server for the recipes and the bench's baseline.
+- **Relate:** the embedded Python package `relate-db` 1.5.0 (one `.rl` file per store, Cypher, uniqueness constraints, full-text and vector indexes, rank fusion in plain Cypher (`COMBINE` under its preview flag, in the parity tests), transactions, read-only opens, in-memory databases), `@relate/relate-wasm` 1.5.0 for the browser explorer, and Relate's own CLI and MCP server for the recipes and the bench's baseline.
 - **Third-party tools:** [Ratchet](https://pypi.org/project/ratchet-authz-core/) (`ratchet-authz-core`), Manideep's own open-source authorization library, written before the hackathon and used unchanged as a dependency; [fastembed](https://github.com/qdrant/fastembed) with the `BAAI/bge-small-en-v1.5` model for local embeddings; the [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk); [Typer](https://typer.tiangolo.com/) for the command line; pydantic, PyYAML, NumPy and websockets; and, for the bench only, the Anthropic Python SDK.
 - **AI tools:** AI coding tools were used throughout. An AI coding agent wrote most of the code, the tests, the demo data, world v1's 20 questions and the code that generates world v2's 60 test and 30 dev questions, working from a plan and design that Manideep directed, milestone by milestone, with every decision and deviation recorded in `docs/DESIGN.md`. Manideep reviewed each milestone, made the product and research decisions, and writes the questions for the private bench on his own data himself.
 <!-- A4: Manideep names each AI tool here, and what it was used for. -->
