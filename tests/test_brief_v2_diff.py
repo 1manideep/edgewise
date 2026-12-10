@@ -76,6 +76,22 @@ def test_the_baselines_own_nothing_lines_read_as_found_nothing(text: str, why: s
     assert S.found_nothing(text, False, ["Ticket:QRY-49"]) == why
 
 
+def test_an_empty_side_beside_a_full_one_is_not_nothing() -> None:
+    old = (
+        "D-260 (Decision: CSV export) -SUPERSEDES-> nothing in this region.\n"
+        "D-260 <-SUPERSEDES- D-317 (Decision: For the CSV export, we rewrite it.)"
+    )
+    assert S.found_nothing(old, False, ["Decision:D-260", "Decision:D-317"]) == ""
+
+
+def test_no_link_of_one_kind_counts_only_when_no_line_reaches_that_kind_by_that_link() -> None:
+    none = "TLY (Project: Billing): no REFERENCES link leads to a Ticket in this region.\n"
+    other_link = none + "TLY <-IN_PROJECT- TLY-1 (Ticket: Invoice totals drift)"
+    assert S.found_nothing(other_link, False, ["Project:TLY", "Ticket:TLY-1"]) == "no link of the kind"
+    same_link = none + "docs/a.md (Doc: A) <-REFERENCES- TLY-1 (Ticket: Invoice totals drift)"
+    assert S.found_nothing(same_link, False, ["Project:TLY", "Ticket:TLY-1"]) == ""
+
+
 def test_a_brief_that_names_items_found_something() -> None:
     assert S.found_nothing(ITEM, False, ["Ticket:QRY-49", "Person:orla"]) == ""
 

@@ -72,14 +72,18 @@ REPLAY_SETS = (
 )
 COUNTED = re.compile(r"counted", re.IGNORECASE)
 
-# The baseline's own lines for "the old path found nothing" (src/edgewise/brief.py at 18cdcb2).
-NOTHING_MARKS: tuple[tuple[str, re.Pattern[str]], ...] = (
+# The baseline's own lines for "the old path found nothing" (src/edgewise/brief.py at 18cdcb2). The first
+# two say it of the whole brief. The last three say it of one link type or kind, so they count only when
+# no other line of the old brief shows such a link (an empty side is often beside a full one).
+WHOLE_MARKS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("nothing line", re.compile(r"^Nothing in this region matches the question's items\.", re.MULTILINE)),
     ("closest match", re.compile(r"^No item named; closest match:", re.MULTILINE)),
-    ("no link of the kind", re.compile(r": no [A-Z_ ,or]+ link leads to an? \w+ in this region\.")),
-    ("empty side", re.compile(r"^(Nothing -\w+-> .+|.+ -\w+-> nothing),? .*in this region\.", re.MULTILINE)),
-    ("no link joins them", re.compile(r": no item links all of them in this region\.")),
 )
+NO_KIND = re.compile(r": no ([A-Z_]+(?:(?:, | or |, or )[A-Z_]+)*) link leads to an? (\w+) in this region\.")
+EMPTY_SIDE = re.compile(
+    r"^(?:Nothing -([A-Z_]+)-> .+|.+ -([A-Z_]+)-> nothing),? .*in this region\.$", re.MULTILINE
+)
+NO_MEET = re.compile(r": no item links all of them in this region\.")
 
 
 # Templates, written by hand -------------------------------------------------------------------------------
@@ -558,10 +562,28 @@ def found_nothing(text: str, is_error: bool, nodes: Sequence[str]) -> str:
         return "error"
     if not nodes:
         return "no node"
-    for name, mark in NOTHING_MARKS:
+    for name, mark in WHOLE_MARKS:
         if mark.search(text):
             return name
-    return ""
+    for m in NO_KIND.finditer(text):
+        types = re.findall(r"[A-Z_]+", m.group(1))
+        if not any(_reaches(text, t, m.group(2)) for t in types):
+            return "no link of the kind"
+    for m in EMPTY_SIDE.finditer(text):
+        t = m.group(1) or m.group(2)
+        if not any(_shows_link(line, t) for line in text.splitlines() if not EMPTY_SIDE.fullmatch(line)):
+            return "empty side"
+    return "no link joins them" if NO_MEET.search(text) else ""
+
+
+def _shows_link(line: str, link: str) -> bool:
+    return f"-{link}-> " in line or f" <-{link}- " in line
+
+
+def _reaches(text: str, link: str, kind: str) -> bool:
+    """Whether a line shows an item of ``kind`` at the far end of a ``link`` arrow."""
+    far = re.compile(rf"(?:-{link}->|<-{link}-) (?:[^()\n]*?\({kind}:|\d+ {kind}s?:)")
+    return any(far.search(line) for line in text.splitlines())
 
 
 def verdict(tag: str, nothing: str) -> str:
