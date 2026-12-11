@@ -1,9 +1,20 @@
+<div align="center">
+
 # Edgewise
 
-**Edgewise lets each AI agent on a shared [Relate](https://github.com/relatedb/relate) graph read only the part its job needs. The rest of the graph does not exist for that agent: no search returns it, counts it or names it.**
+**Each AI agent reads only its part of the graph.** Open source under the [Apache 2.0 license](LICENSE).
 
-**[Live site](https://edgewise.manideep.info)** · **[For judges](#for-judges)** · **[Setup and run](#setup-and-run)** · Python 3.11 to 3.14 · Apache-2.0 · built for the Relate by Neo4j hackathon, Dec 2026
-<!-- The video link joins this line once it is public: · **[Video, 2 min](URL)** -->
+On a shared [Relate](https://github.com/relatedb/relate) graph, each agent gets only the part its job needs. The rest does not exist for that agent: no search returns it, counts it or names it.<br>
+On 60 test questions: the same accuracy as Relate's own MCP server from about 26 times fewer input tokens, and no private items handed to the model.<br>
+Built for the Relate by Neo4j hackathon, Dec 2026. One Relate file holds the graph and who may read what.
+
+**[Live site](https://edgewise.manideep.info)** · [For judges](#for-judges) · [Setup and run](#setup-and-run) · [Results](#results) · [How it works](https://edgewise.manideep.info/#how)<!-- The video link joins this line once it is public: · [Demo video](URL) -->
+
+Works with any AI agent that can add an MCP server by URL; tested with Claude Code, Codex CLI and Gemini CLI.
+
+[![GitHub stars](https://img.shields.io/github/stars/1manideep/edgewise?style=flat&logo=github&label=stars&color=e3b341)](https://github.com/1manideep/edgewise/stargazers) [![Relate by Neo4j hackathon entry](https://img.shields.io/badge/Relate_by_Neo4j-hackathon_entry-018bff)](https://relate.devpost.com) [![Relate 1.6.0, single file](https://img.shields.io/badge/Relate_1.6.0-single_file-018bff)](#how-it-uses-relate) [![Python 3.11 to 3.14](https://img.shields.io/badge/python-3.11_to_3.14-3776ab)](pyproject.toml) [![License Apache 2.0](https://img.shields.io/badge/license-Apache_2.0-blue)](LICENSE) [![Results, losses included](https://img.shields.io/badge/results-losses_included-2ea44f)](#results)
+
+</div>
 
 Relate's own MCP server gives every client the same view of the graph: its controls are read or write, for the whole store, and [relate#860](https://github.com/relatedb/relate/issues/860) asks for finer ones. Edgewise gives each agent its own view, stored as a subgraph in the same `.rl` file, so who can see a node is one Cypher query. After the four lines below, ask who can see LDR-13, a ticket in the owner's private project:
 
@@ -39,14 +50,12 @@ edgewise demo
 
 `compare` prints the brief each of the demo's two MCP links hands an agent, with no model. `edgewise demo` then serves both links and a UI on http://127.0.0.1:7470, from the store committed in `data/` ([what each prints](#setup-and-run)). Two more questions to try, each naming a ticket: `edgewise compare "Which docs does QRY-134 reference?"` and `edgewise compare "Who owns the ticket that is blocking SRH-72?"`. In both, the open link also hands over a private Leadership item and the scoped link does not.
 
-<!-- k2:start -->
 **Nothing to install:** add the hosted scoped link to [Claude Code](https://docs.claude.com/en/docs/claude-code/overview) and ask the same question. It answers QRY-112 and TLY-7. The four lines above do not depend on it.
 
 ```bash
 claude mcp add --transport http edgewise https://edgewise-api.manideep.info/mcp/scoped
 claude -p "Using edgewise, which tickets is QRY-49 blocked by?" --allowedTools "mcp__edgewise"
 ```
-<!-- k2:end -->
 
 
 ## Use case

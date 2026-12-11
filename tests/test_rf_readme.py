@@ -330,7 +330,8 @@ def test_the_first_screen_gives_the_four_local_lines_then_the_hosted_link() -> N
 def test_the_first_screen_is_one_screen() -> None:
     lines = [line for line in FIRST_SCREEN.splitlines() if line.strip()]
     assert len(lines) <= 40, len(lines)
-    assert README.splitlines()[5].startswith("<!-- The video link joins this line once it is public:")
+    links = next(line for line in README.splitlines() if line.startswith(f"**[Live site]({SITE})**"))
+    assert "<!-- The video link joins this line once it is public:" in links or "[Demo video](https://www.youtube.com/" in links
 
 
 def test_every_readme_anchor_another_doc_links_to_exists() -> None:
