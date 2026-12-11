@@ -127,7 +127,11 @@ Edgewise demo, world v2: 3,949 nodes, seven crew projects and the owner's privat
 
 ### 2. Your own repository
 
-`edgewise world github pypa/sampleproject` makes any public GitHub repository a store with one grant per role, with no key ([docs/anyrepo.md](docs/anyrepo.md)). Also [a Linear team](docs/setup.md#a-linear-team-edgewise-world-linear) and [a Relate store you have](docs/setup.md#a-relate-store-you-already-have-edgewise-adopt).
+`edgewise world github pypa/sampleproject` makes any public GitHub repository a store with one grant per role, with no key ([docs/anyrepo.md](docs/anyrepo.md)).
+
+**A Linear team.** `edgewise world linear ENG` builds a store from one team, keeping out every team that is not public. Tested on recorded responses, and run once on a live workspace on Dec 10 ([setup](docs/setup.md#a-linear-team-edgewise-world-linear)).
+
+**A Relate store you already have.** `edgewise adopt mine.rl` makes it one Edgewise can grant and serve, changing no existing property, label or link. Tested on a store made with relate-db alone. [Setup](docs/setup.md#a-relate-store-you-already-have-edgewise-adopt).
 
 ### 3. No model: the two links, side by side
 
