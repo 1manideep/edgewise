@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from edgewise.brief import GUESSED_LINE, Brief, Briefer, Lexicon
+from edgewise.brief import GUESSED_LINE, MAX_CHAINS, Brief, Briefer, Lexicon
 from edgewise.connect import RegionGraph
 from tests.test_brief_parts import ENDS, HIDDEN, LABELS, LINKS, TITLES, TYPES
 
@@ -183,3 +183,35 @@ def test_a_link_that_replaces_one_found_is_still_told() -> None:
         " <-DECIDED_IN- D-273 (Decision: For the report filter, we keep the column order)",
         "D-301 (Decision: Saved views keep their own sort) -SUPERSEDES-> D-273",
     ]
+
+
+def test_the_count_of_chains_not_shown_comes_after_every_chain_it_counts() -> None:
+    # Sixteen decisions made in QRY-49 (and D-273) and a newer one that replaces the first: the first
+    # MAX_CHAINS chains, then the line that replaces one of them, then the count of the rest, last, so it
+    # never reads as the heading of the chain under it.
+    decisions = [f"Decision:D-{i:03}" for i in range(1, 17)]
+    titles = {
+        **MORE_TITLES,
+        **{d: f"Choice number {d[-3:]} for the report filter" for d in decisions},
+        "Decision:D-302": "Saved views keep the first choice",
+    }
+    links = [
+        *MORE_LINKS,
+        *((d, "DECIDED_IN", "Ticket:QRY-49") for d in decisions),
+        ("Decision:D-302", "SUPERSEDES", "Decision:D-001"),
+    ]
+    members = [i for i in titles if i not in HIDDEN]
+    links = [x for x in links if x[0] in members and x[2] in members]
+    g = RegionGraph.build(members, lambda i: i.partition(":")[0], links, lambda *_: True)
+    lex = Lexicon.build({i: titles[i] for i in members})
+    briefer = Briefer(
+        graph=g, lex=lex, schema_types=MORE_TYPES, allowed_types=MORE_TYPES, labels=LABELS, ends=MORE_ENDS
+    )
+    b = briefer.brief(
+        "Which decisions were made in QRY-49?", fields=lambda ids: {}, search=lambda q: "Commit:5c28098788"
+    )
+    got = b.text.splitlines()
+    assert len(got) == MAX_CHAINS + 2
+    assert all(" <-DECIDED_IN- " in line for line in got[:MAX_CHAINS])
+    assert got[MAX_CHAINS] == "D-302 (Decision: Saved views keep the first choice) -SUPERSEDES-> D-001"
+    assert got[-1] == f"({17 - MAX_CHAINS} more chains not shown.)"

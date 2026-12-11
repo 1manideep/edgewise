@@ -94,6 +94,7 @@ from . import brief as briefing
 from . import brief_args, brief_chain, connect, provenance, query, shortest
 from . import trace as tracing
 from .agent_text import derive, text_digest
+from .brief_keys import TRACKER
 from .budgets import OVER_BUDGET, BudgetGuard, OverBudget
 from .embed import Embedder, EmbedderUnavailable, embedder_for
 from .grants import DENIED, Gate, Grant, Home, load_agent
@@ -160,6 +161,11 @@ MAX_OPEN_QUESTIONS = 256
 NO_HOPS = "No hops left for this question. Answer with what you have and say what is missing."
 NO_HOPS_FOR_LINKS = "No hops left, so the top node's links are not shown."
 NOTHING_MATCHED = "Nothing matched."
+# find's note when the whole text is one key or id that no item of the region holds. It names no key, so an
+# item outside the region and one that never existed read the same, byte for byte, and no sweep reads the
+# asked key back in the reply.
+KEY_NOT_HERE_NOTHING = "No item in this region has that key or id."
+KEY_NOT_HERE = "No item in this region has that key or id; these results only match its words."
 MEANING_OFF = (
     "Meaning search is off because the local model is not available; these are keyword matches only."
 )
@@ -308,6 +314,19 @@ V = TypeVar("V", NodeView, EdgeView)
 SessionRef = Session | str | None
 
 
+def whole_key(text: str, labels: Iterable[str]) -> str | None:
+    """``text`` without its outer spaces when it is one key and nothing else, else None: a tracker key
+    (``LDR-13``, ``qry_9``) or an id (``Ticket:LDR-13``, one of ``labels`` in any case, a colon, then a
+    word ``find`` reads as a key). It reads the text alone, never the store."""
+    word = unicodedata.normalize("NFKC", text).strip()
+    if TRACKER.fullmatch(word):
+        return word
+    label, colon, key = word.partition(":")
+    if colon and key and _KEYLIKE.fullmatch(word) and label.lower() in {x.lower() for x in labels}:
+        return word
+    return None
+
+
 def _sid(session: SessionRef) -> Any:
     """The session as it goes into Ratchet's argument hash, which must be JSON."""
     if isinstance(session, Session):
@@ -347,6 +366,7 @@ class _Hits:
 
     ids: list[str]
     meaning_off: bool
+    exact: list[str]  # the ids the text names by key or id (``Edgewise._exact``), before the view
     via: dict[str, str] = field(default_factory=dict)
     pointed: list[tuple[str, str]] = field(default_factory=list)
     dead: list[str] = field(default_factory=list)
@@ -1067,8 +1087,12 @@ class Edgewise:
 
         A node whose key the text names exactly comes first, in the order the text names them, when the
         key looks like an identifier (a digit or a joiner in it: ABC-12, D-07, design/ORB; as typed or in
-        either case). Keys are visible under every grant, and an agent that knows a key should not have
-        to guess the words around it.
+        either case), and so does a node whose id it names (Ticket:ABC-12). Keys are visible under every
+        grant, and an agent that knows a key should not have to guess the words around it. When the whole
+        text is one such key or id (a tracker key such as ABC-12, or an id) and no item of the region holds
+        it, the message says so first (``KEY_NOT_HERE``), so the results read as matches of its words, not
+        as the item. It names no key and reads the region's own keys only, so a key that only an item
+        outside the region holds gets the same words, byte for byte, as one that never existed.
 
         Keyword scores come from one full-text index per visible ``search`` property; vector scores
         from the vector indexes ``CompiledScope.vector_sources`` allows. Each node keeps its best score
@@ -1115,16 +1139,20 @@ class Edgewise:
         rec = self._rec
         rec.stage("search")
         hits: _Hits | None = None
+        wanted = self._labels(labels)
         if self._lv is None:
-            top, meaning_off = self._search(text, self._labels(labels), self._k(k, FIND_K))
+            top, meaning_off, exact = self._search(text, wanted, self._k(k, FIND_K))
         else:
-            hits = self._life_search(text, self._labels(labels), self._k(k, FIND_K), history)
-            top, meaning_off = hits.ids, hits.meaning_off
+            hits = self._life_search(text, wanted, self._k(k, FIND_K), history)
+            top, meaning_off, exact = hits.ids, hits.meaning_off, hits.exact
+        missing = self._key_missing(text, wanted, exact)
         rec.stage("fields")
         views = self._views(top, full=True)
         mark = self._mark(s)
         kept, dropped = self._fit(s, [views[i] for i in top], partial(node_line, full=True))
-        notes = [MEANING_OFF] if meaning_off else []
+        notes = [(KEY_NOT_HERE if top else KEY_NOT_HERE_NOTHING)] if missing else []
+        if meaning_off:
+            notes.append(MEANING_OFF)
         lines = [] if hits is None else self._find_lines(s, hits, kept, history)
         if not top and not lines:
             notes.append(NOTHING_MATCHED)
@@ -1168,13 +1196,23 @@ class Edgewise:
             message=" ".join(notes) or None,
         )
 
-    def _search(self, text: str, wanted: Sequence[str], n: int) -> tuple[list[str], bool]:
-        """The top ``n`` ids for ``text`` among the ``wanted`` labels, and whether meaning search was
-        off for want of the local model."""
+    def _search(self, text: str, wanted: Sequence[str], n: int) -> tuple[list[str], bool, list[str]]:
+        """The top ``n`` ids for ``text`` among the ``wanted`` labels, whether meaning search was off for
+        want of the local model, and the ids the text names by key or id (``_exact``)."""
         plan = self._plan(text, wanted)
         fused = [node_id for node_id, _ in self._fuse(plan, max(MIN_DEPTH, 4 * n))]
         exact = self._exact(text, wanted)
-        return (exact + [i for i in fused if i not in exact])[:n], plan.meaning_off
+        return (exact + [i for i in fused if i not in exact])[:n], plan.meaning_off, exact
+
+    def _key_missing(self, text: str, wanted: Sequence[str], exact: Sequence[str]) -> bool:
+        """Whether the text is one key or id (``whole_key``) that no member holds. ``exact`` is what
+        ``_exact`` found among ``wanted``; when the call named fewer labels than the scope shows, the
+        others are read too, so a key of a label the call left out is not called missing."""
+        word = whole_key(text, self.scope.labels)
+        if word is None or exact:
+            return False
+        rest = sorted(set(self.scope.labels) - set(wanted))
+        return not (rest and self._exact(word, rest))
 
     def _life_search(self, text: str, wanted: Sequence[str], n: int, history: bool) -> _Hits:
         """``_search`` under the lifecycle view (spec 7.4 item 2 and 7.5), in the same order: keys the
@@ -1194,7 +1232,7 @@ class Edgewise:
         exact = self._exact(text, wanted)
         keyed = set(exact)
         order = exact + [i for i in fused if i not in keyed]
-        hits = _Hits([], plan.meaning_off)
+        hits = _Hits([], plan.meaning_off, exact)
         labels = set(wanted)
         for node_id in order:
             if len(hits.ids) >= n:
@@ -1383,19 +1421,30 @@ class Edgewise:
         return rrf([ranked(vector_best), ranked(keyword_best)])
 
     def _exact(self, text: str, labels: Sequence[str]) -> list[str]:
-        """Ids of nodes, among ``labels``, whose key appears in ``text`` as a whole word."""
+        """Ids of nodes, among ``labels``, whose key appears in ``text`` as a whole word, or whose id does
+        (``Ticket:LDR-13``: one of ``labels`` in any case, a colon, then the key), in the order the text
+        names them. The id is matched by its label and key, so it reads exactly what a key does."""
         words: list[str] = []
+        by_id: dict[str, list[str]] = {}  # a label to the keys the text names in ids of that label
+        named = {label.lower(): label for label in labels}
         keylike = [w for w in _KEYLIKE.findall(unicodedata.normalize("NFKC", text)) if _KEY_MARK.search(w)]
         for word in keylike[:MAX_EXACT_WORDS]:
             for variant in (word, word.upper(), word.lower()):
                 if variant not in words:
                     words.append(variant)
+            label, colon, key = word.partition(":")
+            if colon and key and label.lower() in named:
+                held = by_id.setdefault(named[label.lower()], [])
+                for variant in (key, key.upper(), key.lower()):
+                    if variant not in held:
+                        held.append(variant)
         if not words:
             return []
         lowered = text.lower()
         found: dict[str, int] = {}
         for label in labels:
-            rows = self._admit(self._q(query.exact_keys(self.scope, label), {"words": words}))
+            asked = words + [w for w in by_id.get(label, []) if w not in words]
+            rows = self._admit(self._q(query.exact_keys(self.scope, label), {"words": asked}))
             for r in rows:
                 found[str(r["id"])] = lowered.find(str(r["key"]).lower())
         return sorted(found, key=lambda i: (found[i], i))
@@ -2090,7 +2139,7 @@ class Edgewise:
         return {i: dict(v.fields) for i, v in views.items()}
 
     def _top_hit(self, question: str) -> str | None:
-        top, _ = self._search(question, sorted(self.scope.labels), 1)
+        top, _, _ = self._search(question, sorted(self.scope.labels), 1)
         return top[0] if top else None
 
     # answer and why --------------------------------------------------------------------------------

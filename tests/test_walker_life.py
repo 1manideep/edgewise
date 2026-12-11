@@ -42,7 +42,7 @@ from edgewise.render import (
     skipped_links_line,
 )
 from edgewise.trace import TraceLog, Tracer
-from edgewise.walker import HISTORY_NOT_BOOL, LIFE_LOG_FAILS, WITHDRAWN_FAILS
+from edgewise.walker import HISTORY_NOT_BOOL, KEY_NOT_HERE, LIFE_LOG_FAILS, WITHDRAWN_FAILS
 from tests.conftest import DIMS, build_store
 
 AS_OF = "2026-12-01"
@@ -428,6 +428,22 @@ def test_a_fenced_item_reads_exactly_as_a_missing_one(atlas: Atlas) -> None:
             assert "Ticket:ATL-2" not in error
             assert "Ticket:ATL-2" not in json.dumps(r)
             assert "alarm" not in r  # a fence is the owner's choice, not a failed first check
+
+
+def test_find_says_a_fenced_key_is_not_here_word_for_word_as_a_key_that_never_existed(atlas: Atlas) -> None:
+    atlas.fence("Ticket:ATL-2")
+    for marked in (False, True):  # without a lifecycle view, then with one (the pointer index's search)
+        if marked:
+            atlas.mark("Ticket:ATL-5", "replaced_by", "Ticket:ATL-1", at="2026-11-15")
+        with atlas.open(agent=f"key-{int(marked)}") as ew:
+            assert (ew.life_view is not None) is marked
+            for fenced, never in (("ATL-2", "ATL-9"), ("Ticket:ATL-2", "Ticket:ATL-9"), ("atl-2", "atl-9")):
+                assert not [i for i in ew.members if i.lower().endswith(never.split(":")[-1].lower())]
+                got = ew.find(fenced, k=5, session=ew.start())
+                other = ew.find(never, k=5, session=ew.start())
+                assert "Ticket:ATL-2" not in ids_of(got)
+                assert (got.message or "").startswith(KEY_NOT_HERE)
+                assert got.message == other.message  # byte for byte: the note names no key
 
 
 def test_walk_never_counts_a_fenced_link(atlas: Atlas) -> None:
