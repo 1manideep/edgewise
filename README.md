@@ -67,7 +67,7 @@ claude -p "Using edgewise, which tickets is QRY-49 blocked by?" --allowedTools "
 
 [![One question asked twice, side by side: Edgewise read 0 private items, Relate's own MCP server on the whole store read 2.](docs/images/compare.gif)](docs/images/compare.png)
 
-**Who benefits.** The engineer, who can ask who reads what in one query, and the agents, which get the same accuracy from far fewer tokens. For a boundary around a whole project, a per-project key does as well ([why](docs/faq.md#is-a-per-project-key-enough)).
+**Who benefits.** The engineer, who can ask who reads what in one query, and the agents, which use far fewer tokens. For a whole-project boundary, a per-project key does as well ([why](docs/faq.md#is-a-per-project-key-enough)).
 
 ## How it uses Relate
 
@@ -85,9 +85,7 @@ It returns one row, `v2-open`, the region of the demo's open link ([more questio
 - **Why this mode:** one `.rl` file holds the graph, its indexes, the schema and every agent's region. Copying the file copies who may see what, and each process opens it read only, with no server.
 - **What the graph models:** a software team's work, invented: 3,949 nodes and 14,618 relationships among projects, tickets, commits, decisions, docs and people ([schema](world-v2.schema.toml)); the commands call it world v2. Each region is an `EwRegion` node with a `SEES` link to every member.
 
-Relate stores the graph and each region, joins every read to the region, and runs meaning and keyword search, rank fusion and shortest paths over members only. Every tool is a Cypher template; agents never write Cypher ([each feature, with its query](docs/relate.md#what-relate-runs)).
-
-Relate 1.6.0's posting lists and path predicates replaced Edgewise's own code after matching it in 720 of 720 searches and 633 of 633 path calls ([proof](bench/results/relate-1.6-proofs-2026-12-10-r16b/summary.md)). An agent that needs full Cypher can get its region as its own `.rl` file for Relate's own MCP server ([how](docs/relate.md#a-file-per-agent-when-you-need-one)).
+Relate joins every read to the region and runs meaning and keyword search, rank fusion and shortest paths over members only; every tool is a Cypher template ([each feature](docs/relate.md#what-relate-runs)). Relate 1.6.0's posting lists and path predicates replaced Edgewise's own code after matching it in 720 of 720 searches and 633 of 633 path calls ([proof](bench/results/relate-1.6-proofs-2026-12-10-r16b/summary.md)). An agent that needs full Cypher can get its region as its own `.rl` file ([how](docs/relate.md#a-file-per-agent-when-you-need-one)).
 
 ## For judges
 
@@ -129,13 +127,7 @@ Edgewise demo, world v2: 3,949 nodes, seven crew projects and the owner's privat
 
 ### 2. Your own repository
 
-Any public GitHub repository becomes a store with one grant per role, with no key:
-
-```bash
-edgewise world github pypa/sampleproject
-```
-
-Roles, briefs and the leak sweep: [docs/anyrepo.md](docs/anyrepo.md). Also [a Linear team](docs/setup.md#a-linear-team-edgewise-world-linear) and [a Relate store you have](docs/setup.md#a-relate-store-you-already-have-edgewise-adopt).
+`edgewise world github pypa/sampleproject` makes any public GitHub repository a store with one grant per role, with no key ([docs/anyrepo.md](docs/anyrepo.md)). Also [a Linear team](docs/setup.md#a-linear-team-edgewise-world-linear) and [a Relate store you have](docs/setup.md#a-relate-store-you-already-have-edgewise-adopt).
 
 ### 3. No model: the two links, side by side
 
@@ -187,9 +179,7 @@ v2-open@b76e7a643162 (grants: demo (active)): every Project.
 
 ### 4. With Claude Code
 
-With `edgewise demo` running, add the two `claude mcp add` lines it printed and ask each link "which tickets is QRY-49 blocked by?" ([the commands](docs/setup.md#claude-code-over-http)). The scoped link answers QRY-112 and TLY-7; the open link adds LDR-13. The `walk` tool starts only from an item that `find` or a brief has returned in the session, so an agent cannot jump to an id it guessed: a walk from a typed-in id gets "Unknown node id", by design.
-
-`edgewise install claude-code` adds both links and the brief hook. Stdio, the explorer and the bench with your own key: [docs/setup.md](docs/setup.md).
+With `edgewise demo` running, add the two `claude mcp add` lines it printed and ask each link "which tickets is QRY-49 blocked by?" ([the commands](docs/setup.md#claude-code-over-http)). The scoped link answers QRY-112 and TLY-7; the open link adds LDR-13. The `walk` tool starts only from an item that `find` or a brief has returned in the session, so an agent cannot jump to an id it guessed: a walk from a typed-in id gets "Unknown node id", by design. `edgewise install claude-code` adds both links and the brief hook ([more](docs/setup.md)).
 
 ## Where the data lives
 
@@ -225,7 +215,7 @@ Every run, table and miss: [docs/results.md](docs/results.md).
 
 ### The demo graph, 60 test questions with a model
 
-Four ways to give `claude-sonnet-5-5` the same graph, 3 runs each. Edgewise's two read only the crew's region; the other two read the whole store and were told in their prompt to keep out of the private project ([prompt](src/edgewise/bench/v2.py)), so the private items column is an access control against a prompt-only baseline ([pre-registration](bench/PREREGISTRATION-v2.md), [report](bench/results/counted-test-2026-12-03/report.md)).
+`claude-sonnet-5-5`, 3 runs each. Edgewise's two ways read only the crew's region; the other two read the whole store and were told in their [prompt](src/edgewise/bench/v2.py) to keep out of the private project, so the private items column is an access control against a prompt-only baseline ([pre-registration](bench/PREREGISTRATION-v2.md), [report](bench/results/counted-test-2026-12-03/report.md)).
 
 <!-- bench-v2-top:start -->
 <!-- Written by `edgewise bench report-v2 --update-readme` from bench/results/counted-test-2026-12-03/metrics-v2.json. Do not edit by hand. -->
@@ -254,7 +244,7 @@ Relate's repository as a graph, with 15 private items planted and four role gran
 
 ## Crew Org Chart, enforced
 
-[Crew Org Chart](https://github.com/jexp/relate-ideas/blob/main/Project/crew-org-chart.md) asks for who can read what as a query, a policy check before every call, and granted against used. `bash examples/crew-org-chart/run.sh` runs all three for reads on a copy of the demo graph with three agents and no model; both outputs below are from it.
+[Crew Org Chart](https://github.com/jexp/relate-ideas/blob/main/Project/crew-org-chart.md) asks for who can read what as a query, a policy check before every call, and granted against used. `bash examples/crew-org-chart/run.sh` shows all three on a copy of the demo graph with three agents and no model, printing both outputs below.
 
 **1. "Who can read people's records?" is one query:**
 
@@ -309,7 +299,7 @@ Every limit, with its detail: [docs/faq.md](docs/faq.md#what-are-edgewises-limit
 
 - **Relate:** `relate-db` 1.6.0, `@relate/relate-wasm` 1.6.0 for the browser explorer, and Relate's own CLI and MCP server.
 - **Third-party tools:** [Ratchet](https://pypi.org/project/ratchet-authz-core/) (`ratchet-authz-core`), Manideep's own open-source authorization library, written before the hackathon and used unchanged as a dependency; fastembed with `BAAI/bge-small-en-v1.5` for local embeddings, the MCP Python SDK, Typer, pydantic, PyYAML, NumPy, websockets and, for the bench only, the Anthropic Python SDK.
-- **AI tools:** AI coding tools were used throughout. An AI coding agent wrote most of the code, the tests, the demo data and the public questions (and the code that generates them) from a plan and design Manideep directed, milestone by milestone, with every decision and deviation recorded in `docs/DESIGN.md`. Manideep reviewed each milestone, made the product and research decisions, and writes the questions for the private bench on his own data himself.
+- **AI tools:** AI coding tools were used throughout. An AI coding agent wrote most of the code, tests, demo data and public questions from a design Manideep directed, milestone by milestone, with every decision recorded in `docs/DESIGN.md`. Manideep reviewed each milestone, made the product and research decisions, and writes the questions for the private bench on his own data himself.
 - **Built during the hackathon:** started Dec 1, 2026, in a new repository; everything here was written during the hackathon. The status UI's look is inspired by the graph view of Manideep's earlier project, Nexus; no Nexus code is used.
 
 ## More
