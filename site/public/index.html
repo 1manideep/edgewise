@@ -1850,7 +1850,7 @@ html:has(#view-settings:not([hidden])) { overflow: hidden; overscroll-behavior: 
             <div class="mil-row before"><i>Before</i><span class="mil-bar"></span><span class="mil-val"><b>72 s</b></span></div>
             <div class="mil-row now"><i>Now</i><span class="mil-lane"><span class="mil-bar pt"></span><span class="mil-val">67 ms</span></span></div>
           </div>
-          <p class="mil-how">Edgewise saves its own word index and scores it bit for bit as Relate does, because Relate&nbsp;1.5 analyzes every document again on each full-text search. Relate&nbsp;1.6.0 now keeps posting lists itself and returns the same ranks, in 720 of 720 searches. <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/docs/results.md#at-a-million-items">Source<span class="sr"> for repeat searches</span></a> <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/bench/results/relate-1.6-fulltext-2026-12-09/summary.md">1.6.0 check<span class="sr"> for full-text ranks</span></a></p>
+          <p class="mil-how">Edgewise timed this with its own word index, scored bit for bit as Relate scores, because Relate&nbsp;1.5 analyzes every document again on each full-text search. Relate&nbsp;1.6.0 now keeps posting lists itself and returns the same ranks, in 720 of 720 searches. Edgewise now uses Relate’s own. Credit to the Relate team. <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/docs/results.md#at-a-million-items">Source<span class="sr"> for repeat searches</span></a> <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/bench/results/relate-1.6-fulltext-2026-12-09/summary.md">1.6.0 check<span class="sr"> for full-text ranks</span></a></p>
         </div>
         <div class="mil-race">
           <h3 class="mil-what">Big regions are written in minutes</h3>
@@ -1888,7 +1888,7 @@ html:has(#view-settings:not([hidden])) { overflow: hidden; overscroll-behavior: 
         <li class="mil-item">
           <h3 class="mil-what">Finds how two items connect, in milliseconds</h3>
           <p class="mil-num"><b>5.7 ms</b><span>median path on the <span class="nowrap">3,949-item</span> team graph, down from 1,411&nbsp;ms, timed on a 16&nbsp;GB laptop</span></p>
-          <p class="mil-how">It searches from both ends, one Relate statement per level, and matched the old output byte for byte in all 633 comparisons. Relate&nbsp;1.6.0’s own shortest-path search now gives the same output in all 633 too. <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/docs/results.md#shortest-paths-timed">Source<span class="sr"> for paths</span></a> <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/bench/results/relate-1.6-shortest-2026-12-09/summary.md">1.6.0 check<span class="sr"> for paths</span></a></p>
+          <p class="mil-how">Edgewise timed this with its own search from both ends, one Relate statement per level, which matched the old output byte for byte in all 633 comparisons. Relate&nbsp;1.6.0’s own shortest-path search now gives the same output in all 633 too. Edgewise now uses it, with the region as a relationship predicate. <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/docs/results.md#shortest-paths-timed">Source<span class="sr"> for paths</span></a> <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/bench/results/relate-1.6-shortest-2026-12-09/summary.md">1.6.0 check<span class="sr"> for paths</span></a></p>
         </li>
         <li class="mil-item">
           <h3 class="mil-what">Long lookups stay fast</h3>
@@ -2039,7 +2039,7 @@ ORDER BY region&#x27;" aria-label="Copy the command that recomputes the region o
       <h2 class="read-h2" id="jd-fast"><span class="read-n">01</span>In 30 seconds, with nothing to install</h2>
       <p>Add the hosted scoped link to Claude Code, then ask it one question:</p>
       <div id="jd-agent"></div>
-      <p>It answers <code class="read-id">QRY-112</code> and <code class="read-id">TLY-7</code>. The link is read only and holds the agents’ shared region: 3,708 of the demo data’s 3,949 items. If it does not answer in 60&nbsp;s, the service is waking: take the five-minute path below.</p>
+      <p>It answers <code class="read-id">QRY-112</code> and <code class="read-id">TLY-7</code>. The link is read only and holds the agents’ shared region: 3,708 of the demo data’s 3,949 items. If it does not answer, take the five-minute path below.</p>
       <p>Or stay on this site. Ask puts any question to the scoped link, with no model. Compare asks one question with Edgewise and without it, side by side. Proof has the results with their sources, and the receipts of every call.</p>
       <div class="read-actions">
         <a class="btn btn-sky-primary" href="#ask">Ask Edgewise</a>
@@ -2052,8 +2052,8 @@ ORDER BY region&#x27;" aria-label="Copy the command that recomputes the region o
       <h2 class="read-h2" id="jd-local"><span class="read-n">02</span>In 5 minutes, on your machine</h2>
       <p>You need git and uv. No key and no account.</p>
       <div id="jd-setup"></div>
-      <p>The first run downloads the demo graph (47&nbsp;MB) and the local embedding model (64&nbsp;MiB, once), then serves the demo on <code class="read-id">127.0.0.1:7470</code> with two MCP links of its own: one holds the agents’ shared region, the other the whole graph. If the download or its check fails, it says why and builds the graph on your machine instead.</p>
-      <p>On a 16-core Debian VM at load average 1.95 to 4.78, the last three lines reached the demo’s banner in 21.5&nbsp;s, 21.6&nbsp;s and 22.4&nbsp;s, with the 47&nbsp;MB file served from the same machine. Add the clone, your own download of 47&nbsp;MB and, without a Python 3.13, uv’s download of one. <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/bench/results/install-timing-2026-12-10/download/README.md">Source<span class="sr"> for the three timed runs</span></a></p>
+      <p>The first run downloads the demo graph (11&nbsp;MB) and the local embedding model (64&nbsp;MiB, once), then serves the demo on <code class="read-id">127.0.0.1:7470</code> with two MCP links of its own: one holds the agents’ shared region, the other the whole graph. If the download or its check fails, it says why and builds the graph on your machine instead.</p>
+      <p>On a 16-core Debian VM at load average 1.95 to 4.78, the last three lines reached the demo’s banner in 21.5&nbsp;s, 21.6&nbsp;s and 22.4&nbsp;s, with the file served from the same machine (then the 47&nbsp;MB file Relate 1.5.0 built; the 1.6.0 file is 11&nbsp;MB). Add the clone, your own download of 11&nbsp;MB and, without a Python 3.13, uv’s download of one. <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/bench/results/install-timing-2026-12-10/download/README.md">Source<span class="sr"> for the three timed runs</span></a></p>
       <p>Building the graph instead, from a fresh clone to both MCP links answering took 1&nbsp;min 08&nbsp;s on an Apple M2 laptop, and 62.4&nbsp;s at load 13 and 97.5&nbsp;s at load 21 on the Debian VM. <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/docs/setup.md#how-long-the-first-run-takes">Laptop<span class="sr">: how long the first run takes</span></a>&nbsp;<span aria-hidden="true">·</span> <a class="mil-src" href="https://github.com/1manideep/edgewise/blob/main/docs/judge-path.md#dec-9-debian-13-python-311-and-313-uv-pip-and-uvx">Debian runs<span class="sr"> in the judge path</span></a></p>
       <p>Then, in a second terminal in the same folder, after <code class="read-id">source .venv/bin/activate</code>, put one question to both local links, with no model:</p>
       <div id="jd-compare"></div>
@@ -5191,14 +5191,15 @@ const DEMO = {
 };
 
 // The demo's data, for Try it yourself: the Relate file the demo runs on, one asset of the repository's
-// demo-data-v2 release on GitHub, and never copied into this site. Its size and SHA-256 are the release's
-// own; items and links are world v2's. ok stays false here: build.sh sets it only when a HEAD request to
-// url, following its redirects, answers 200 with this size, so the page never offers a download that fails.
+// demo-data-v2-r16 release on GitHub (built by Relate 1.6.0), and never copied into this site. Its size
+// and SHA-256 are the release's own; items and links are world v2's. ok stays false here: build.sh sets it
+// only when a HEAD request to url, following its redirects, answers 200 with this size, so the page never
+// offers a download that fails.
 const DEMO_FILE = {
-  url: 'https://github.com/1manideep/edgewise/releases/download/demo-data-v2/demo-v2.rl',
+  url: 'https://github.com/1manideep/edgewise/releases/download/demo-data-v2-r16/demo-v2.rl',
   name: 'demo-v2.rl',
-  bytes: 119414784,
-  sha256: '0d7087f4cc5e50c58f0ef45bbd4b62df787a23250a0a400969d75dd2defb65ca',
+  bytes: 11309056,
+  sha256: '888914462433e8835fed017939c67ec85aadaa0170a7b4d7b2de131f450cc64f',
   items: 3949,
   links: 14618,
   ok: /* __DEMO_FILE_OK__ */ true,
@@ -5272,10 +5273,10 @@ function renderSettings(stay) {
         <span class="step-num" aria-hidden="true">1</span>
         <div class="set-card-head">
           <h2 class="h2" id="set-run-h">Run Edgewise</h2>
-          <p>You need git and <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, no key and no account. The first run downloads the local embedding model (64&nbsp;MiB, once) and world v2, an invented team graph, prebuilt and compacted (47&nbsp;MB). It refuses the file unless its SHA-256 and its graph digest match the ones the repository records; if either the download or a check fails, it says why in one line and builds the graph on your machine instead.</p>
+          <p>You need git and <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, no key and no account. The first run downloads the local embedding model (64&nbsp;MiB, once) and world v2, an invented team graph, prebuilt and compacted (11&nbsp;MB). It refuses the file unless its SHA-256 and its graph digest match the ones the repository records; if either the download or a check fails, it says why in one line and builds the graph on your machine instead.</p>
         </div>
         ${codeCopy(run)}
-        <p class="set-after">On a 16-core Debian VM at load 2 to 5, the last three lines reached the demo’s banner in 21.5&nbsp;s to 22.4&nbsp;s, with the 47&nbsp;MB file served from the same machine: add the clone, the time your connection takes for 47&nbsp;MB and, without a Python 3.13, uv’s download of one (<a href="${REPO}/blob/main/bench/results/install-timing-2026-12-10/download/README.md">the runs</a>). On an Apple M2 laptop, later starts took about 5&nbsp;s. Then two MCP links answer on <code>${esc(DEMO.base)}</code>:</p>
+        <p class="set-after">On a 16-core Debian VM at load 2 to 5, the last three lines reached the demo’s banner in 21.5&nbsp;s to 22.4&nbsp;s, with the file served from the same machine (then the 47&nbsp;MB file Relate 1.5.0 built; the 1.6.0 file is 11&nbsp;MB): add the clone, the time your connection takes for 11&nbsp;MB and, without a Python 3.13, uv’s download of one (<a href="${REPO}/blob/main/bench/results/install-timing-2026-12-10/download/README.md">the runs</a>). On an Apple M2 laptop, later starts took about 5&nbsp;s. Then two MCP links answer on <code>${esc(DEMO.base)}</code>:</p>
         <div class="links">
           <div class="link-card is-scoped">
             <h3>edgewise-scoped <span class="chip chip-scoped">give this to agents</span></h3>
@@ -8315,13 +8316,15 @@ function tryLines(lines, label) {
 function tryCard() {
   const f = DEMO_FILE, ok = f.ok, graph = `an invented company’s work graph, ${fmt(f.items)} items and ${fmt(f.links)} links`;
   // why the file is bigger per item than the million-item file in How it works (206 MB, before vectors):
-  // docs/specs/bench-v2.md (a 384-dimension vector for every text) and docs/setup.md (47 MB after relate clone)
-  const holds = `Besides the graph, the file holds a 384-dimension vector for every text, the indexes and every region, and it is not compacted: <code>relate clone</code> makes it about 47 MB. The million-item file in How it works is 206 MB before vectors.`;
+  // docs/specs/bench-v2.md (a 384-dimension vector for every text). A build's size, 30 MB, or 11 MB after
+  // relate clone: README.md, Where the data lives (Relate 1.6.0's build of world v2)
+  const holds = 'Besides the graph, the file holds a 384-dimension vector for every text, the indexes and every region.';
+  const million = 'The million-item file in How it works is 206 MB before vectors.';
   const data = `<div class="try-col">
         <h3 class="try-h">The data</h3>
         ${tryFile(f)}
-        <p class="try-note">${holds}</p>
-        <p class="try-note">Open it read only with Relate 1.5.0:</p>
+        <p class="try-note">${holds} Relate 1.6.0 built it and compacted it with <code>relate clone</code>. ${million}</p>
+        <p class="try-note">Open it read only with Relate 1.6.0 (1.5.0 cannot read it):</p>
         ${tryLines([`relate serve -d ${f.name} --read-only`], 'Open it in Relate')}
         <p class="try-note">To check the download, <code>shasum -a 256 ${esc(f.name)}</code> prints the SHA-256 above.</p>
       </div>`;
@@ -8338,7 +8341,7 @@ function tryCard() {
         <p class="try-note">You need git and <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>.</p>
         ${tryLines(SETUP_LINES, 'Set up Edgewise')}
         <p class="try-note">${ok ? `Downloaded the file? Move it to <code>data/${esc(f.name)}</code> in the clone first, and the demo starts at once. Without it, the last line downloads the same world, prebuilt and compacted (47&nbsp;MB), and refuses it unless its SHA-256 and its graph digest match the ones the repository records.`
-          : `The last line downloads the world, prebuilt and compacted (47&nbsp;MB), as <code>data/${esc(f.name)}</code>, and refuses it unless its SHA-256 and its graph digest match the ones the repository records. If either check fails, it builds the world on your machine instead.`}</p>
+          : `The last line downloads the world, prebuilt and compacted (11&nbsp;MB), as <code>data/${esc(f.name)}</code>, and refuses it unless its SHA-256 and its graph digest match the ones the repository records. If either check fails, it builds the world on your machine instead.`}</p>
         <p class="try-note">The code: <a class="try-repo" href="${REPO}">${REPO.replace('https://', '')}</a></p>
       </div>
       </div>
