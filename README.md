@@ -101,6 +101,8 @@ Relate joins every read to the region and runs meaning and keyword search, rank 
 
 You need git and [uv](https://docs.astral.sh/uv/getting-started/installation/), no key and no account; on Windows, WSL ([other ways](docs/setup.md#prerequisites-and-the-quick-start)).
 
+**API key.** Only the runs that call a model need one: the bench (`edgewise bench run-v2` and the other `edgewise bench` runs) calls Anthropic's API, model `claude-sonnet-5-5`, with your own key. Copy `.env.example` to `.env` and put the key after `ANTHROPIC_API_KEY=`; git ignores `.env` ([details](docs/setup.md#run-the-bench-with-your-own-key)). Steps 1 to 3 need no key; step 4 uses your own Claude Code.
+
 ### 1. Start the demo
 
 ```bash
