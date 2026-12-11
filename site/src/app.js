@@ -2180,8 +2180,9 @@ function landPace(f) {
 // (and at the latest after 4 s), so that work never stalls the draw.
 let landed;
 const LANDED = new Promise((res) => { landed = res; setTimeout(res, 4000); });
-const LAND_NAMES = [['QRY', 'Exports and reports'], ['OPS', 'Platform and deploys'], ['IDN', 'Accounts and sign-in'], ['LNT', 'Mobile app'], ['TLY', 'Billing'], ['SRH', 'Search'], ['HLP', 'Help center'],
-  ['API', 'Public API'], ['PAY', 'Payments'], ['DOC', 'Docs'], ['DAT', 'Data pipeline'], ['NTF', 'Notifications'], ['ANL', 'Analytics'], ['INF', 'Infrastructure'], ['SUP', 'Support'], ['MKT', 'Marketing site']];
+// The demo graph's seven open projects, as the store names them (its eighth, LDR, is the fenced one); only
+// that many constellations get a name, so the sky never names a project the graph does not have.
+const LAND_NAMES = [['QRY', 'Exports and reports'], ['OPS', 'Platform and deploys'], ['IDN', 'Accounts and sign-in'], ['LNT', 'Mobile app'], ['TLY', 'Billing'], ['SRH', 'Search'], ['HLP', 'Help center']];
 
 function buildLand() {
   const canvas = $('#land-sky');
@@ -2610,14 +2611,14 @@ function landGen(st, [L, T, R, B]) {
   const isHub = new Uint8Array(N);
   for (const i of hubs) isHub[i] = 1;
 
-  // the names, biggest constellation first (landTags places as many as fit), each fading in as the light
-  // reaches its hub; the places to try, round the constellation's edge
-  const named = [...groups].sort((p, q) => q.ids.length - p.ids.length);
+  // the names, biggest constellation first, one per real project (landTags places as many as fit), each
+  // fading in as the light reaches its hub; the places to try, round the constellation's edge
+  const named = [...groups].sort((p, q) => q.ids.length - p.ids.length).slice(0, LAND_NAMES.length);
   const tagSpec = named.map((g, q) => {
     const xs = g.ids.map((i) => X[i]).sort((p, s) => p - s), ys = g.ids.map((i) => Y[i]).sort((p, s) => p - s);
     const pc = (v, fr) => v[Math.floor(fr * (v.length - 1))];
     const cx = Math.max(40, Math.min(w - 40, g.cx)), my = Math.max(pc(ys, 0.3), g.cy), top = pc(ys, 0.05) - 10 * k, below = pc(ys, 0.95) + 20 * k, lx2 = pc(xs, 0.05) - 12 * k, rx = pc(xs, 0.95) + 12 * k;
-    const top2 = pc(ys, 0.2), bot2 = pc(ys, 0.8) + 10 * k, nm = LAND_NAMES[q % LAND_NAMES.length];
+    const top2 = pc(ys, 0.2), bot2 = pc(ys, 0.8) + 10 * k, nm = LAND_NAMES[q];
     return {
       gi: g.gi,
       text: `${nm[0]}  ${nm[1]}`,
