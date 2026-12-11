@@ -240,7 +240,7 @@ Relate's repository as a graph, with 15 private items planted and four role gran
 - **The leak sweep, no model.** Planted private items reached: 0 with Edgewise, 27 without its exclusions. Edgewise's 0 is over 44,123 tool calls under four role grants, and all 171 direct requests were refused; the 27 comes from a smaller sweep with each role's exclusions taken out (every probe but single words and seeds; 14 + 8 + 5), which shows the sweep can find them ([leak-check.md](data/relate-repo/leak-check.md), [each role](docs/results.md#relates-own-repository)).
 - **Embargoed security reports.** Under a triage grant, 14,830 tool calls reached 0 of the 9 items that give away two unpublished advisories ([EMBARGO.md](bench/relate-repo/EMBARGO.md)).
 - **With a model, Edgewise lost.** In a pre-registered run, Relate's own MCP server answered 48 of 60 questions and Edgewise's brief 27 and 28. On 39 fresh questions after the fixes, Edgewise's brief tool answered 37 and Relate's server 35, within run-to-run noise ([RESULTS.md](bench/relate-repo/RESULTS.md)).
-- **Other repositories.** On neo4j/neo4j-graphrag-python and encode/httpx, the leak sweep reached 0 kept-out items ([results](bench/results/anyrepo-2026-12-10/summary.md)).
+- **Other repositories.** On neo4j/neo4j-graphrag-python and encode/httpx, the fenced grants reached 0 kept-out items. The first one's check still reads fail, because its control reached a node outside even its open region ([results](bench/results/anyrepo-2026-12-10/summary.md), [why](docs/anyrepo.md)).
 
 ## Crew Org Chart, enforced
 
