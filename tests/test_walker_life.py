@@ -42,7 +42,7 @@ from edgewise.render import (
     skipped_links_line,
 )
 from edgewise.trace import TraceLog, Tracer
-from edgewise.walker import HISTORY_NOT_BOOL, LIFE_LOG_FAILS, WITHDRAWN_FAILS
+from edgewise.walker import HISTORY_NOT_BOOL, KEY_NOT_HERE, LIFE_LOG_FAILS, WITHDRAWN_FAILS
 from tests.conftest import DIMS, build_store
 
 AS_OF = "2026-12-01"
@@ -442,8 +442,8 @@ def test_find_says_a_fenced_key_is_not_here_word_for_word_as_a_key_that_never_ex
                 got = ew.find(fenced, k=5, session=ew.start())
                 other = ew.find(never, k=5, session=ew.start())
                 assert "Ticket:ATL-2" not in ids_of(got)
-                assert (got.message or "").startswith(f"Not in this region: {fenced}.")
-                assert got.message == (other.message or "").replace(never, fenced)
+                assert (got.message or "").startswith(KEY_NOT_HERE)
+                assert got.message == other.message  # byte for byte: the note names no key
 
 
 def test_walk_never_counts_a_fenced_link(atlas: Atlas) -> None:

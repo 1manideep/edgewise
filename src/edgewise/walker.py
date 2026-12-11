@@ -94,7 +94,7 @@ from . import brief as briefing
 from . import brief_args, brief_chain, connect, provenance, query, shortest
 from . import trace as tracing
 from .agent_text import derive, text_digest
-from .brief_keys import TRACKER, not_here_line
+from .brief_keys import TRACKER
 from .budgets import OVER_BUDGET, BudgetGuard, OverBudget
 from .embed import Embedder, EmbedderUnavailable, embedder_for
 from .grants import DENIED, Gate, Grant, Home, load_agent
@@ -161,6 +161,11 @@ MAX_OPEN_QUESTIONS = 256
 NO_HOPS = "No hops left for this question. Answer with what you have and say what is missing."
 NO_HOPS_FOR_LINKS = "No hops left, so the top node's links are not shown."
 NOTHING_MATCHED = "Nothing matched."
+# find's note when the whole text is one key or id that no item of the region holds. It names no key, so an
+# item outside the region and one that never existed read the same, byte for byte, and no sweep reads the
+# asked key back in the reply.
+KEY_NOT_HERE_NOTHING = "No item in this region has that key or id."
+KEY_NOT_HERE = "No item in this region has that key or id; these results only match its words."
 MEANING_OFF = (
     "Meaning search is off because the local model is not available; these are keyword matches only."
 )
@@ -1085,9 +1090,9 @@ class Edgewise:
         either case), and so does a node whose id it names (Ticket:ABC-12). Keys are visible under every
         grant, and an agent that knows a key should not have to guess the words around it. When the whole
         text is one such key or id (a tracker key such as ABC-12, or an id) and no item of the region holds
-        it, the message says so first (``Not in this region: ABC-12.``), so the results read as matches of
-        its words, not as the item. It reads the region's own keys only: a key that only an item outside
-        the region holds gets the same words as one that never existed.
+        it, the message says so first (``KEY_NOT_HERE``), so the results read as matches of its words, not
+        as the item. It names no key and reads the region's own keys only, so a key that only an item
+        outside the region holds gets the same words, byte for byte, as one that never existed.
 
         Keyword scores come from one full-text index per visible ``search`` property; vector scores
         from the vector indexes ``CompiledScope.vector_sources`` allows. Each node keeps its best score
@@ -1140,12 +1145,12 @@ class Edgewise:
         else:
             hits = self._life_search(text, wanted, self._k(k, FIND_K), history)
             top, meaning_off, exact = hits.ids, hits.meaning_off, hits.exact
-        missing = self._missing_key(text, wanted, exact)
+        missing = self._key_missing(text, wanted, exact)
         rec.stage("fields")
         views = self._views(top, full=True)
         mark = self._mark(s)
         kept, dropped = self._fit(s, [views[i] for i in top], partial(node_line, full=True))
-        notes = [] if missing is None else [not_here_line([missing])]
+        notes = [(KEY_NOT_HERE if top else KEY_NOT_HERE_NOTHING)] if missing else []
         if meaning_off:
             notes.append(MEANING_OFF)
         lines = [] if hits is None else self._find_lines(s, hits, kept, history)
@@ -1199,15 +1204,15 @@ class Edgewise:
         exact = self._exact(text, wanted)
         return (exact + [i for i in fused if i not in exact])[:n], plan.meaning_off, exact
 
-    def _missing_key(self, text: str, wanted: Sequence[str], exact: Sequence[str]) -> str | None:
-        """The text, when it is one key or id (``whole_key``) that no member holds, else None. ``exact``
-        is what ``_exact`` found among ``wanted``; when the call named fewer labels than the scope shows,
-        the others are read too, so a key of a label the call left out is not called missing."""
+    def _key_missing(self, text: str, wanted: Sequence[str], exact: Sequence[str]) -> bool:
+        """Whether the text is one key or id (``whole_key``) that no member holds. ``exact`` is what
+        ``_exact`` found among ``wanted``; when the call named fewer labels than the scope shows, the
+        others are read too, so a key of a label the call left out is not called missing."""
         word = whole_key(text, self.scope.labels)
         if word is None or exact:
-            return None
+            return False
         rest = sorted(set(self.scope.labels) - set(wanted))
-        return None if rest and self._exact(word, rest) else word
+        return not (rest and self._exact(word, rest))
 
     def _life_search(self, text: str, wanted: Sequence[str], n: int, history: bool) -> _Hits:
         """``_search`` under the lifecycle view (spec 7.4 item 2 and 7.5), in the same order: keys the
