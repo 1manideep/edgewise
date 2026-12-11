@@ -85,7 +85,7 @@ It returns one row, `v2-open`, the region of the demo's open link ([more questio
 - **Why this mode:** one `.rl` file holds the graph, its indexes, the schema and every agent's region. Copying the file copies who may see what, and each process opens it read only, with no server.
 - **What the graph models:** a software team's work, invented: 3,949 nodes and 14,618 relationships among projects, tickets, commits, decisions, docs and people ([schema](world-v2.schema.toml)); the commands call it world v2. Each region is an `EwRegion` node with a `SEES` link to every member.
 
-Relate joins every read to the region and runs meaning and keyword search, rank fusion and shortest paths over members only; every tool is a Cypher template ([each feature](docs/relate.md#what-relate-runs)). Relate 1.6.0's posting lists and path predicates replaced Edgewise's own code after matching it in 720 of 720 searches and 633 of 633 path calls ([proof](bench/results/relate-1.6-proofs-2026-12-10-r16b/summary.md)). An agent that needs full Cypher can get its region as its own `.rl` file ([how](docs/relate.md#a-file-per-agent-when-you-need-one)).
+Relate joins every read to the region and runs meaning and keyword search, rank fusion and shortest paths over members only; every tool is a Cypher template ([each feature](docs/relate.md#what-relate-runs)). Paths and walks run on the stored file; search runs on an in-memory Relate copy of the region's members, so nothing outside it is ranked or counted ([why](docs/relate.md#why-search-runs-on-the-region-index)). Relate 1.6.0's posting lists and path predicates replaced Edgewise's own code after matching it in 720 of 720 searches and 633 of 633 path calls ([proof](bench/results/relate-1.6-proofs-2026-12-10-r16b/summary.md)). An agent that needs full Cypher can get its region as its own `.rl` file ([how](docs/relate.md#a-file-per-agent-when-you-need-one)).
 
 ## For judges
 
@@ -295,7 +295,7 @@ Claude Code, Codex CLI and Gemini CLI, each over its own link to one copy of the
 - **Not encryption.** Whoever holds the `.rl` file reads everything; regions control agents.
 - **A region is a snapshot** until a refresh; one writer per file.
 - **On real data, Edgewise lost a model run** ([Results](#relates-own-repository)).
-- **Not measured:** questions that name no item, and the 12 sealed questions.
+- **Not measured:** questions that name no item, and the 12 sealed questions, so the pre-registration's first bar (accuracy on the test and the sealed set) is not judged ([report](bench/results/counted-test-2026-12-03/report.md)).
 
 Every limit, with its detail: [docs/faq.md](docs/faq.md#what-are-edgewises-limits).
 
