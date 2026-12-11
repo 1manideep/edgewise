@@ -59,6 +59,8 @@ edgewise compare "which tickets is QRY-49 blocked by?"
 edgewise demo
 ```
 
+Your own data, with no demo: `edgewise world github pypa/sampleproject` makes any public GitHub repository a store, `edgewise world linear ENG` builds one from a Linear team, and `edgewise adopt mine.rl` takes a Relate store you already have.
+
 No install: `claude mcp add --transport http edgewise https://edgewise-api.manideep.info/mcp/scoped` in Claude Code. Every number and command: the [README](https://github.com/1manideep/edgewise#readme); the long version of this page: [docs/story.md](https://github.com/1manideep/edgewise/blob/main/docs/story.md).
 
 ## Sources
