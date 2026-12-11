@@ -24,7 +24,7 @@ One region holds it: the one behind the demo's open link, which sees the whole g
 | Correct, of 60 | **56** | 55: a tie |
 | Private items handed to the model, per run | **0** | 16 to 17 |
 
-The same accuracy from about 26 times fewer input tokens, in the counted run of Dec 3 ([report](bench/results/counted-test-2026-12-03/report.md), [all four ways in](#results)). The last row is an access control against a prompt-only baseline: Relate's server could read the private project and was told in its prompt not to use it, while Edgewise's agent cannot reach it.
+The same accuracy from about 26 times fewer input tokens, in the counted run of Dec 3 ([report](bench/results/counted-test-2026-12-03/report.md), [all four ways in](#results)). With the brief as a tool the agent calls, instead of in the prompt, it is about 5 times fewer (1,916 against 10,370). The last row is an access control against a prompt-only baseline: Relate's server could read the private project and was told in its prompt not to use it, while Edgewise's agent cannot reach it.
 
 **Found on the way:** past 65,536 ids, `x IN $list` stops using Relate's index and 0.06 s becomes 8 s. [relate#1518](https://github.com/relatedb/relate/issues/1518) was closed the same day, with a fix merged in [relate#1525](https://github.com/relatedb/relate/pull/1525); the reply called it "a beautifully pinned-down report".
 
@@ -79,7 +79,7 @@ relate --read-only --database data/demo-v2.rl --param id=Ticket:LDR-13 --markdow
    RETURN g.id AS region, g.scope AS scope, s.depth AS depth ORDER BY region'
 ```
 
-It returns one row, `v2-open`, the region of the demo's open link ([more questions as Cypher](docs/relate-recipes.md)).
+It returns one row, `v2-open`, the region of the demo's open link ([more questions as Cypher](docs/relate-recipes.md)). It needs Relate's CLI 1.6.0 as `relate`: `curl -sSfL https://relatedb.ai/install.sh | bash` installs it ([setup](docs/setup.md#relates-own-cli)); a 1.5.0 CLI cannot open this store.
 
 - **Mode:** single file.
 - **Why this mode:** one `.rl` file holds the graph, its indexes, the schema and every agent's region. Copying the file copies who may see what, and each process opens it read only, with no server.
@@ -248,7 +248,7 @@ Relate's repository as a graph, with 15 private items planted and four role gran
 
 ## Crew Org Chart, enforced
 
-[Crew Org Chart](https://github.com/jexp/relate-ideas/blob/main/Project/crew-org-chart.md) asks for who can read what as a query, a policy check before every call, and granted against used. `bash examples/crew-org-chart/run.sh` shows all three on a copy of the demo graph with three agents and no model, printing both outputs below.
+[Crew Org Chart](https://github.com/jexp/relate-ideas/blob/main/Project/crew-org-chart.md) asks for who can read what as a query, a policy check before every call, and granted against used. `bash examples/crew-org-chart/run.sh` shows all three on a copy of the demo graph with three agents and no model. The two queries below run on what it leaves behind: the first on its copy of the graph, read only, and the second with `edgewise ledger query` on its log.
 
 **1. "Who can read people's records?" is one query:**
 
