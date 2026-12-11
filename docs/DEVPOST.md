@@ -59,7 +59,7 @@ edgewise compare "which tickets is QRY-49 blocked by?"
 edgewise demo
 ```
 
-No install: `claude mcp add --transport http edgewise https://edgewise-api.manideep.info/mcp/scoped` in Claude Code (it may need a minute to wake). Every number and command: the [README](https://github.com/1manideep/edgewise#readme); the long version of this page: [docs/story.md](https://github.com/1manideep/edgewise/blob/main/docs/story.md).
+No install: `claude mcp add --transport http edgewise https://edgewise-api.manideep.info/mcp/scoped` in Claude Code. Every number and command: the [README](https://github.com/1manideep/edgewise#readme); the long version of this page: [docs/story.md](https://github.com/1manideep/edgewise/blob/main/docs/story.md).
 
 ## Sources
 

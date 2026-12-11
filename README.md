@@ -40,7 +40,7 @@ edgewise demo
 `compare` prints the brief each of the demo's two MCP links hands an agent, with no model. `edgewise demo` then serves both links and a UI on http://127.0.0.1:7470, from the store committed in `data/` ([what each prints](#setup-and-run)).
 
 <!-- k2:start -->
-**Nothing to install:** add the hosted scoped link to [Claude Code](https://docs.claude.com/en/docs/claude-code/overview) and ask the same question. It answers QRY-112 and TLY-7. The hosted copy may need a minute to wake; the four lines above do not depend on it.
+**Nothing to install:** add the hosted scoped link to [Claude Code](https://docs.claude.com/en/docs/claude-code/overview) and ask the same question. It answers QRY-112 and TLY-7. The four lines above do not depend on it.
 
 ```bash
 claude mcp add --transport http edgewise https://edgewise-api.manideep.info/mcp/scoped
