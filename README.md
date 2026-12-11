@@ -37,7 +37,7 @@ edgewise compare "which tickets is QRY-49 blocked by?"
 edgewise demo
 ```
 
-`compare` prints the brief each of the demo's two MCP links hands an agent, with no model. `edgewise demo` then serves both links and a UI on http://127.0.0.1:7470, from the store committed in `data/` ([what each prints](#setup-and-run)).
+`compare` prints the brief each of the demo's two MCP links hands an agent, with no model. `edgewise demo` then serves both links and a UI on http://127.0.0.1:7470, from the store committed in `data/` ([what each prints](#setup-and-run)). Two more questions to try, each naming a ticket: `edgewise compare "Which docs does QRY-134 reference?"` and `edgewise compare "Who owns the ticket that is blocking SRH-72?"`. In both, the open link also hands over a private Leadership item and the scoped link does not.
 
 <!-- k2:start -->
 **Nothing to install:** add the hosted scoped link to [Claude Code](https://docs.claude.com/en/docs/claude-code/overview) and ask the same question. It answers QRY-112 and TLY-7. The four lines above do not depend on it.
