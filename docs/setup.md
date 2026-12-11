@@ -75,7 +75,7 @@ On a slower network the downloads grow: about 64 MB of wheels and the 64 MiB mod
 
 ## What `edgewise demo` does
 
-`edgewise demo` serves world v2 on one port, http://127.0.0.1:7470: the status UI at `/`, and two MCP links, `/mcp/open` (the whole world) and `/mcp/scoped` (the crew's region, with nothing of the owner's private Leadership project). On its first run it builds the world on your machine (3,949 nodes, every text embedded locally) and refuses it unless its graph digest matches the one the repository records, creates two demo agents (`demo` with the whole world, `demo-scoped` with the crew's region), and walks a few questions with each so there is something to see.
+`edgewise demo` serves world v2 on one port, http://127.0.0.1:7470: the status UI at `/`, and two MCP links, `/mcp/open` (the whole world) and `/mcp/scoped` (the crew's region, with nothing of the owner's private Leadership project). In a checkout it reads the committed `data/demo-v2.rl` and writes nothing to it; elsewhere, on its first run, it builds the world on your machine (3,949 nodes, every text embedded locally) and refuses it unless its graph digest matches the one the repository records. It creates two demo agents (`demo` with the whole world, `demo-scoped` with the crew's region), and walks a few questions with each so there is something to see.
 
 It downloads the local embedding model once (`BAAI/bge-small-en-v1.5`, 64 MiB), so the first run needs the network. It says so in one line before the download starts; no Hugging Face account or token is needed. Behind a firewall, allow huggingface.co (the model's file list) and, for the model's bytes, cas-server.xethub.hf.co, cas-bridge.xethub.hf.co, transfer.xethub.hf.co, cdn-lfs.huggingface.co, us.aws.cdn.hf.co and us.gcp.cdn.hf.co. After that it needs no network; to run offline from the start, set `EDGEWISE_MODEL_CACHE` to a folder that already holds the model (the default is `~/.cache/edgewise/fastembed`). If the Hub does not answer, Edgewise fetches the same five files from the GitHub release [`model-bge-small-en-v1.5-aa8f8b06`](https://github.com/1manideep/edgewise/releases/tag/model-bge-small-en-v1.5-aa8f8b06) (hosts github.com and release-assets.githubusercontent.com), or from `EDGEWISE_MODEL_MIRROR`: a `file://` folder that holds them, or an `https://` server that serves them. Edgewise checks each file against the sha256 and size pinned in `src/edgewise/embed.py` before it loads it. With `HF_HUB_OFFLINE=1` set, neither the Hub nor the release is asked; a mirror named in `EDGEWISE_MODEL_MIRROR` still is. No keys, no accounts.
 
@@ -280,6 +280,10 @@ World v2 is the bench's world and the demo's default: 3,949 nodes and 14,618 rel
 
 ## The browser explorer
 
+![The demo's explorer with one agent's region picked: its two projects lit, the private Leadership project hatched in red outside it, and the picked ticket's one link into Leadership drawn in red.](images/region.png)
+
+*One agent's region in the demo's explorer: two projects lit, the owner's private project outside it.*
+
 `explorer/` is the real Relate engine running in your browser: Relate's own WebAssembly build (`@relate/relate-wasm` 1.6.0) loads world v1 (285 nodes) into the tab, and protocol v2 runs against it there. There is no server and no key. Pick a scope and a question, and watch the walk; the link keeps both, for example `?scope=no-people&q=q16`, so a walk can be shared. URL parameters are the only input it reads from the address.
 
 Its TypeScript engine is checked call for call against the Python walker: the parity replay compares 1,239 calls, text included, and fails on any difference (`cd explorer && npm ci && npm test`). A first visit downloads about 3.7 MB (gzip). On 1.5.0 it downloaded 2.87 MB and was ready in 0.9 s on a 50 Mbit/s line on a laptop; the 1.6.0 page has not been timed on that laptop yet ([measurements](specs/browser-explorer.md#9-browser-measurements)).
@@ -294,11 +298,19 @@ and open http://127.0.0.1:8831/?scope=no-people&q=q16. Two limits: the explorer 
 
 ## Where the data lives
 
-- `data/demo-v2.rl` (built on your machine by `edgewise demo`, git-ignored) and `data/demo-v2-graph/` (its committed mirror): world v2, the demo's and the bench's world.
-- `data/demo.rl`: the first bench's smaller workspace, world v1 (built by `edgewise demo generate --seed 7`: 3 projects, 120 tickets, 40 decisions, 12 people, 30 docs, 80 commits, 612 relationships), with the regions of the committed scopes, and `data/demo-graph/`, its mirror; `edgewise import markdown data/demo-graph --out rebuilt.rl` reads it back into the same graph. Every name is invented; see `data/NAMES.md`.
-- `explorer/public/demo.bundle.json`: the demo store as the browser explorer loads it; a test rebuilds it and fails if it changed (`pytest tests/test_explorer_export.py`).
-- `.edgewise/` (created on first use, git-ignored): agent keys, per-store signing secrets, grants, revocations, the audit log and recorded answers. Move it with `EDGEWISE_HOME`.
-- `bench/results/`: every bench set, pilot or counted, with its transcripts.
+Both demo graphs are committed, each as one Relate file with its indexes and stored regions: `data/demo-v2.rl` (world v2, the demo's and the bench's, 11,309,056 bytes, byte for byte the release asset [`demo-data-v2-r16`](https://github.com/1manideep/edgewise/releases/tag/demo-data-v2-r16); both pins are in `src/edgewise/demo/download.py`) and `data/demo.rl` (world v1, the first bench's, with the regions of the committed scopes). The demo, `compare` and `who-can-see` only read `data/demo-v2.rl`, and the crew example works on a copy. `edgewise grant issue` on a scope whose region is not stored yet adds that region to the file; `git checkout data/demo-v2.rl` puts the committed bytes back.
+
+| Path | What it holds | Size | Where it comes from |
+|---|---|---|---|
+| `data/demo-v2-graph/` | The demo graph as Markdown, one file per node, readable on GitHub | 4.7 MB, 3,950 files | In the repository; the build is checked against its digest |
+| `data/demo-graph/` | World v1 as Markdown; `edgewise import markdown data/demo-graph --out rebuilt.rl` reads it back into the same graph | | In the repository (`edgewise demo generate --seed 7` makes world v1: 3 projects, 120 tickets, 40 decisions, 12 people, 30 docs, 80 commits, 612 relationships) |
+| `data/relate-repo/` | Relate's repository graph: the manifest, the 15 planted items and the leak check | 16 KB | In the repository; the store itself, `data/relate-repo.rl`, is built by `edgewise world relate-fetch` (it downloads the recorded graph, release asset `relate-repo-graph-4b5f6597`, and checks it against the manifest's digest), then `edgewise world relate` |
+| `data/pawl-sim/board.json` | The invented board of the Pawl simulation | 276 KB | In the repository |
+| `explorer/public/demo.bundle.json` | The demo store as the browser explorer loads it | | In the repository; a test rebuilds it and fails if it changed (`pytest tests/test_explorer_export.py`) |
+| `.edgewise/` | Agent keys, per-store signing secrets, grants, revocations, the audit log (`audit.jsonl`), recorded answers and the ledger, its Relate copy (`ledger.rl`) | grows with use | Made on first use in the folder you run from (`EDGEWISE_HOME` moves it); git-ignored |
+| `bench/results/` | Every bench set, pilot or counted, with its transcripts, scores and reports | | In the repository |
+
+Every name in both worlds is invented; see `data/NAMES.md`.
 
 ## Relate's own CLI
 
@@ -322,7 +334,7 @@ edgewise bench run-v2 --set my-pilot --env-file <file with ANTHROPIC_API_KEY=...
 edgewise bench report-v2 bench/results/my-pilot
 ```
 
-The key is read from that file and never committed or printed. The provider is Anthropic and the model `claude-sonnet-5-5` (change it with `--model`). The v1 public bench is in [bench/README.md](../bench/README.md), the Pawl simulation in [bench/PAWL-SIM.md](../bench/PAWL-SIM.md), and how the counted runs were set up in [docs/results.md](results.md).
+The key is read from that file and never committed or printed. Or put the key in `.env`, which git ignores (`cp .env.example .env`, then the key after `ANTHROPIC_API_KEY=`), and leave out `--env-file`. The provider is Anthropic and the model `claude-sonnet-5-5` (change it with `--model`). The v1 public bench is in [bench/README.md](../bench/README.md), the Pawl simulation in [bench/PAWL-SIM.md](../bench/PAWL-SIM.md), and how the counted runs were set up in [docs/results.md](results.md).
 
 ## Develop
 

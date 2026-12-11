@@ -1088,6 +1088,33 @@ Said plainly, so nothing here reads as more than it is:
 - **The printed Cypher is the reads.** The import's writes (one transaction of parameterized statements)
   are not printed.
 
+## The demo crew, and three real clients
+
+The demo crew is three agents on world v2, each with one grant from a scope file in [`scopes/v2/`](../scopes/v2/):
+
+| Agent | Role | May read |
+|---|---|---|
+| QA agent (`qa`) | QA | Tickets in Exports and Mobile, their duplicates and the commits that fix them. No people, no decisions, no ticket bodies. |
+| Product agent (`product`) | Product | The decisions in Billing, Search and Accounts, the tickets they were made on and the docs they cite. No commits, no people. |
+| Contractor agent (`contractor`) | Contractor | The Help center's docs, nothing else. |
+
+A scope names the kinds of node, the links and their directions, the fields, where the region starts and what it must never enter ([scopes/v2/qa.toml](../scopes/v2/qa.toml)). `bash examples/crew-org-chart/run.sh` runs the example on world v2 with scripted calls and no model: 45.5 s to 46.6 s on a busy 16-core VM ([three runs](../bench/results/crew-example-timing-2026-12-10/README.md)). Every output here is from that run: the commands it prints, and two queries on its store and ledger.
+
+![The demo's Who can see screen for Ticket:LDR-13, a private Leadership ticket: only the open link can see it; the scoped link and each demo agent show 'Outside its region. Why not'.](images/who-can-see.png)
+
+Questions, search terms and answers are never stored; a receipt carries a keyed hash of its question. `edgewise audit verify` replays the chain and checks the graph against it.
+
+A grant can also pin a budget: calls per tool in a sliding window, the UTC hours a tool is open, and a model pool's calls and characters, shared by every role on that model. Before every call, `edgewise serve` checks it with one Cypher statement on an in-memory Relate graph built from the grant, and refuses a call over budget with one sentence and a receipt. `edgewise crew budgets` shows what each role used and has left, and which roles share a tool some role has used up.
+
+On Dec 10, three real MCP clients asked the same 2 questions of one copy of world v2, each over its own link, with its own grant on its own region. The grant used with Claude Code holds the crew's region; Codex CLI's, the tickets and commits of the Exports and Mobile projects ([examples/three-clients/exports-mobile.toml](../examples/three-clients/exports-mobile.toml)); Gemini CLI's, Billing's tickets and the tickets they block or are blocked by ([scopes/v2/billing.toml](../scopes/v2/billing.toml)). Asked which tickets block QRY-49, each named only the blockers inside its own region. Asked to walk from the private ticket LDR-13, each was refused with "Unknown node id", and the ledger shows that no client was shown a node of the owner's private project.
+
+The model in Claude Code was `claude-haiku-5-5`. Codex CLI and Gemini CLI ran on free accounts: Codex's files do not name its model, and Gemini CLI's name `gemini-3.8-flash` and `gemini-3.5-flash-lite`. Each client answered each question once. The transcripts, the ledger queries and the scripts to run it again, which read keys only from the environment: [examples/three-clients](../examples/three-clients/README.md).
+
+
+In the README's people query, each crew agent's region holds no person; only the two links' regions do: `v2-crew` (the scoped link) and `v2-open` (the open link). `edgewise who-can-see` adds the grants for one node, and `edgewise why-not` names the rule that keeps it out.
+
+Before a tool runs, [Ratchet](https://pypi.org/project/ratchet-authz-core/) checks the agent's token: bound to its Ed25519 identity, this store and this exact scope, unexpired, unrevoked and covering this tool. Every tool then runs a template that joins the region inside Relate, and each decision goes to a hash-chained log, mirrored into a Relate graph (`edgewise ledger query`). `edgewise crew drift` sets what each role was granted against what it used, in one Cypher statement.
+
 ## How it is tested
 
 `tests/test_crew.py` (37 tests, 70 cases with their parameters) and `tests/test_crew_props.py` (6 tests,

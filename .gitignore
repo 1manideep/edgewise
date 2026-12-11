@@ -12,10 +12,11 @@ dist/
 !.env.example
 .edgewise/
 
-# Relate stores made by experiments (data/demo.rl is committed on purpose)
+# Relate stores made by experiments (data/demo.rl and data/demo-v2.rl are committed on purpose)
 docs/spike/*.rl
 *.rl
 !data/demo.rl
+!data/demo-v2.rl
 
 # UI
 ui/node_modules/

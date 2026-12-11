@@ -2104,13 +2104,17 @@ def _demo_file_missing(e: FileNotFoundError) -> NoReturn:
 def _demo_ready(the_world: World, path: Path, h: Home) -> Any:
     """Seed the demo's agents on first run, make sure their grants (and the regions the README grants
     from) are there, and return the app to serve."""
+    from .demo.download import committed
     from .demo.seed import ensure_grants, regions_due, seed, store_regions
     from .demo.worlds import clock
     from .hosted import host_app
 
     # The regions still to store are found first: that read of the store also gives its id, which the
-    # seeding needs, so a later start opens world v2's store (about 0.6 s each) once for both.
-    folder = shipped(the_world.grant_scopes) if the_world.grant_scopes is not None else None
+    # seeding needs, so a later start opens world v2's store (about 0.6 s each) once for both. The store a
+    # checkout commits is read and never written, so no region is stored in it.
+    folder: Path | None = None
+    if the_world.grant_scopes is not None and not committed(path):
+        folder = shipped(the_world.grant_scopes)
     due: list[Path] | None = None
     unstored: Exception | None = None
     if folder is not None:

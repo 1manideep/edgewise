@@ -2,6 +2,52 @@
 
 The [README](../README.md#how-it-uses-relate) has the mode, the graph and the features in short. This page has the reasons behind its choices and what Relate 1.6.0 now does natively for Edgewise, each with the test or the record that backs it. To ask the store your own questions with Relate's CLI, see [relate-recipes.md](relate-recipes.md).
 
+## What Relate runs
+
+```mermaid
+flowchart LR
+  A[Agent<br/>Claude Code, any MCP client] -->|MCP tools| G[Edgewise<br/>checks the grant]
+  G --> Q[Cypher templates<br/>every read joins the region]
+  Q --> R[(One Relate .rl file<br/>graph, indexes, regions)]
+  Q --> I[(Region index<br/>in-memory Relate, members only)]
+  G --> L[(Audit log<br/>hash-chained, one line per call)]
+```
+
+Relate stores the graph, computes each region in Cypher and stores it, joins every read to the region, and runs meaning search, keyword search, rank fusion and shortest paths over the region's members only. Agents never write Cypher: every tool is a template, and what an agent types is only a parameter. Edgewise's code checks the grant and plans the brief.
+
+The Relate features it uses:
+
+- **Constraints:** node ids are unique ([store.py](../src/edgewise/store.py)).
+- **Full-text and vector indexes:** the `english` analyzer, with Relate 1.6.0's posting lists, and vectors from `BAAI/bge-small-en-v1.5`, embedded on your machine and searched exactly (quantization off) ([edgewise.schema.toml](../edgewise.schema.toml)).
+- **Hybrid search:** meaning search on a vector index and keyword search, fused by rank in one plain Cypher statement on the region's own index ([how](#hybrid-search-in-one-cypher-statement)).
+- **Shortest paths:** `path` runs Relate's own `ALL SHORTEST`, with the region as a relationship predicate ([how](#shortest-paths-inside-the-region)).
+- **Regions:** each region is walked inside Relate, in one statement: `ALL SHORTEST` where it gives the same members, otherwise a `reduce` over the levels, with every row checked as a level would check it ([how](#regions-walked-by-relate-where-it-is-exact)).
+- **Transactions:** an import commits in pieces under a 64 MiB budget; a region write is all or nothing.
+- **Read-only opens** for every agent-facing read, and **in-memory databases** for each region's index.
+- **WebAssembly:** the browser explorer runs the same queries on `@relate/relate-wasm` 1.6.0.
+- **MCP:** Relate's own server (`relate serve --mcp stdio --read-only --safe`) is the bench's baseline.
+- **The CLI:** every owner question as plain Cypher you can run yourself ([docs/relate-recipes.md](relate-recipes.md)).
+
+**Every search sees only the region.** A label's first search copies its members into the region index, with only the fields the grant allows. The search then runs there: meaning search on the vector index and keyword search on the full-text index, fused by rank in one statement:
+
+```cypher
+MATCH (:EwRegion {id: $rid})-[:SEES]->(n:Ticket) RETURN n._id AS id, n {.key, .title, ._emb_title} AS props
+CALL { MATCH (n:Ticket) SEARCH n IN (VECTOR INDEX vec_Ticket_title FOR $v LIMIT $k) SCORE AS s RETURN 0 AS kind, n._id AS id, s
+       UNION ALL MATCH (n:Ticket) SEARCH n IN (FULLTEXT INDEX ft_Ticket_title FOR $q LIMIT $k) SCORE AS s RETURN 1 AS kind, n._id AS id, s }
+WITH kind, id, max(s) AS best ORDER BY kind, best DESC, id
+WITH kind, collect(id) AS ids UNWIND range(0, size(ids) - 1) AS i
+WITH ids[i] AS id, 1.0 / ($c + i + 1) AS part
+WITH id, sum(part) AS score RETURN id, score ORDER BY score DESC, id
+```
+
+A search over the whole store, joined to the region afterwards, would rank members among nodes the agent cannot see ([why, with the test](#why-search-runs-on-the-region-index)).
+
+**The id-list limit, upstream.** The cliff in `WHERE n._id IN $ids` named at the top is fixed in Relate's main branch ([relate#1525](https://github.com/relatedb/relate/pull/1525)) but not in Relate 1.6.0, which came out the day before, so until a release ships it, Edgewise sends long id lists in pieces of 2,000 ([idlist.py](../src/edgewise/idlist.py)).
+
+**Relate 1.6.0, used natively.** Posting lists and relationship predicates in `ALL SHORTEST` are new in 1.6.0 ([relate#1286](https://github.com/relatedb/relate/pull/1286), [relate#1304](https://github.com/relatedb/relate/pull/1304), [relate#1270](https://github.com/relatedb/relate/pull/1270), [relate#1316](https://github.com/relatedb/relate/pull/1316)). They replaced Edgewise's own versions after giving the same rows in 720 of 720 searches and byte-identical output in 633 of 633 path calls. The counted runs were measured on Relate 1.5.0, and every brief under 1.6.0 is byte-identical to the one under 1.5.0 ([the proof](../bench/results/relate-1.6-proofs-2026-12-10-r16b/summary.md), [how each was proved](#edgewise-on-relate-160)).
+
+**Next to Relate's own MCP server.** Its `--read-only` and `--safe` flags stop writes, but every client sees the whole store. [relate#860](https://github.com/relatedb/relate/issues/860) asks for basic access control over nodes, relationships and properties, and the reply there says Relate's controls today are whole-store read versus write. Serving one region of a store over MCP was proposed in [relate#1688](https://github.com/relatedb/relate/issues/1688) and in [a comment on #860](https://github.com/relatedb/relate/issues/860#issuecomment-7593236676). Edgewise is that view, on the same file ([docs/relate.md](relate.md)).
+
 ## Why search runs on the region index
 
 A label's first search copies the region's members into an in-memory Relate database, with only the fields the grant allows. Every later search on that label runs there, so nothing outside the region is returned, counted in a keyword score or ranked against:
@@ -83,8 +129,35 @@ Three switches keep the old engines, for a comparison or a fallback: `EDGEWISE_T
 
 ## A file per agent, when you need one
 
+An agent that needs Relate's full Cypher can have it without seeing past its grant. `edgewise export region` writes the agent's region as its own `.rl` file, and Relate's own MCP server, unmodified, serves that file: what is not in the region is not in the file. On a copy of Relate's own repository graph, under an outside contributor's grant, the export holds the same 7,890 nodes an independent walk of the grant finds and none of the 15 planted private items; asked by id through `relate serve --mcp`, the whole store returns all 15 and the export none. One script runs it end to end, with no model and no key:
+
+```bash
+bench/relate-repo/try-region-x.sh
+```
+
+What it builds on a fresh clone, the same steps by hand, and the costs of a copy: below.
+
 For an agent that must run apart (sandboxed or offline), `edgewise export region` writes a Relate file that holds only one grant's region, without its hidden fields. The grant the agent already holds opens it. So does Relate's own MCP server, unmodified: `relate serve --database region.rl --mcp stdio --read-only --safe` gives the agent full Cypher over its region and nothing else. Serving one region this way inside Relate was proposed in [relate#1688](https://github.com/relatedb/relate/issues/1688).
 
 `edgewise bench region-fence` checks one export against the shared store. It reads every node, link and property value of the file, and everything Relate's server shows of it. On Relate's own repository, under an outside contributor's grant, the export holds none of the 15 planted private items and none of the 9 embargoed ones, and an independent walk of the grant's rule gives exactly its 7,890 nodes. `bench/relate-repo/try-region-x.sh` runs it end to end, with no model and no key.
 
 A file per agent has costs. It is a copy, so when the graph changes, export it again. The agent gets Relate's own tools, which return rows, not a brief, so expect the token cost of Relate's server, not Edgewise's. And the agent can read the file's record of its own region, where the excluded start nodes appear only as unsalted digests: a right guess of their ids can be confirmed ([spec section 9](specs/regions-and-protocol-v2.md#9-threat-model-one-page)). Why one shared file is the default for a crew: [docs/faq.md](faq.md#why-not-one-store-file-per-agent).
+
+### Run it end to end
+
+To see it end to end on your own machine, with no model and no key, run the script below. On a fresh clone it first makes what is missing, one step each: it installs Relate's CLI, at the version `relate-db` is pinned to (1.6.0), into `.bench-tools` (`edgewise bench install-relate`), downloads the recorded graph (`edgewise world relate-fetch`, 1 s from a local server) and builds `data/relate-repo.rl` from it offline (`edgewise world relate`, 205 s). Later runs find them in place. If the release asset is not published yet, the download gets HTTP 404, and the script stops and says how to use a copy (`edgewise world relate-fetch --from <the copy>`):
+
+```bash
+bench/relate-repo/try-region-x.sh
+```
+
+On a copy of Relate's own repository graph, it issues an outside contributor's grant and exports that grant's region. It then checks that the file holds exactly the region: the same 7,890 nodes an independent walk of the grant finds, and none of the 15 private items planted in the store. Last, it sends the same Cypher through `relate serve --mcp` to the whole store and to the export. Asked by id, the whole store returns all 15 private items; the export returns none. Both servers refuse a write, and both files are byte for byte the same afterwards.
+
+The same steps by hand:
+
+```bash
+edgewise grant issue --agent contributor-bot --scope scopes/relate/contributor.toml --store data/relate-repo.rl --ttl 1h
+edgewise export region --grant contributor-bot --store data/relate-repo.rl contributor.rl
+edgewise bench region-fence contributor.rl --store data/relate-repo.rl --scope scopes/relate/contributor.toml --world relate-repo --no-sweep
+relate serve --database contributor.rl --mcp stdio --read-only --safe
+```
