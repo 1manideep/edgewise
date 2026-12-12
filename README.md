@@ -5,7 +5,7 @@
 **Each AI agent reads only its part of the graph.** Open source under the [Apache 2.0 license](LICENSE).
 
 On a shared [Relate](https://github.com/relatedb/relate) graph, each agent gets only the part its job needs. The rest does not exist for that agent: no search returns it, counts it or names it.<br>
-On 60 test questions: the same accuracy as Relate's own MCP server from about 26 times fewer input tokens, and no private items handed to the model.<br>
+On 60 test questions: the same accuracy as Relate's own MCP server from about 26 times fewer input tokens, and no private items handed to the model. Tested up to [a million items](#at-a-million-items).<br>
 Built for the Relate by Neo4j hackathon, Dec 2026. One Relate file holds the graph and who may read what.
 
 **[Live site](https://edgewise.manideep.info)** · [For judges](#for-judges) · [Setup and run](#setup-and-run) · [Results](#results) · [How it works](https://edgewise.manideep.info/#how)<!-- The video link joins this line once it is public: · [Demo video](URL) -->
@@ -257,6 +257,14 @@ Relate's repository as a graph, with 15 private items planted and four role gran
 - **With a model, Edgewise lost.** In a pre-registered run, Relate's own MCP server answered 48 of 60 questions and Edgewise's brief 27 and 28. On 39 fresh questions after the fixes, Edgewise's brief tool answered 37 and Relate's server 35, within run-to-run noise ([RESULTS.md](bench/relate-repo/RESULTS.md)).
 - **Other repositories.** On neo4j/neo4j-graphrag-python and encode/httpx, the fenced grants reached 0 kept-out items. The first one's check still reads fail, because its control reached a node outside even its open region ([results](bench/results/anyrepo-2026-12-10/summary.md), [why](docs/anyrepo.md)).
 
+### At a million items
+
+Three stores of about a million items each, on one cloud machine (16 vCPUs, 62 GB), Dec 4: the demo world grown to 1,000,744 items, a Stack Exchange dump of 1,321,489 and 1,037,406 OpenAlex items ([the records](bench/results/million-2026-12/README.md)).
+
+- **The region holds at that size.** On the 1M demo world, the stored region matched one computed independently, and spot checks found 500 of 500 sampled members inside it and 0 of 500 sampled outsiders ([report](bench/results/million-2026-12/report.md)).
+- **The same briefs, fast once warm.** 30 dev questions on the 1M demo world: a median 124 ms the first time, 4.3 ms after. The brief served from tiles was byte for byte the in-memory brief on all 30, and on 40 named questions of each real-data store.
+- **What is still slow.** A new process's first keyword search takes 50 to 59 s (about 4 minutes the very first time on a region), a hub question's first read up to 5.3 s, and writing the 1.2M-member Stack Exchange region 397 s. The real-data stores were timed only, with no accuracy questions ([every figure](docs/results.md#at-a-million-items)).
+
 ## Crew Org Chart, enforced
 
 [Crew Org Chart](https://github.com/jexp/relate-ideas/blob/main/Project/crew-org-chart.md) asks for who can read what as a query, a policy check before every call, and granted against used. `bash examples/crew-org-chart/run.sh` shows all three on a copy of the demo graph with three agents and no model. The two queries below run on what it leaves behind: the first on its copy of the graph, read only, and the second with `edgewise ledger query` on its log.
@@ -305,6 +313,7 @@ Claude Code, Codex CLI and Gemini CLI, each over its own link to one copy of the
 - **Injected text is not detected,** though a steered agent stays inside its region.
 - **Not encryption.** Whoever holds the `.rl` file reads everything; regions control agents.
 - **A region is a snapshot** until a refresh; one writer per file.
+- **At a million items,** a new process's first keyword search takes 50 to 59 s ([Results](#at-a-million-items)).
 - **On real data, Edgewise lost a model run** ([Results](#relates-own-repository)).
 - **Not measured:** questions that name no item, and the 12 sealed questions, so the pre-registration's first bar (accuracy on the test and the sealed set) is not judged ([report](bench/results/counted-test-2026-12-03/report.md)).
 
