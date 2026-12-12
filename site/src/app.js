@@ -6123,9 +6123,12 @@ function connectBoot() {
    share one place, the stage (#cn-stage), which clips them, so a change is a slide inside it: the card in
    view rises out at the top while the next rises in one gap behind it, so their text never overlaps; going
    back runs the other way. One gesture moves one card:
-   - wheel and trackpad (cnWheel): a gesture is a run of wheel events with no pause over 200 ms. It moves a
-     card once it has travelled 50 px and is then spent, so trackpad momentum and a fast spin of the wheel
-     move one card, never several. A fresh push while momentum fades starts a new gesture once the slide ends.
+   - trackpad (cnWheel, cnScrub): the deck follows the fingers like a carousel. The card in view rises and
+     the next one rises in behind it, one gap apart; let go past 30% of the way (or with a flick) and the
+     next card finishes coming in, otherwise both settle back. One gesture moves at most one card: trackpad
+     momentum stops at the next card. A gesture is a run of wheel events with no pause over 200 ms.
+   - a mouse wheel's click (a first step of 60 px or more) moves one card at once, as does any wheel under
+     reduced motion; a fast spin of the wheel moves one card, never several.
    - touch (cnTouch*): the card follows the finger; a swipe of 48 px, or a quick flick, moves it.
    - keys (cnKey): the arrows, Page Up and Down, Space and Shift+Space, Home and End.
    - the step menu and #settings/<card> (connectJump), and Tab into a hidden card's control (focusin).
@@ -6179,6 +6182,12 @@ function cnFade(c) {
 }
 // End a slide or nudge still running, at its end.
 function cnSettle() {
+  if (CN.s) {   // a scrub cut short (a key, the menu, a finger): both cards go back to where they were
+    const s = CN.s;
+    CN.s = null; clearTimeout(s.timer);
+    s.from.style.transform = '';
+    if (s.to) { s.to.style.transform = ''; if (s.to.dataset.cn === 'out') s.to.dataset.cn = 'off'; }
+  }
   CN.anims.forEach((a) => a.cancel());
   if (CN.out && CN.out.dataset.cn === 'out') CN.out.dataset.cn = 'off';
   CN.anims = []; CN.out = null; CN.until = 0;
@@ -6230,6 +6239,7 @@ function cnStep(dir, off = 0) {
 function cnWheel(e) {
   if (!cnLive() || e.ctrlKey) return;   // ctrl: a pinch, the browser's zoom
   const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1, dy = e.deltaY * unit;
+  if (CN.s) { e.preventDefault(); cnScrub(dy, performance.now()); return; }   // a scrub takes the whole gesture
   if (Math.abs(e.deltaX * unit) >= Math.abs(dy)) return;   // sideways: whatever is under the pointer scrolls
   const g = CN.g, now = performance.now(), a = Math.abs(dy), dir = Math.sign(dy);
   const fresh = now - g.last > 200 || dir !== g.dir
@@ -6246,10 +6256,64 @@ function cnWheel(e) {
   }
   e.preventDefault();
   if (g.used) return;
+  if (!g.acc && a < 60 && e.deltaMode === 0 && !reduced()) {   // a trackpad push: the deck follows it
+    const cards = cnCards(), k = CN.at + dir, to = cards[k] || null;
+    const gap = parseFloat(getComputedStyle($('#settings .set-main')).rowGap) || 24;
+    if (to) { to.scrollTop = dir > 0 ? 0 : to.scrollHeight; to.dataset.cn = 'out'; cnFade(to); }
+    CN.s = { dir, k, from: card, to, acc: 0, d: to ? (dir > 0 ? card.offsetHeight : to.offsetHeight) + gap : 0, v: [], timer: 0 };
+    g.used = 'move'; g.t = now;
+    cnScrub(dy, now);
+    return;
+  }
   g.acc += a;
   if (g.acc < 50) return;
   g.used = 'move'; g.t = now;
   cnStep(dir);
+}
+// One wheel event of a scrub: both cards move with it, one gap apart, the next card held one card away.
+function cnScrub(dy, now) {
+  const s = CN.s;
+  CN.g.last = now;
+  s.v.push([now, dy * s.dir]);
+  while (s.v.length && now - s.v[0][0] > 100) s.v.shift();
+  s.acc = Math.max(0, s.acc + dy * s.dir);
+  clearTimeout(s.timer);
+  s.timer = setTimeout(cnScrubEnd, 200);
+  if (!s.to) { s.from.style.transform = `translateY(${-s.dir * Math.min(36, s.acc * 0.2)}px)`; return; }   // past an end: a little give
+  if (s.acc >= s.d) { cnScrubDone(true); return; }
+  s.from.style.transform = `translateY(${-s.dir * s.acc}px)`;
+  s.to.style.transform = `translateY(${s.dir * (s.d - s.acc)}px)`;
+}
+// The fingers let go: past 30% of the way, or with a flick, the next card comes in; otherwise both settle back.
+function cnScrubEnd() {
+  const s = CN.s;
+  if (!s) return;
+  const v = s.v.reduce((t, x) => t + x[1], 0) / 100;   // px per ms along the way, over the last 100 ms
+  cnScrubDone(!!s.to && (s.acc >= 0.3 * s.d || (s.acc > 24 && v > 0.8)));
+}
+function cnScrubDone(go) {
+  const s = CN.s;
+  if (!s) return;
+  CN.s = null; clearTimeout(s.timer);
+  const { from, to, dir, acc, d } = s, ease = 'cubic-bezier(.22, .8, .3, 1)';
+  if (!to) {
+    const off = -dir * Math.min(36, acc * 0.2);
+    from.style.transform = '';
+    if (off) cnPlay([from.animate([{ transform: `translateY(${off}px)` }, { transform: 'none' }], { duration: 380, easing: CN.ease })], 380);
+    return;
+  }
+  const ms = Math.round(Math.min(600, 240 + (go ? d - acc : acc) * 0.45));
+  if (go) {
+    cnShow(s.k, { instant: true, keep: true });   // the menu, the marks and the live line move on; the slide finishes below
+    from.dataset.cn = 'out'; CN.out = from;
+  } else {
+    from.style.transform = ''; to.style.transform = ''; CN.out = to;
+  }
+  const a1 = from.animate([{ transform: `translateY(${-dir * acc}px)` }, { transform: `translateY(${go ? -dir * d : 0}px)` }], { duration: ms, easing: ease, fill: go ? 'forwards' : 'none' });
+  const a2 = to.animate([{ transform: `translateY(${dir * (d - acc)}px)` }, { transform: `translateY(${go ? 0 : dir * d}px)` }], { duration: ms, easing: ease, fill: go ? 'none' : 'forwards' });
+  cnPlay([a1, a2], ms);
+  const last = go ? a2 : a1, out = CN.out;
+  last.finished.then(() => { if (CN.out === out) cnSettle(); }, () => {});
 }
 function cnTouchStart(e) {
   if (!cnLive() || e.touches.length !== 1) { CN.t = null; return; }

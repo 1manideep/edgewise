@@ -1503,7 +1503,7 @@ code.md { overflow-wrap: anywhere; }             /* a path Claude wrote as code 
 .chat-head { position: relative; z-index: 3; }   /* the list lies over the chat below it */
 .chat-hist-pop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 30; width: min(340px, calc(100 * var(--vw) - 32px)); padding: 6px; border-radius: 16px; background: rgb(10,12,22); box-shadow: inset 0 0 0 1px rgba(238,240,246,.12), 0 18px 44px rgba(0,0,0,.55); }
 .chat-hist-h { margin: 0; padding: 8px 12px 6px; font: 500 12.5px/1.3 var(--sans); color: rgba(156,161,178,.78); }
-.chat-hist-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; max-height: min(calc(52 * var(--vh)), 380px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(238,240,246,.18) transparent; }
+.chat-hist-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; max-height: min(calc(52 * var(--vh)), 380px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 .chat-hist-list button { display: grid; gap: 3px; width: 100%; padding: 9px 12px; border: 0; border-radius: 10px; background: none; color: var(--sky-ink); font: 500 14px/1.35 var(--sans); text-align: left; cursor: pointer; }
 .chat-hist-list .hq { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .chat-hist-list .ht { font-size: 12px; font-weight: 400; color: rgba(156,161,178,.78); }
@@ -1671,7 +1671,7 @@ html:has(#view-settings:not([hidden])) { overflow: hidden; overscroll-behavior: 
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 calc(var(--cn-pad) - 2px), #000 calc(100% - var(--cn-pad) + 2px), transparent);
   mask-image: linear-gradient(to bottom, transparent, #000 calc(var(--cn-pad) - 2px), #000 calc(100% - var(--cn-pad) + 2px), transparent); }
 #cn-stage > .set-card { position: absolute; left: 0; right: 0; top: var(--cn-pad); max-height: calc(100% - 2 * var(--cn-pad)); overflow-y: auto; overscroll-behavior: contain;
-  scrollbar-width: thin; scrollbar-color: rgba(238,240,246,.2) transparent; scroll-margin-top: 0; }
+  scrollbar-width: none; scroll-margin-top: 0; }
 #cn-stage > .set-card[data-cn=off] { opacity: 0; pointer-events: none; }
 #cn-stage > .set-card[data-cn=out] { pointer-events: none; }
 #cn-stage > .set-card:focus { outline: none; }
