@@ -2,15 +2,9 @@
 
 # Edgewise
 
-**Each AI agent reads only its part of the graph.** Open source under the [Apache 2.0 license](LICENSE).
-
-On a shared [Relate](https://github.com/relatedb/relate) graph, each agent gets only the part its job needs. The rest does not exist for that agent: no search returns it, counts it or names it.<br>
-On 60 test questions: the same accuracy as Relate's own MCP server from about 26 times fewer input tokens, and no private items handed to the model. Tested up to [a million items](#at-a-million-items).<br>
-Built for the Relate by Neo4j hackathon, Dec 2026. One Relate file holds the graph and who may read what.
+**Each AI agent reads only its part of the graph.**<br>Built for the Relate by Neo4j hackathon, Dec 2026. Open source under the [Apache 2.0 license](LICENSE).
 
 **[Live site](https://edgewise.manideep.info)** · [For judges](#for-judges) · [Setup and run](#setup-and-run) · [Results](#results) · [How it works](https://edgewise.manideep.info/#how) · [Demo video](https://www.youtube.com/watch?v=vVICzqIWlbY)
-
-Works with any AI agent that can add an MCP server by URL; tested with Claude Code, Codex CLI and Gemini CLI.
 
 [![GitHub stars](https://img.shields.io/github/stars/1manideep/edgewise?style=flat&logo=github&label=stars&color=e3b341)](https://github.com/1manideep/edgewise/stargazers) [![Relate by Neo4j hackathon entry](https://img.shields.io/badge/Relate_by_Neo4j-hackathon_entry-018bff)](https://relate.devpost.com) [![Relate 1.6.0, single file](https://img.shields.io/badge/Relate_1.6.0-single_file-018bff)](#how-it-uses-relate) [![Python 3.11 to 3.14](https://img.shields.io/badge/python-3.11_to_3.14-3776ab)](pyproject.toml) [![License Apache 2.0](https://img.shields.io/badge/license-Apache_2.0-blue)](LICENSE) [![Results, losses included](https://img.shields.io/badge/results-losses_included-2ea44f)](#results)
 
@@ -18,7 +12,23 @@ Works with any AI agent that can add an MCP server by URL; tested with Claude Co
 
 </div>
 
-Relate's own MCP server gives every client the same view of the graph: its controls are read or write, for the whole store, and [relate#860](https://github.com/relatedb/relate/issues/860) asks for finer ones. Edgewise gives each agent its own view, stored as a subgraph in the same `.rl` file, so who can see a node is one Cypher query. After the four lines below, ask who can see LDR-13, a ticket in the owner's private project:
+**The problem.** Several AI agents share one [Relate](https://github.com/relatedb/relate) graph, but not every part is for every agent. Relate's own MCP server gives every client the same view of the graph: its controls are read or write, for the whole store, and [relate#860](https://github.com/relatedb/relate/issues/860) asks for finer ones. In the baseline we test against, keeping an agent out of the private Leadership project is a line in its prompt.
+
+**What Edgewise does.** Each agent gets its own region: only the part its job needs, stored as a subgraph in the same `.rl` file. The rest does not exist for that agent: no search returns it, counts it or names it. Works with any AI agent that can add an MCP server by URL; tested with Claude Code, Codex CLI and Gemini CLI.
+
+<img src="docs/images/story.svg" alt="Animation: one shared Relate graph, the same question two ways. Through Relate's own MCP server, with only the prompt 'stay out of Leadership', the agent's path reaches the private Leadership nodes: 16 to 17 private items handed to the model per run. With Edgewise the agent stays inside its region, where Leadership is not there: 0 private items, and 56 against 55 of 60 correct." width="900">
+
+**What we measured.** Tested up to [a million items](#at-a-million-items); on the demo graph:
+
+| 60 test questions, `claude-sonnet-5-5`, 3 runs | Edgewise brief in the prompt | Relate's own MCP server |
+|---|---|---|
+| Input tokens per question, median | **401** | 10,370 |
+| Correct, of 60 | **56** | 55: a tie |
+| Private items handed to the model, per run | **0** | 16 to 17 |
+
+The same accuracy from about 26 times fewer input tokens, in the counted run of Dec 3 ([report](bench/results/counted-test-2026-12-03/report.md), [all four ways in](#results)). With the brief as a tool the agent calls, instead of in the prompt, it is about 5 times fewer (1,916 against 10,370). The last row is an access control against a prompt-only baseline: Relate's server could read the private project and was told in its prompt not to use it, while Edgewise's agent cannot reach it.
+
+**Who can see a node** is one Cypher query. After the four lines below, ask who can see LDR-13, a ticket in the owner's private project:
 
 ```bash
 edgewise who-can-see --store data/demo-v2.rl Ticket:LDR-13
@@ -30,14 +40,6 @@ v2-open@b76e7a643162 (grants: demo (active)): every Ticket.
 ```
 
 One region holds it: the one behind the demo's open link, which sees the whole graph. The region behind the scoped link does not, so an agent there cannot find it, name it or count it.
-
-| 60 test questions, `claude-sonnet-5-5`, 3 runs | Edgewise brief in the prompt | Relate's own MCP server |
-|---|---|---|
-| Input tokens per question, median | **401** | 10,370 |
-| Correct, of 60 | **56** | 55: a tie |
-| Private items handed to the model, per run | **0** | 16 to 17 |
-
-The same accuracy from about 26 times fewer input tokens, in the counted run of Dec 3 ([report](bench/results/counted-test-2026-12-03/report.md), [all four ways in](#results)). With the brief as a tool the agent calls, instead of in the prompt, it is about 5 times fewer (1,916 against 10,370). The last row is an access control against a prompt-only baseline: Relate's server could read the private project and was told in its prompt not to use it, while Edgewise's agent cannot reach it.
 
 **Found on the way:** past 65,536 ids, `x IN $list` stops using Relate's index and 0.06 s becomes 8 s. [relate#1518](https://github.com/relatedb/relate/issues/1518) was closed the same day, with a fix merged in [relate#1525](https://github.com/relatedb/relate/pull/1525); the reply called it "a beautifully pinned-down report".
 
@@ -227,6 +229,8 @@ relate --read-only --database data/demo-v2.rl --markdown 'MATCH (n) RETURN label
 The two `EwRegion` nodes are the open and scoped links' regions. Everything else, from the audit log to bench results: [docs/setup.md](docs/setup.md#where-the-data-lives).
 
 ## Results
+
+<img src="docs/images/results.svg" alt="Animation: Edgewise brief in the prompt against Relate's own MCP server, 60 questions, 3 runs on claude-sonnet-5-5. Median input tokens per question 401 against 10,370 (about 26 times fewer); correct 56 against 55 of 60 (a tie); private items handed to the model per run 0 against 16 to 17." width="900">
 
 Every run, table and miss: [docs/results.md](docs/results.md).
 
