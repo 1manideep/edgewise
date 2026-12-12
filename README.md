@@ -14,8 +14,7 @@ Works with any AI agent that can add an MCP server by URL; tested with Claude Co
 
 [![GitHub stars](https://img.shields.io/github/stars/1manideep/edgewise?style=flat&logo=github&label=stars&color=e3b341)](https://github.com/1manideep/edgewise/stargazers) [![Relate by Neo4j hackathon entry](https://img.shields.io/badge/Relate_by_Neo4j-hackathon_entry-018bff)](https://relate.devpost.com) [![Relate 1.6.0, single file](https://img.shields.io/badge/Relate_1.6.0-single_file-018bff)](#how-it-uses-relate) [![Python 3.11 to 3.14](https://img.shields.io/badge/python-3.11_to_3.14-3776ab)](pyproject.toml) [![License Apache 2.0](https://img.shields.io/badge/license-Apache_2.0-blue)](LICENSE) [![Results, losses included](https://img.shields.io/badge/results-losses_included-2ea44f)](#results)
 
-<a href="https://edgewise.manideep.info/edgewise-20s.mp4"><img src="docs/images/video-20s.jpg" alt="Edgewise in 20 seconds: a prompt is not a fence" width="900"></a><br>
-<sub>Edgewise in 20 seconds, with sound (opens the video).<!-- 2-minute demo --></sub>
+<a href="https://edgewise.manideep.info/edgewise-20s.mp4"><img src="docs/images/video-20s.jpg" alt="Edgewise in 20 seconds" width="900"></a><br><sub>Edgewise in 20 seconds, with sound (opens the video).<!-- 2-minute demo --></sub>
 
 </div>
 
