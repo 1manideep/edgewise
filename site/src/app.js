@@ -3,7 +3,7 @@
 
 // The video on How it works (#how). Empty: nothing is shown there. A YouTube or Loom link, or a link to an
 // .mp4 (or .webm, .m4v, .mov) file, shows the video.
-const VIDEO_URL = '';
+const VIDEO_URL = 'https://www.youtube.com/watch?v=vVICzqIWlbY';
 
 /* ==================================================================================================
    1. CONTENT

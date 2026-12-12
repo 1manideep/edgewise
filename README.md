@@ -8,13 +8,13 @@ On a shared [Relate](https://github.com/relatedb/relate) graph, each agent gets 
 On 60 test questions: the same accuracy as Relate's own MCP server from about 26 times fewer input tokens, and no private items handed to the model. Tested up to [a million items](#at-a-million-items).<br>
 Built for the Relate by Neo4j hackathon, Dec 2026. One Relate file holds the graph and who may read what.
 
-**[Live site](https://edgewise.manideep.info)** · [For judges](#for-judges) · [Setup and run](#setup-and-run) · [Results](#results) · [How it works](https://edgewise.manideep.info/#how)<!-- The video link joins this line once it is public: · [Demo video](URL) -->
+**[Live site](https://edgewise.manideep.info)** · [For judges](#for-judges) · [Setup and run](#setup-and-run) · [Results](#results) · [How it works](https://edgewise.manideep.info/#how) · [Demo video](https://www.youtube.com/watch?v=vVICzqIWlbY)
 
 Works with any AI agent that can add an MCP server by URL; tested with Claude Code, Codex CLI and Gemini CLI.
 
 [![GitHub stars](https://img.shields.io/github/stars/1manideep/edgewise?style=flat&logo=github&label=stars&color=e3b341)](https://github.com/1manideep/edgewise/stargazers) [![Relate by Neo4j hackathon entry](https://img.shields.io/badge/Relate_by_Neo4j-hackathon_entry-018bff)](https://relate.devpost.com) [![Relate 1.6.0, single file](https://img.shields.io/badge/Relate_1.6.0-single_file-018bff)](#how-it-uses-relate) [![Python 3.11 to 3.14](https://img.shields.io/badge/python-3.11_to_3.14-3776ab)](pyproject.toml) [![License Apache 2.0](https://img.shields.io/badge/license-Apache_2.0-blue)](LICENSE) [![Results, losses included](https://img.shields.io/badge/results-losses_included-2ea44f)](#results)
 
-<a href="https://edgewise.manideep.info/edgewise-20s.mp4"><img src="docs/images/video-20s.jpg" alt="Edgewise in 20 seconds" width="900"></a><br><sub>Edgewise in 20 seconds, with sound (opens the video).<!-- 2-minute demo --></sub>
+<a href="https://edgewise.manideep.info/edgewise-20s.mp4"><img src="docs/images/video-20s.jpg" alt="Edgewise in 20 seconds" width="900"></a><br><sub>Edgewise in 20 seconds, with sound (opens the video). The 2-minute demo is [on YouTube](https://www.youtube.com/watch?v=vVICzqIWlbY).</sub>
 
 </div>
 
